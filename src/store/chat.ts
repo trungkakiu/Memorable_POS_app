@@ -134,7 +134,7 @@ interface ChatState {
 let seq = Date.now()
 const errText = (st: number, msg: string, e: unknown) =>
   st === 429 ? 'Đã hết hạn mức AI trong ngày hoặc hết ngân sách tháng (429).'
-    : st === 503 ? 'AI chưa bật, chưa cấu hình hoặc quản trị đã tắt tính năng này (503). Xem trạng thái AI.'
+    : st === 503 ? 'Trợ lý AI đang tạm ngừng. Bạn có thể tìm trong tài liệu hoặc thử lại sau. Nếu tình trạng kéo dài, vui lòng báo quản trị viên.'
       : st === 422 ? `Yêu cầu bị từ chối: ${msg} (không nên chứa mật khẩu, khóa hay số điện thoại).`
         : st === 415 ? `Loại tệp AI chưa đọc được: ${msg}` : st === 500 ? `Lỗi máy chủ: ${msg}` : (e instanceof ApiError ? msg : String(e))
 
@@ -513,4 +513,12 @@ export const useChat = create<ChatState>((set, getState) => {
       if (q.length >= (getState().agentId ? 1 : 5)) await runAsk(q, mode)
     },
   }
+})
+
+// Đổi tài khoản trên cùng máy: không để người sau thấy hội thoại của người trước
+useAuth.subscribe((s, prev) => {
+  if (!prev.user || s.user?.id === prev.user.id) return
+  useChat.getState().clear()
+  saveAgent(null, null)
+  useChat.setState({ agentId: null })
 })

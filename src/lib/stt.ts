@@ -18,7 +18,7 @@ export function transcribeFile(file: LocalFile, opts: { language?: SttLanguage; 
 /** Lỗi chép lời bằng lời dễ hiểu cho người đọc */
 export function sttError(e: unknown): string {
   const er = e as ApiError
-  if (er?.status === 503) return 'Tính năng chép lời bằng AI đang tắt hoặc chưa được bật. Hãy báo quản trị viên.'
+  if (er?.status === 503) return 'Chức năng nghe giọng nói đang tạm ngừng. Vui lòng gõ chữ và báo quản trị viên.'
   if (er?.status === 429) return 'Hôm nay bạn đã dùng hết lượt AI, hoặc AI đang quá tải. Hãy thử lại sau.'
   if (er?.status === 413) return `Bản ghi quá dài hoặc quá nặng. Hãy cắt thành các phần ngắn hơn (dưới ${AUDIO_MB} MB).`
   if (er?.status === 415) return 'Không đọc được âm thanh trong tệp này. Hãy lưu lại thành MP3 hoặc M4A rồi thử lại.'

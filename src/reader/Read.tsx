@@ -128,6 +128,11 @@ function RunWizard({ itemId, title, verification, rollback, contact, resume, inc
       if (idx + 1 >= run.steps.length) void finish(); else { setIdx(idx + 1); persist(run, idx + 1, results) }
     } catch (e) { setErr((e as ApiError).full) } finally { setBusy(false) }
   }
+  // Bước nguy hiểm: bỏ qua phải xác nhận, không để chạm nhầm
+  async function skipStep() {
+    if (step?.dangerous && !(await confirmDialog('Bỏ qua bước nguy hiểm?', 'Đây là bước liên quan đến an toàn. Chỉ bỏ qua khi tổ trưởng đã đồng ý.'))) return
+    await mark('skipped')
+  }
   function next() { setFailed(false); if (!run) return; if (idx + 1 >= run.steps.length) void finish(); else { setIdx(idx + 1); persist(run, idx + 1, res) } }
   function restart() { ws.clearRun(itemId); setRun(null); setEnd(null); setRes({}); setIdx(0); setFailed(false); setOutcome(null); post<RunData>(`/items/${itemId}/runs`, incidentId ? { incident_id: incidentId } : {}).then((r) => { setRun({ run_id: r.run_id, steps: r.steps }); persist({ run_id: r.run_id, steps: r.steps }, 0, {}) }) }
 
@@ -191,7 +196,7 @@ function RunWizard({ itemId, title, verification, rollback, contact, resume, inc
           {err && <div className="text-red-700 font-semibold">{err}</div>}
           <div className="flex gap-3 flex-wrap">
             <button className="rd-btn good lg" disabled={busy || (step.dangerous && !sure)} onClick={() => void mark('done')}>{busy ? <Loader2 size={20} className="animate-spin" /> : <Check size={22} />}Xong, sang bước tiếp theo</button>
-            <button className="rd-btn secondary lg" disabled={busy} onClick={() => void mark('skipped')}><SkipForward size={20} />Bỏ qua bước này</button>
+            <button className="rd-btn secondary lg" disabled={busy} onClick={() => void skipStep()}><SkipForward size={20} />Bỏ qua bước này</button>
             <button className="rd-btn secondary lg" style={{ color: '#d92d20', borderColor: '#fda29b' }} disabled={busy} onClick={() => void mark('failed')}><XCircle size={20} />Tôi không thực hiện được</button>
           </div>
         </>)}

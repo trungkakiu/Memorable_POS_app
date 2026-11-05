@@ -57,7 +57,7 @@ export default function Reports() {
     <div className="flex flex-col gap-4">
       <PageHeader title="Báo cáo & chỉ số" subtitle="Dành cho kiểm duyệt viên, quản trị và người bảo trợ" />
       <div className="card !p-3 flex items-center justify-between gap-3 flex-wrap">
-        <Seg value={tab} onChange={setTab} options={[{ value: 'kpi', label: 'Chỉ số' }, { value: 'time', label: 'Giờ công' }, { value: 'cost', label: 'Chi phí' }, { value: 'bench', label: 'Đo tác vụ mẫu' }, { value: 'ai', label: 'Dùng AI' }, { value: 'fresh', label: 'Hạn rà soát' }, { value: 'gaps', label: 'Khoảng trống tìm kiếm' }]} />
+        <Seg value={tab} onChange={setTab} options={[{ value: 'kpi', label: 'Chỉ số' }, { value: 'time', label: 'Giờ công' }, { value: 'cost', label: 'Sổ chi phí' }, { value: 'bench', label: 'Đo tác vụ mẫu' }, { value: 'ai', label: 'Chi phí AI' }, { value: 'fresh', label: 'Hạn rà soát' }, { value: 'gaps', label: 'Khoảng trống tìm kiếm' }]} />
         {ranged && <div className="flex gap-3 items-center flex-wrap"><DateRange value={range} onChange={setRange} />{tab === 'kpi' && <input className="input !w-36 !py-1.5" placeholder="Lọc theo đợt đo" title="Tên đợt đo thời gian làm tác vụ mẫu, VD: truoc-khi-dung" value={batch} onChange={(e) => setBatch(e.target.value)} />}</div>}
       </div>
       {tab === 'kpi' && <Kpi q={q} />}{tab === 'time' && <TimeReport q={q} />}{tab === 'cost' && <><CostReport q={q} /><Costs embedded /></>}{tab === 'bench' && <Benchmarks embedded />}{tab === 'ai' && <AiUsage />}{tab === 'fresh' && <Fresh />}{tab === 'gaps' && <Gaps q={q} />}

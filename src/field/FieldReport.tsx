@@ -62,6 +62,7 @@ export default function FieldReport() {
             {voice.state === 'busy' ? <Loader2 size={40} className="animate-spin" /> : voice.state === 'on' ? <Square size={36} /> : <Mic size={44} />}
           </button>
           <span>{voice.state === 'on' ? `Đang nghe… ${voice.secs} giây. Chạm lần nữa để dừng` : voice.state === 'busy' ? 'Đang chuyển lời nói thành chữ…' : 'Chạm nút rồi nói, hoặc gõ vào ô bên dưới'}</span>
+          {voice.err && <div className="fd-note">{voice.err}</div>}
         </div>
         <textarea className="fd-text" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={2000} placeholder="Ví dụ: Máy bơm số 2 không chạy, có mùi khét." />
       </div>

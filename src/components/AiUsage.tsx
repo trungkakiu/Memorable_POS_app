@@ -10,10 +10,12 @@ export default function AiUsage() {
   const [usage, setUsage] = useState<Usage | null>(null)
   const [err, setErr] = useState<ApiError | null>(null)
   useEffect(() => { get<Usage>('/ai/usage').then(setUsage).catch(setErr) }, [])
+  const failed = usage ? usage.by_feature.filter((f) => f.status === 'error').reduce((n, f) => n + f.calls, 0) : 0
   const pct = usage ? Math.min(100, (usage.spent_usd / Math.max(0.0001, usage.budget_usd)) * 100) : 0
   return (
     <Section title="Mức dùng AI trong tháng" sub="Chi phí AI so với ngân sách đã đặt; vượt ngân sách thì AI tạm dừng">
       {err ? <ErrorBox error={err} /> : !usage ? <Loading /> : (<>
+        {failed > 0 && <div className="rd-callout bad mb-4 font-semibold">{failed}/{usage.calls} lần gọi AI trong tháng bị lỗi. Chi phí thấp có thể do AI không chạy được, hãy kiểm tra khóa và cấu hình.</div>}
         <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-5">
           <Stat label="Đã chi" value={`$${usage.spent_usd}`} /><Stat label="Ngân sách" value={`$${usage.budget_usd}`} /><Stat label="Còn lại" value={`$${usage.remaining_usd}`} /><Stat label="Số lần gọi" value={usage.calls} />
         </div>

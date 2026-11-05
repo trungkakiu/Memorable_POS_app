@@ -12,7 +12,7 @@ const ICON: Record<IotKind, (p: { size: number }) => ReactNode> = {
 }
 
 /** Câu "báo hỏng" soạn sẵn cho thẻ đỏ */
-const reportText = (d: IotDevice) => `${d.name}${d.place ? ` (${d.place})` : ''}: ${sayStatus(d).toLowerCase()}, đang ${showNum(d.last_value)}${d.unit ? ` ${d.unit}` : ''}.`
+const reportText = (d: IotDevice) => d.status === 'offline' ? `${d.name}${d.place ? ` (${d.place})` : ''}: cảm biến không gửi số đo.` : `${d.name}${d.place ? ` (${d.place})` : ''}: ${sayStatus(d).toLowerCase()}, đang ${showNum(d.last_value)}${d.unit ? ` ${d.unit}` : ''}.`
 
 function Card({ d, onOpen }: { d: IotDevice; onOpen: () => void }) {
   return (
@@ -57,6 +57,7 @@ function Detail({ d, onBack }: { d: IotDevice; onBack: () => void }) {
           <span className="say">{sayStatus(d)}</span><small>Cập nhật {agoText(d.last_at)}</small></span>
       </div>
       {d.status === 'offline' && <div className="fd-note">Cảm biến không gửi số đo. Có thể hết pin, mất điện hoặc mất mạng. Nhờ thợ hoặc tổ trưởng kiểm tra.</div>}
+      {d.status === 'offline' && <button className="fd-btn lg soft" onClick={() => nav(`/bao-hong?chuyen=${encodeURIComponent(reportText(d))}&ngung=0`)}><Siren size={28} />Báo cho tổ trưởng</button>}
       {(d.status === 'bad' || d.status === 'warn') && (
         <button className={clsx('fd-btn lg', d.status === 'bad' ? 'danger' : 'soft')} onClick={() => nav(`/bao-hong?chuyen=${encodeURIComponent(reportText(d))}&ngung=${d.status === 'bad' ? 1 : 0}`)}>
           <Siren size={28} />{d.status === 'bad' ? 'Báo hỏng ngay' : 'Báo cho tổ trưởng'}</button>)}

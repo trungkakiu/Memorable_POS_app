@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { Camera, Keyboard, Loader2, MessageCircleQuestion, Mic, RotateCcw, Send, Square, Volume2, VolumeX, X } from 'lucide-react'
+import { Camera, Keyboard, Loader2, MessageCircleQuestion, Mic, RotateCcw, Send, Square, Volume2, VolumeX, X, Phone, BookOpenCheck } from 'lucide-react'
 import { LocalFile, pickLocalFiles } from '../lib/api'
 import { useChat } from '../store/chat'
 import { toast } from '../store/ui'
@@ -26,6 +26,7 @@ export default function FieldAsk() {
   const [typing, setTyping] = useState(false)
   const [photo, setPhoto] = useState<LocalFile | null>(null)
   const [reading, setReading] = useState(false)
+  const [slow, setSlow] = useState(false)
   const byVoice = useRef(false) // hỏi bằng giọng nói thì tự đọc to câu trả lời
   const voice = useVoice((t) => { if (photo) setText(t); else { byVoice.current = true; void send(t) } })
   // Bấm "Nói để hỏi" / "Chụp ảnh để hỏi" ở trang chủ: bật micro / mở máy ảnh luôn, đỡ một lần bấm
@@ -41,6 +42,13 @@ export default function FieldAsk() {
   // Khối Sản xuất: tài liệu công ty trước, thiếu thì thêm hiểu biết chung (có ghi rõ)
   useEffect(() => { if (chat.agentId) chat.selectAgent(null); if (chat.mode !== 'hybrid') chat.setMode('hybrid') }, []) // eslint-disable-line
   useEffect(() => () => stopSpeak(), [])
+  useEffect(() => {
+    if (!chat.busy) { setSlow(false); return }
+    const t = setTimeout(() => setSlow(true), 8000)
+    return () => clearTimeout(t)
+  }, [chat.busy])
+  // Micro lỗi thì mở sẵn ô gõ để vẫn hỏi được
+  useEffect(() => { if (voice.err) setTyping(true) }, [voice.err])
 
   const last = useMemo(() => {
     // Sau "Hỏi cái khác" chỉ xét các tin nhắn đến sau dòng thông báo bắt đầu hội thoại mới
@@ -55,6 +63,8 @@ export default function FieldAsk() {
   async function send(t = text) {
     const q = t.trim()
     if (chat.busy) return
+    // Mỗi câu hỏi là một lượt riêng: người dùng khối này không có khái niệm hội thoại, câu sau không được lẫn nội dung câu trước
+    if (chat.msgs.length) chat.newConversation()
     if (photo) {
       setText(''); setTyping(false)
       const f = photo; setPhoto(null)
@@ -95,10 +105,12 @@ export default function FieldAsk() {
       {(last.q || chat.busy) && (
         <section className="fd-qa">
           {last.q && <div className="fd-you"><small>Bạn hỏi</small>{last.q.text || 'Gửi một tấm ảnh'}</div>}
-          {chat.busy ? <div className="fd-wait"><Loader2 size={30} className="animate-spin" />Đang tìm câu trả lời…</div> : last.ai && (
+          {chat.busy ? <div className="fd-wait"><Loader2 size={30} className="animate-spin" />{slow ? 'Câu trả lời cần thêm thời gian. Vui lòng chờ.' : 'Đang tìm câu trả lời…'}</div> : last.ai && (
             <div className={clsx('fd-ans', last.ai.err && 'err')}>
               <Md>{answer}</Md>
-              {general && <div className="fd-general"><b>Thông tin tham khảo thêm, không có trong tài liệu công ty</b><Md>{general}</Md></div>}
+              {general && <div className="fd-general"><Md>{general}</Md><small>Thông tin tham khảo thêm, không có trong tài liệu công ty.</small></div>}
+              {/\b115\b/.test(`${answer} ${general}`) && <a className="fd-btn danger lg" href="tel:115"><Phone size={26} />Gọi cấp cứu 115</a>}
+              {!!last.ai.err && <button className="fd-btn soft" onClick={() => nav('/huong-dan')}><BookOpenCheck size={24} />Xem cách làm việc</button>}
               {sources.length > 0 && <div className="fd-src">Theo: {sources.map((s, i) => <button key={s.id} onClick={() => nav(`/items/${s.id}`)}>{s.title}{i < sources.length - 1 ? ',' : ''}</button>)}</div>}
               <div className="fd-ans-act">
                 {canSpeak && !last.ai.err && <button className="fd-btn soft" onClick={() => read([answer, general].filter(Boolean).join('. '))}>{reading ? <VolumeX size={24} /> : <Volume2 size={24} />}{reading ? 'Dừng đọc' : 'Nghe đọc'}</button>}
@@ -120,6 +132,7 @@ export default function FieldAsk() {
           {voice.state === 'busy' ? <Loader2 size={54} className="animate-spin" /> : voice.state === 'on' ? <Square size={48} /> : <Mic size={58} />}
         </button>
         <div className="fd-mic-label">{voice.state === 'on' ? `Đang nghe… ${voice.secs} giây. Chạm lần nữa để dừng` : voice.state === 'busy' ? 'Đang chuyển lời nói thành chữ…' : photo ? 'Chạm để nói câu hỏi về ảnh' : 'Chạm vào nút rồi nói câu hỏi'}</div>
+        {voice.err && <div className="fd-note">{voice.err}</div>}
         <div className="fd-ask-row">
           {!photo && <button className={clsx('fd-btn', sp.get('cach') === 'anh' ? 'primary' : 'soft')} onClick={() => void takePhoto()} disabled={chat.busy}><Camera size={26} />Chụp ảnh</button>}
           <button className="fd-btn soft" onClick={() => setTyping(!typing)}><Keyboard size={24} />{typing ? 'Ẩn ô gõ' : 'Gõ chữ'}</button>
