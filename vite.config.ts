@@ -22,6 +22,10 @@ export default defineConfig({
   base: './',
   define: { __APP_CONFIG__: JSON.stringify(publicValues()) },
   plugins: [react(), tailwindcss(), csp, appConfig],
-  server: { port: 5173, strictPort: true },
+  // Khi dev: trình duyệt gọi cùng origin /api/*, Vite chuyển tiếp sang Memorable API (MEMORABLE_DEV_SERVER). Bản chạy thật dùng server/web.cjs.
+  server: {
+    port: 5173, strictPort: true,
+    proxy: { '/api': { target: publicValues().MEMORABLE_DEV_SERVER || 'http://localhost:3001', changeOrigin: true, rewrite: (p: string) => p.replace(/^\/api/, '') } },
+  },
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1500 },
 })

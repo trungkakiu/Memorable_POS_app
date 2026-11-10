@@ -16,9 +16,11 @@ import { TIER_PLAIN } from '../lib/format'
 import { DOC_ACTIONS, runDocAction } from './aiAgent'
 import { useReaderCtx } from './workspace'
 import { LimitedList } from '../components/ShowMore'
+import { DocSuggestions, LevelBlockedCard } from '../components/chat/LevelBlocked'
+import { AskExpertCard, canAskExpert } from '../components/chat/AskExpert'
 
 const STARTERS: Record<'documents' | 'web', string[]> = {
-  documents: ['Máy in không in được thì làm thế nào?', 'Quy trình xử lý khi hệ thống báo lỗi timeout?', 'Hướng dẫn sao lưu dữ liệu hằng ngày'],
+  documents: ['Máy sấy báo lỗi thì xử lý thế nào?', 'Quy trình sấy gồm những bước nào?', 'Tiêu chuẩn đóng gói sản phẩm là gì?'],
   web: ['Mức lương cơ sở hiện nay là bao nhiêu?', 'Thời hạn nộp tờ khai thuế GTGT theo quý?', 'Cách ký số một file PDF bằng chữ ký số USB token?'],
 }
 const ACTION_ICON: Record<string, ReactNode> = { sum: <FileText size={18} />, easy: <Lightbulb size={18} />, todo: <ListChecks size={18} />, warn: <ShieldAlert size={18} /> }
@@ -26,8 +28,8 @@ const ACTION_ICON: Record<string, ReactNode> = { sum: <FileText size={18} />, ea
 // Ba cách trợ lý tìm câu trả lời, nói bằng lời thường
 const MODES: { k: 'documents' | 'hybrid' | 'web'; icon: ReactNode; t: string; short: string; d: string; feature: string }[] = [
   { k: 'documents', icon: <BookOpen size={16} />, t: 'Tài liệu công ty', short: 'Tài liệu', d: 'Chỉ trả lời từ tài liệu công ty đã duyệt', feature: 'ask' },
-  { k: 'hybrid', icon: <Lightbulb size={16} />, t: 'Hỏi rộng', short: 'Hỏi rộng', d: 'Tài liệu công ty trước; thiếu thì thêm hiểu biết chung, có ghi rõ', feature: 'ask_hybrid' },
-  { k: 'web', icon: <Globe2 size={16} />, t: 'Trên mạng', short: 'Trên mạng', d: 'Tìm trên Internet, luôn ghi nguồn', feature: 'web_search' },
+  { k: 'hybrid', icon: <Lightbulb size={16} />, t: 'Kèm kiến thức chung', short: 'Kiến thức chung', d: 'Tài liệu công ty trước; thiếu thì thêm hiểu biết chung, có ghi rõ', feature: 'ask_hybrid' },
+  { k: 'web', icon: <Globe2 size={16} />, t: 'Tìm trên Internet', short: 'Internet', d: 'Tìm trên Internet, luôn ghi nguồn', feature: 'web_search' },
 ]
 
 export function Bubble({ m, onOpen, onSearch, onAsk }: { m: Msg; onOpen: (id: number) => void; onSearch: (q: string) => void; onAsk?: (q: string, mode: AskMode) => void }) {
@@ -39,7 +41,7 @@ export function Bubble({ m, onOpen, onSearch, onAsk }: { m: Msg; onOpen: (id: nu
       {m.files && m.files.length > 0 && <SentFiles files={m.files.map((f, i) => ({ name: f.name, size: f.size, bytes: getChatBytes(m.id, i), error: f.status === 'error' ? f.error || 'Lỗi' : undefined }))} />}
       {m.text && <div className="rd-bubble me">{m.mode === 'web' && <Globe2 size={14} className="inline mr-1.5 -mt-0.5 opacity-80" />}{m.text}</div>}
     </div>)
-  if (m.err) return <div className="rd-bubble bot err"><b className="block mb-1">Mình chưa trả lời được lúc này</b>{m.err}</div>
+  if (m.err) return <div className="rd-bubble bot err"><b className="block mb-1">Chưa thể trả lời lúc này</b>{m.err}</div>
   const a = m.ans
   const web = a?.web
   const srcs = a?.sources || []
@@ -51,18 +53,23 @@ export function Bubble({ m, onOpen, onSearch, onAsk }: { m: Msg; onOpen: (id: nu
         {a?.fileChat && <div className="rd-chip mb-2"><Paperclip size={14} />Đã xem {a.fileChat.files.length} tệp{a.fileChat.kb ? ' · có đối chiếu tài liệu công ty' : ''}</div>}
         {a?.fileChat && a.fileChat.skipped.length > 0 && <div className="rd-callout warn !p-3 mb-2 text-[0.9em]"><AlertTriangle size={17} className="shrink-0 mt-0.5" /><div>{a.fileChat.skipped.map((s) => <div key={s.filename}><b>{s.filename}</b>: {s.reason}</div>)}</div></div>}
         {web && <div className="rd-chip mb-2"><Globe2 size={14} />{web.learned ? 'Câu trả lời Internet đã kiểm chứng' : 'Tìm trên Internet'}</div>}
-        {a?.insufficient_info && !web && <div className="rd-callout warn !p-3 mb-3 text-[0.92em]"><AlertTriangle size={18} className="shrink-0 mt-0.5" /><div>Mình chưa tìm thấy thông tin này trong tài liệu của công ty.
+        {a?.insufficient_info && !web && !a.level_blocked && !(m.question && canAskExpert(a)) && <div className="rd-callout warn !p-3 mb-3 text-[0.92em]"><AlertTriangle size={18} className="shrink-0 mt-0.5" /><div>Mình chưa tìm thấy thông tin này trong tài liệu của công ty.
           {m.question && <div className="mt-2 flex gap-2 flex-wrap">
             {onAsk && has('web_search') && <button className="rd-btn sm" onClick={() => onAsk(m.question!, 'web')}><Globe2 size={16} />Tìm trên Internet</button>}
-            {onAsk && has('ask_hybrid') && a.mode !== 'hybrid' && <button className="rd-btn secondary sm" onClick={() => onAsk(m.question!, 'hybrid')}><Lightbulb size={16} />Hỏi bằng hiểu biết chung</button>}
+            {onAsk && has('ask_hybrid') && a.mode !== 'hybrid' && m.mode !== 'hybrid' && <button className="rd-btn secondary sm" onClick={() => onAsk(m.question!, 'hybrid')}><Lightbulb size={16} />Hỏi bằng hiểu biết chung</button>}
             <button className="rd-btn secondary sm" onClick={() => onSearch(m.question!)}><Search size={16} />Tìm trong thư viện</button></div>}</div></div>}
         {a?.insufficient_info && web && <div className="rd-callout warn !p-3 mb-3 text-[0.92em]"><AlertTriangle size={18} className="shrink-0 mt-0.5" /><div>{m.text}
           {m.question && onAsk && <div className="mt-2"><button className="rd-btn sm" onClick={() => { st.setWebScope('balanced'); onAsk(m.question!, 'web') }}><Globe2 size={16} />Tìm rộng hơn trên Internet</button></div>}</div></div>}
         {a?.analysis && <div className="rd-chip mb-2">Trợ lý đã xem “{a.analysis.filename}”</div>}
         {a?.localFile && <div className="rd-chip mb-2">Từ tệp của bạn: {a.localFile.name}</div>}
         {a?.cross_document && <div className="rd-chip mb-2 ml-1">Đã đối chiếu nhiều tài liệu</div>}
-        {web ? (!a?.insufficient_info && <WebText text={m.text} w={web} />)
+        {a?.level_blocked ? <LevelBlockedCard blocked={a.level_blocked} variant="reader" onRetry={m.question && onAsk ? () => onAsk(m.question!, m.mode ?? 'documents') : undefined} />
+          : web ? (!a?.insufficient_info && <WebText text={m.text} w={web} />)
           : <Md citeIds={[...(a?.sources || []).map((s) => s.id), ...(a?.sourceIds || [])]} citeTitles={Object.fromEntries((a?.sources || []).map((s) => [s.id, s.title]))}>{m.text}</Md>}
+        {m.question && canAskExpert(a) && (
+          <div className="mt-3"><AskExpertCard question={m.question} expert={a!.expert!} variant="reader">
+            {onAsk && has('web_search') && <button className="rd-btn secondary sm" onClick={() => onAsk(m.question!, 'web')}><Globe2 size={16} />Tìm trên Internet</button>}
+          </AskExpertCard></div>)}
         {a?.caveats && <div className="text-[0.88em] text-muted mt-2 flex gap-1.5 rd-caveat"><AlertTriangle size={14} className="shrink-0 mt-1 text-amber-600" /><div className="min-w-0 flex-1"><Md citeIds={[...(a.sources || []).map((s) => s.id)]} citeTitles={Object.fromEntries((a.sources || []).map((s) => [s.id, s.title]))}>{plainWords(a.caveats)}</Md></div></div>}
         {a?.general_knowledge && (
           <div className="rd-callout warn !p-3 mt-3 text-[0.92em]"><Lightbulb size={18} className="shrink-0 mt-0.5" />
@@ -97,6 +104,7 @@ export function Bubble({ m, onOpen, onSearch, onAsk }: { m: Msg; onOpen: (id: nu
               </div>)
           }} />
         </div>)}
+      <DocSuggestions items={a?.suggestions} onOpen={onOpen} variant="reader" />
       {srcs.length === 0 && cited.length > 0 && <div className="flex gap-2 flex-wrap items-center text-[0.85em] text-muted">Bài gốc: <LimitedList items={cited} first={8} noun="bài" className="contents" render={(id) => <button key={id} className="rd-chip" onClick={() => onOpen(id)}>Mở bài #{id}</button>} /></div>}
     </div>)
 }

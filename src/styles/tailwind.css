@@ -13,8 +13,12 @@
   --color-brand-800: #5a1fa8;
   --color-brand-900: #3f1677;
   --color-ink: #1f2430;
-  --color-muted: #6b7280;
+  --color-muted: #5b6475;
   --color-line: #e6e0f2;
   --color-line-soft: #f0ecf8;
   --color-surface: #f6f4fb;
+  --radius-md: 6px;
+  --radius-lg: 7px;
+  --radius-xl: 7px;
+  --radius-2xl: 7px;
 }

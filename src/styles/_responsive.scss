@@ -3,7 +3,7 @@
 // =====================================================================
 //  Responsive toàn hệ thống: điện thoại, máy tính bảng, laptop, màn rộng.
 //  Mốc: ≤480 điện thoại nhỏ · ≤640 điện thoại · ≤1023 máy tính bảng (thanh bên thành menu trượt)
-//        ≤1099 laptop nhỏ (giao diện Người đọc) · ≤1279 laptop (trợ lý nổi đè thay vì ép nội dung) · ≥1280 màn rộng
+//        ≤1279 laptop (trợ lý nổi đè thay vì ép nội dung) · ≥1280 màn rộng
 //  Nạp SAU CÙNG trong main.scss để ghi đè đúng thứ tự.
 // =====================================================================
 
@@ -31,13 +31,12 @@ img, video, canvas, svg { max-width: 100%; }
   .rd.rd-shell .rd-wrap { padding: 0 24px; }
 }
 
-// Laptop nhỏ, máy tính bảng: thanh bên thành menu trượt
-@media (max-width: 1099px) {
+// Máy tính bảng, điện thoại: thanh bên thành menu trượt
+@media (max-width: 1023px) {
   .rd .rd-burger { display: inline-flex; }
-  .rd.rd-shell .rd-rail { position: fixed; top: 0; bottom: 0; left: 0; z-index: 90; width: min(300px, 86vw); transform: translateX(-102%); transition: transform .22s ease; box-shadow: 18px 0 40px -18px rgba(40, 10, 100, .5); }
-  .rd.rd-shell.nav-open .rd-rail { transform: none; }
+  .rd.rd-shell .rd-rail { position: fixed; top: 0; bottom: 0; left: 0; z-index: 90; width: min(300px, 86vw); visibility: hidden; transform: translateX(-102%); transition: transform .22s ease, visibility .22s; box-shadow: 18px 0 40px -18px rgba(40, 10, 100, .5); }
+  .rd.rd-shell.nav-open .rd-rail { visibility: visible; transform: none; }
   .rd .rd-rail-head { display: flex; }
-  .rd.rd-shell .rd-top .rd-logo { width: auto; }
   .rd.rd-shell .rd-top .rd-top-in { gap: 12px; padding: 0 16px; }
 }
 
@@ -84,37 +83,48 @@ img, video, canvas, svg { max-width: 100%; }
 
 @media (max-width: 1279px) {
   .app-header { gap: 10px; padding: 0 12px; }
-  .user-chip > div { display: none; }
-  .user-chip { padding: 4px; }
+  .user-chip .um-who { display: none; }
+  .user-chip { padding: 4px 6px 4px 4px; gap: 4px; }
+  .hdr-search { width: 200px; }
 }
 
 // Máy tính bảng, điện thoại: thanh bên thành menu trượt
 @media (max-width: 1023px) {
   .app-burger { display: grid; }
-  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 90; width: min(300px, 86vw) !important; transform: translateX(-102%); transition: transform .22s ease; box-shadow: 18px 0 40px -18px rgba(40, 10, 100, .5); }
-  .sidebar.mobile-open { transform: none; }
+  .sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 90; width: min(300px, 86vw) !important; visibility: hidden; transform: translateX(-102%); transition: transform .22s ease, visibility .22s; box-shadow: 18px 0 40px -18px rgba(40, 10, 100, .5); }
+  .sidebar.mobile-open { visibility: visible; transform: none; }
   .sidebar .sb-mobile-head { display: flex; }
-  .sidebar .sb-toggle { display: none; }
+  // Trong menu trượt: hàng ngang biểu tượng + chữ (dùng chung cho cả giao diện Văn phòng)
+  .nav-rail { gap: 2px; padding: 8px 10px 16px; }
+  .nav-rail-item { flex-direction: row; justify-content: flex-start; gap: 14px; min-height: 48px; padding: 4px 12px; font-size: 14px; text-align: left;
+    .nr-lbl { flex: 1; min-width: 0; } }
+  .rd.rd-shell .nav-rail-item { font-size: .93em; }
   .app-main { padding: 14px !important; }
   .brand .t2 { display: none; }
   .hdr-simple { display: none; }
   .hdr-simple-short { display: inline; }
   .page-head { padding: 14px 16px; h1 { font-size: 18px; } }
-  .chat-panel, .chat-panel.wide { right: 12px; left: 12px; width: auto; bottom: 84px; }
-  .chat-fab { right: 16px; bottom: 16px; }
+  .chat-panel, .chat-panel.wide { right: 12px; left: 12px; width: auto; bottom: 68px; }
+  .chat-fab { right: 12px; bottom: 12px; }
+  .hdr-search { width: 40px; height: 40px; padding: 0; justify-content: center; border-color: transparent; background: transparent;
+    .hdr-search-t, .hdr-search-k { display: none; } }
 }
 
 @media (max-width: 640px) {
   .app-header { height: 56px; gap: 6px; padding: 0 8px; }
   .brand { gap: 8px; .logo { width: 34px; height: 34px; } .t1 { font-size: 15px; } }
   .hdr-right { gap: 2px; > .btn.outline.sm { padding: 0 8px; } }
-  .hdr-right .icon-btn[title^="Toàn màn hình"], .hdr-right .icon-btn[title="Trợ giúp"] { display: none; }
+  .hdr-offline span { display: none; }
+  .hdr-offline { padding: 0 10px; }
   .app-main { padding: 10px !important; }
   .card { padding: 14px; }
   .chat-panel, .chat-panel.wide { left: 0; right: 0; bottom: 0; top: 0; height: 100%; border-radius: 0; }
 }
 @media (max-width: 420px) {
   .brand > div:not(.logo) { display: none; }
+  // Thẻ người dùng chỉ còn chữ cái đầu (mở menu tài khoản, có Đăng xuất): không được ẩn
+  .user-chip .um-caret { display: none; }
+  .user-chip { padding: 4px; border-color: transparent; background: transparent; }
 }
 
 // =====================================================================
@@ -128,4 +138,25 @@ img, video, canvas, svg { max-width: 100%; }
   .toasts { left: 12px; right: 12px; bottom: 12px; }
   .toast { min-width: 0; max-width: none; }
   .tbl { font-size: 12.5px; }
+}
+
+// Chừa lề dưới cho nút trợ lý AI nổi (Layout gắn has-fab ở trang có nút): nút "Sau", dòng đếm cuối trang không bị che
+.app-main.has-fab { padding-bottom: 76px !important; }
+@media (max-width: 1023px) { .app-main.has-fab { padding-bottom: 68px !important; } }
+
+// =====================================================================
+//  Điện thoại: vùng bấm tối thiểu 44px (chỉ dưới 640px, máy tính giữ nguyên)
+//  Nút tab/phân đoạn để 40px vì hàng tab chật (vẫn trên mức 40px của Material).
+// =====================================================================
+@media (max-width: 640px) {
+  .btn { min-height: 44px; }
+  .btn.sm { padding: 0 14px; font-size: 12px; }
+  .btn.icon, .btn.sm.icon { min-width: 44px; min-height: 44px; }
+  .rd-btn, .rd .rd-btn.sm { min-height: 44px; }
+  .seg button, .seg.sm button, .page-tabs button, .inc-tabs button, .rb-seg button, .inc-seg button { min-height: 40px; }
+  .icon-btn { width: 44px; height: 44px; }
+  .app-header .hdr-search { width: 44px; height: 44px; }
+  .user-chip { min-height: 44px; min-width: 44px; justify-content: center; }
+  // Nút chữ nhỏ ("Xem", "Xem nguồn"): tăng vùng bấm bằng padding, giữ chỗ hiển thị bằng lề âm
+  .ov-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin: 0 -10px; }
 }

@@ -1,16 +1,25 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react'
+import clsx from 'clsx'
 import { plainText } from '../lib/format'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, AudioLines, Wand2, Layers, Clock, Compass, FileSearch, ShieldCheck, TextSearch, FolderOpen, Frown, Loader2, MessageCircleQuestion, Mic, Plus, Search, SearchX, Smile, ThumbsDown, ThumbsUp, Star, History, PlayCircle, Timer } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Layers, Clock, Compass, FileSearch, ShieldCheck, TextSearch, FolderOpen, Frown, Loader2, MessageCircleQuestion, Mic, Plus, Search, SearchX, Smile, ThumbsDown, ThumbsUp, Star, History, PlayCircle, LifeBuoy } from 'lucide-react'
 import { ApiError, get, post } from '../lib/api'
 import type { ItemRow, ItemType, KSearchResult, Space } from '../lib/types'
 import { PassageCard, PolicySelect, useIsOfficial } from '../components/Knowledge'
 import { AttachStrip } from '../components/Attachments'
+import UploadButtons from '../components/drive/UploadButtons'
+import MyPendingFiles from '../components/drive/MyPendingFiles'
+import type { IncidentRow } from '../lib/incident'
 import { useAuth } from '../store/auth'
 import { useChat } from '../store/chat'
 import { toast } from '../store/ui'
 import { useWorkspace } from './workspace'
 import HomeChat from './HomeChat'
+import MyAssistant from '../components/MyAssistant'
+import { AcksPendingBlock } from '../components/AckBanner'
+import { MyPathBlock } from '../components/onboarding/MyPathBlock'
+import CaptureTasksBlock from '../components/capture/CaptureTasksBlock'
+import { MyQuestions } from '../components/chat/AskExpert'
 import { TOPIC_COLORS, TYPE_DESC, TYPE_ICON, TYPE_PLAIN, TYPE_SHORT, friendlyDate } from './common'
 
 const TYPES: ItemType[] = ['runbook', 'article', 'document', 'prompt']
@@ -28,7 +37,7 @@ export function FavStar({ it, className }: { it: { id: number; title: string; ty
       onClick={(e) => { e.stopPropagation(); const added = useWorkspace.getState().toggleFav(it); toast.ok(added ? 'Đã đánh dấu sao' : 'Đã bỏ đánh dấu sao') }}><Star size={22} /></button>)
 }
 
-export function ItemRowCard({ it, snippet, isNew }: { it: Pick<ItemRow, 'id' | 'type' | 'title' | 'summary' | 'updated_at' | 'next_review_date' | 'freshness' | 'status'> & { space?: { name: string } }; snippet?: string; isNew?: boolean }) {
+export function ItemRowCard({ it, snippet, isNew, hideType }: { it: Pick<ItemRow, 'id' | 'type' | 'title' | 'summary' | 'updated_at' | 'next_review_date' | 'freshness' | 'status'> & { space?: { name: string } }; snippet?: string; isNew?: boolean; hideType?: boolean }) {
   const nav = useNavigate()
   const Ico = TYPE_ICON[it.type]
   const old = it.freshness === 'overdue' || it.status === 'overdue'
@@ -39,9 +48,9 @@ export function ItemRowCard({ it, snippet, isNew }: { it: Pick<ItemRow, 'id' | '
         <span className="rd-ico lg"><Ico size={28} /></span>
         <span className="min-w-0 flex-1">
           <span className="ttl block">{it.title}{isNew && <span className="rd-new ml-2">Mới</span>}</span>
-          {(snippet || it.summary) && <span className="snip block">{plainText(snippet || it.summary)}</span>}
+          {(snippet || it.summary) && <span className="snip block">{plainText(snippet || it.summary).replace(/^(\.\.\.|…)\S*\s/, '…')}</span>}
           <span className="meta">
-            <span className="rd-chip">{TYPE_PLAIN[it.type]}</span>
+            {!hideType && <span className="rd-chip">{TYPE_PLAIN[it.type]}</span>}
             {official && <span className="rd-chip ok"><ShieldCheck size={13} />Chính thống</span>}
             {it.space?.name && <span className="flex items-center gap-1.5"><FolderOpen size={14} />{it.space.name}</span>}
             {it.updated_at && <span className="flex items-center gap-1.5"><Clock size={14} />Cập nhật {friendlyDate(it.updated_at)}</span>}
@@ -76,91 +85,59 @@ export function MiniRow({ id, title, type, at }: { id: number; title: string; ty
 export function ReaderHome() {
   const nav = useNavigate()
   const user = useAuth((s) => s.user)!
-  const spaces = useAuth((s) => s.spaces)
-  const chat = useChat()
-  const { favs, recent, runs, prevVisit } = useWorkspace()
-  const [news, setNews] = useState<ItemRow[] | null>(null)
-  const [err, setErr] = useState('')
+  const { recent, runs } = useWorkspace()
+  const [news, setNews] = useState<ItemRow[]>([])
+  const [reported, setReported] = useState<IncidentRow[]>([])
   const first = user.name.trim().split(/\s+/).slice(-1)[0] || user.name
-  const hour = new Date().getHours()
-  const hello = hour < 11 ? 'Chào buổi sáng' : hour < 14 ? 'Chào buổi trưa' : hour < 18 ? 'Chào buổi chiều' : 'Chào buổi tối'
-  const runList = Object.values(runs).sort((a, b) => b.at - a.at)
+  const runList = Object.values(runs).sort((a, b) => b.at - a.at).slice(0, 3)
+  const openReports = reported.filter((r) => r.status !== 'resolved' && r.status !== 'declined').slice(0, 3)
+  const seen = recent.slice(0, Math.max(0, 5 - runList.length - openReports.length))
 
-  useEffect(() => { get<{ items: ItemRow[] }>('/items', { limit: 6, sort: 'updated' }).then((r) => setNews(r.items)).catch((e) => setErr((e as ApiError).full)) }, [])
-  const ask = (t: string) => { if (chat.agentId) chat.selectAgent(null); chat.setOpen(true); void chat.ask(t, chat.mode === 'general' ? 'documents' : chat.mode) }
-
-  // Khối Văn phòng: 5 việc hay làm nhất, việc giấy tờ lên đầu
-  const intents = [
-    { t: 'Điền giấy tờ', d: 'Hợp đồng, giấy đề nghị, bảng kê… dán thông tin hoặc gửi ảnh, trợ lý điền giúp và giữ nguyên mẫu', ico: <Wand2 size={26} />, act: () => nav('/autofill'), wide: true },
-    { t: 'Tra quy định, biểu mẫu', d: 'Quy trình, quy định, mẫu giấy tờ của công ty', ico: <TYPE_ICON.document size={26} />, act: () => nav('/browse/type/document') },
-    { t: 'Hỏi về tệp của tôi', d: 'Gửi ảnh, PDF, Word, Excel rồi hỏi trợ lý', ico: <FileSearch size={26} />, act: () => window.dispatchEvent(new CustomEvent('rd:focus-chat')) },
-    { t: 'Ghi âm thành chữ', d: 'Biến ghi âm cuộc họp, cuộc gọi thành văn bản', ico: <AudioLines size={26} />, act: () => nav('/transcribe') },
-    { t: 'Báo lỗi máy, phần mềm', d: 'Máy tính, máy in, mạng… có hướng dẫn tự sửa', ico: <TYPE_ICON.runbook size={26} />, act: () => nav('/su-co'), hot: true },
-  ]
+  // Trang chủ không hiện lỗi tải của hai danh sách phụ: thiếu thì ẩn, việc chính vẫn dùng được
+  useEffect(() => {
+    get<{ items: ItemRow[] }>('/items', { limit: 3, sort: 'updated' }).then((r) => setNews(r.items)).catch(() => undefined)
+    get<{ incidents: IncidentRow[] }>('/incidents', { mine: true, limit: 20 }).then((r) => setReported(r.incidents)).catch(() => undefined)
+  }, [])
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex items-end justify-between gap-4 flex-wrap">
-        <div><h1 className="rd-h2 !text-[1.9em] !mb-1">{hello}, {first}!</h1><p className="rd-sub !mb-0">Hỏi trợ lý, gửi ảnh hay tệp để hỏi, hoặc chọn một việc bên dưới.</p></div>
-        <span className="rd-chip gray capitalize"><Clock size={15} />{new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit' })}</span>
-      </div>
-
+    <div className="rd-home">
+      <h1 className="rd-home-title">Chào {first}, bạn cần gì?</h1>
       <HomeChat />
+      <UploadButtons compact />
+      <MyPendingFiles />
+      <MyPathBlock variant="reader" />
+      <AcksPendingBlock variant="reader" />
+      <CaptureTasksBlock variant="reader" />
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {intents.map((a) => (
-          <button key={a.t} className={`rd-card click rd-intent${a.wide ? ' sm:col-span-2 rd-intent-new' : ''}`} style={a.hot ? { borderColor: '#fda29b', background: 'linear-gradient(135deg,#fffbfa,#fff)' } : undefined} onClick={a.act}>
-            <span className={`rd-ico md ${a.hot ? '' : 'g'}`} style={a.hot ? { background: '#fee4e2', color: '#d92d20' } : undefined}>{a.ico}</span>
-            <span className="min-w-0"><span className="t block">{a.t}{a.wide && <span className="rd-new">Mới</span>}</span><span className="d block">{a.d}</span></span>
-          </button>))}
-      </div>
-
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-8 items-start">
-        <div className="flex flex-col gap-8">
-          {runList.length > 0 ? (
-            <Section icon={<PlayCircle size={26} className="text-brand-600" />} title="Làm tiếp việc đang dở" sub={runList.length > 3 ? `Bạn đang làm dở ${runList.length} hướng dẫn; đây là 3 việc gần nhất.` : 'Bạn đang làm dở các hướng dẫn này.'} right={runList.length > 3 ? <button className="rd-btn secondary sm" onClick={() => nav('/me?tab=runs')}>Xem tất cả<ArrowRight size={16} /></button> : undefined}>
-              <div className="flex flex-col gap-3">{runList.slice(0, 3).map((r) => {
-                const done = Object.keys(r.results).length
-                return (
-                  <div key={r.itemId} className="rd-card rd-resume p-5 flex items-center gap-5 flex-wrap">
-                    <span className="rd-ico md g"><PlayCircle size={24} /></span>
-                    <div className="min-w-0 flex-1 basis-[240px]"><div className="font-black leading-snug">{r.title}</div>
-                      <div className="text-[0.88em] text-muted mt-1">Đã làm {done}/{r.total} bước · {friendlyDate(new Date(r.at).toISOString())}</div>
-                      <div className="rd-bar mt-2.5"><i style={{ width: `${(done / Math.max(1, r.total)) * 100}%` }} /></div></div>
-                    <button className="rd-btn" onClick={() => nav(`/items/${r.itemId}?resume=1`)}>Làm tiếp<ArrowRight size={18} /></button>
-                  </div>)
-              })}</div>
-            </Section>
-          ) : recent.length > 0 ? (
-            <Section icon={<History size={26} className="text-brand-600" />} title="Xem lại gần đây" right={<button className="rd-btn secondary sm" onClick={() => nav('/me?tab=recent')}>Xem tất cả</button>}>
-              <div className="rd-card p-2 grid md:grid-cols-2 gap-x-2">{recent.slice(0, 4).map((r) => <MiniRow key={r.id} {...r} />)}</div>
-            </Section>
-          ) : (
-            <div className="rd-card p-8 flex items-center gap-6 flex-wrap"><span className="rd-ico lg g"><Compass size={30} /></span>
-              <div className="flex-1 min-w-[240px]"><div className="text-[1.2em] font-black">Bắt đầu thật dễ</div><div className="text-muted mt-1 leading-relaxed">Gõ vấn đề của bạn vào ô tìm kiếm phía trên, hoặc chọn một việc ở trên. Những bài bạn xem và lưu sẽ hiện ở đây để quay lại nhanh.</div></div></div>
-          )}
-
-          <Section icon={<Clock size={26} className="text-brand-600" />} title="Mới cập nhật" sub={prevVisit ? 'Có nhãn “Mới” là bài thay đổi từ lần cuối bạn ghé thư viện.' : 'Những bài vừa được thêm hoặc chỉnh sửa gần đây.'}>
-            {err ? <Problem text={err} /> : !news ? <Loading /> : news.length === 0 ? <div className="rd-card p-8 text-center text-muted">Chưa có bài nào.</div> : (
-              <div className="flex flex-col gap-3.5">{news.map((it) => <ItemRowCard key={it.id} it={it} isNew={!!prevVisit && !!it.updated_at && new Date(it.updated_at).getTime() > prevVisit} />)}</div>)}
-          </Section>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <div className="rd-card p-5 flex flex-col gap-2">
-            <div className="flex items-center justify-between"><div className="font-black flex items-center gap-2"><Star size={20} className="text-amber-500" />Đánh dấu sao</div><button className="rd-btn secondary sm" onClick={() => nav('/me?tab=saved')}>Tất cả</button></div>
-            {favs.length === 0 ? <div className="text-muted text-[0.92em] leading-relaxed py-1">Bấm dấu <Star size={14} className="inline -mt-0.5" /> ở mỗi bài để lưu lại những bài hay dùng.</div> : favs.slice(0, 5).map((f) => <MiniRow key={f.id} {...f} />)}
+      {(runList.length > 0 || openReports.length > 0 || seen.length > 0) && (
+        <section>
+          <h2 className="rd-home-h">Việc của tôi</h2>
+          <div className="rd-worklist">
+            {runList.map((r) => (
+              <button key={`run-${r.itemId}`} onClick={() => nav(`/items/${r.itemId}?resume=1`)}>
+                <PlayCircle size={18} /><span className="t">{r.title}</span><span className="s accent">Làm tiếp, đã xong {Object.keys(r.results).length}/{r.total} bước</span>
+              </button>))}
+            {openReports.map((r) => (
+              <button key={`inc-${r.id}`} onClick={() => nav('/su-co?tab=mine')}>
+                <LifeBuoy size={18} /><span className="t">{r.title}</span><span className="s warn">{r.status_label}</span>
+              </button>))}
+            {seen.map((r) => (
+              <button key={`seen-${r.id}`} onClick={() => nav(`/items/${r.id}`)}>
+                <History size={18} /><span className="t">{r.title}</span><span className="s">Đã xem {friendlyDate(new Date(r.at).toISOString())}</span>
+              </button>))}
           </div>
-          <div className="rd-card p-5 flex flex-col gap-3">
-            <div className="font-black">Công cụ nhanh</div>
-            <button className="rd-tool" onClick={() => window.dispatchEvent(new CustomEvent('rd:time'))}><Timer size={20} />Ghi giờ làm hôm nay</button>
-            <button className="rd-tool" onClick={() => nav('/browse')}><Compass size={20} />Duyệt tất cả chủ đề</button>
-            <button className="rd-tool" onClick={() => window.dispatchEvent(new CustomEvent('rd:focus-chat'))}><MessageCircleQuestion size={20} />Hỏi trợ lý</button>
+        </section>)}
+
+      {news.length > 0 && (
+        <section>
+          <h2 className="rd-home-h">Mới cập nhật</h2>
+          <div className="rd-worklist">
+            {news.map((it) => {
+              const Ico = TYPE_ICON[it.type]
+              return <button key={it.id} onClick={() => nav(`/items/${it.id}`)}><Ico size={18} /><span className="t">{it.title}</span><span className="s">{TYPE_SHORT[it.type]}</span></button>
+            })}
           </div>
-          {spaces.length > 0 && <div className="rd-card p-5 flex flex-col gap-3"><div className="font-black">Chủ đề</div>
-            <div className="flex gap-2 flex-wrap">{spaces.slice(0, 12).map((s, i) => <button key={s.id} className="rd-chip" style={{ background: TOPIC_COLORS[i % TOPIC_COLORS.length] + '1c', color: TOPIC_COLORS[i % TOPIC_COLORS.length], cursor: 'pointer', border: 0, padding: '9px 15px', fontSize: '.9em' }} onClick={() => nav(`/browse/space/${s.id}`)}>{s.name}</button>)}</div></div>}
-        </div>
-      </div>
+        </section>)}
     </div>)
 }
 
@@ -170,16 +147,26 @@ export function ReaderHome() {
 export function ReaderMe() {
   const nav = useNavigate()
   const [sp, setSp] = useSearchParams()
-  const tab = (sp.get('tab') || 'runs') as 'runs' | 'saved' | 'recent'
+  const tab = (sp.get('tab') || 'runs') as 'runs' | 'saved' | 'recent' | 'questions' | 'ai'
   const { favs, recent, runs, clearRun, clearRecent } = useWorkspace()
   const runList = Object.values(runs).sort((a, b) => b.at - a.at)
   const go = (t: string) => setSp({ tab: t }, { replace: true })
-  const tabs = [{ v: 'runs', l: `Đang làm dở (${runList.length})` }, { v: 'saved', l: `Đánh dấu sao (${favs.length})` }, { v: 'recent', l: 'Đã xem gần đây' }]
+  const tabs = [{ v: 'runs', l: `Đang làm dở (${runList.length})` }, { v: 'saved', l: `Đã lưu (${favs.length})` }, { v: 'recent', l: 'Đã xem' }, { v: 'questions', l: 'Câu hỏi của tôi' }, { v: 'ai', l: 'Trợ lý của tôi' }]
   const empty = (icon: ReactNode, t: string, d: string) => <div className="rd-card p-12 text-center flex flex-col items-center gap-3 text-muted">{icon}<b className="text-ink text-[1.15em]">{t}</b><span className="max-w-[420px] leading-relaxed">{d}</span></div>
   return (
     <div className="flex flex-col gap-6">
-      <div><h1 className="rd-h2 !text-[1.8em]">Việc của tôi</h1><p className="rd-sub !mb-0">Mọi thứ bạn đang làm, đã lưu và đã xem — để quay lại nhanh.</p></div>
-      <div className="flex gap-2.5 flex-wrap">{tabs.map((t) => <button key={t.v} className={`rd-btn sm ${tab === t.v ? '' : 'secondary'}`} onClick={() => go(t.v)}>{t.l}</button>)}</div>
+      <div><h1 className="rd-h2 !text-[1.8em]">Của tôi</h1><p className="rd-sub !mb-0">Mọi thứ bạn đang làm, đã lưu và đã xem, để quay lại nhanh.</p></div>
+      {/* Lối tắt: liên kết chữ nhỏ (không tranh chỗ với tab); "Lộ trình của tôi" luôn có ở đây */}
+      <nav className="rd-me-links" aria-label="Lối tắt">
+        <button type="button" onClick={() => nav('/lo-trinh')}>Lộ trình của tôi</button>
+        <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('rd:time'))}>Ghi giờ làm</button>
+        <button type="button" onClick={() => nav('/su-co?tab=mine')}>Lỗi tôi đã báo</button>
+        <button type="button" onClick={() => nav('/memory')}>Trợ lý ghi nhớ</button>
+      </nav>
+      {/* Tab dạng gạch chân, khác hẳn nút bấm */}
+      <div className="rd-utabs" role="tablist" aria-label="Mục của tôi">{tabs.map((t) => <button key={t.v} type="button" role="tab" aria-selected={tab === t.v} className={clsx(tab === t.v && 'on')} onClick={() => go(t.v)}>{t.l}</button>)}</div>
+      {tab === 'ai' && <MyAssistant variant="reader" />}
+      {tab === 'questions' && <MyQuestions variant="reader" />}
       {tab === 'runs' && (runList.length === 0 ? empty(<PlayCircle size={40} className="text-brand-300" />, 'Không có việc nào đang dở', 'Khi bạn bắt đầu “làm theo từng bước” ở một hướng dẫn rồi thoát giữa chừng, việc đó sẽ hiện ở đây để làm tiếp.')
         : <div className="flex flex-col gap-3.5">{runList.map((r) => { const done = Object.keys(r.results).length; return (
           <div key={r.itemId} className="rd-card rd-resume p-5 flex items-center gap-5 flex-wrap"><span className="rd-ico md g"><PlayCircle size={24} /></span>
@@ -203,7 +190,7 @@ interface SResp { session_id: number; query: string; results: Hit[]; total: numb
 // ---------------------------------------------------------------- Đoạn khớp nhất (tìm theo nội dung bên trong tài liệu và tệp)
 function PassagesBlock({ q }: { q: string }) {
   const nav = useNavigate()
-  const { policy, setPolicy } = useChat()
+  const { policy } = useChat()
   const [res, setRes] = useState<KSearchResult | null>(null)
   const [loading, setLoading] = useState(false)
   const [err, setErr] = useState('')
@@ -220,14 +207,9 @@ function PassagesBlock({ q }: { q: string }) {
   const shown = all ? list : list.slice(0, 3)
   return (
     <div className="rd-card p-5 flex flex-col gap-4">
-      <div className="flex items-center gap-3 flex-wrap">
-        <span className="rd-ico md g"><TextSearch size={22} /></span>
-        <div className="flex-1 min-w-[200px]"><div className="font-black text-[1.1em]">Đoạn khớp nhất trong nội dung</div><div className="text-[0.88em] text-muted">Tìm cả bên trong tệp đính kèm, có ghi rõ trang và mục.</div></div>
-        <span className="flex items-center gap-2 text-[0.9em] font-semibold">Nguồn dùng<span className="w-[190px]"><PolicySelect plain value={policy} onChange={setPolicy} /></span></span>
-      </div>
-      {loading && <Loading text="Đang tìm đoạn khớp…" />}
+      {loading && <Loading text="Đang tìm trong nội dung…" />}
       {err && <Problem text={err} />}
-      {res && list.length === 0 && !loading && <div className="text-muted">Chưa có đoạn nội dung nào khớp rõ.{res.stats.excluded_by_policy ? ` (${res.stats.excluded_by_policy} đoạn bị loại do bạn chọn chỉ dùng nguồn đáng tin hơn.)` : ''}</div>}
+      {res && list.length === 0 && !loading && <div className="text-muted">Chưa thấy đoạn nào phù hợp trong nội dung.{res.stats.excluded_by_policy ? ` (${res.stats.excluded_by_policy} đoạn bị loại do bạn chọn chỉ dùng nguồn đáng tin hơn.)` : ''}</div>}
       <div className="flex flex-col gap-3">{shown.map((p) => <PassageCard key={p.chunk_id} p={p} q={q} plain onOpen={(id) => nav(`/items/${id}`)} />)}</div>
       {list.length > 3 && <button className="rd-btn secondary sm self-start" onClick={() => setAll(!all)}>{all ? 'Thu gọn' : `Xem thêm ${list.length - 3} đoạn`}</button>}
       {res && res.stats.excluded_by_policy > 0 && list.length > 0 && <div className="text-[0.82em] text-muted">{res.stats.excluded_by_policy} đoạn bị ẩn vì chưa phải nguồn đáng tin theo lựa chọn của bạn.</div>}
@@ -247,10 +229,11 @@ export function ReaderSearch() {
   const [fb, setFb] = useState<'yes' | 'no' | 'sent' | null>(null)
   const [why, setWhy] = useState('')
   const [request, setRequest] = useState(true)
+  const [inside, setInside] = useState(false)
 
   useEffect(() => {
     if (!q.trim()) return
-    setLoading(true); setErr(''); setData(null); setMore([]); setPage(1); setFb(null); setWhy('')
+    setLoading(true); setErr(''); setData(null); setMore([]); setPage(1); setFb(null); setWhy(''); setInside(false)
     get<SResp>('/search', { q: q.trim(), limit: 20, page: 1, ...(type ? { type } : {}) }).then(setData).catch((e) => setErr((e as ApiError).full)).finally(() => setLoading(false))
   }, [q, type])
 
@@ -269,29 +252,29 @@ export function ReaderSearch() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <button className="rd-btn secondary sm mb-4" onClick={() => nav(-1)}><ArrowLeft size={16} />Quay lại</button>
-        <h1 className="rd-h2 !text-[1.7em]">Kết quả cho “{q}”</h1>
+        <h1 className="rd-h2 !text-[1.6em]">Kết quả cho “{q}”</h1>
         {data && <p className="rd-sub !mb-0">{data.total === 0 ? 'Không có bài nào khớp.' : `Tìm thấy ${data.total.toLocaleString('vi-VN')} bài.`}</p>}
       </div>
-      <div className="flex gap-2.5 flex-wrap items-center">
+      {(type || results.length > 3) && <div className="flex gap-2.5 flex-wrap items-center">
         <span className="font-bold text-muted mr-1">Lọc theo:</span>
         <button className={`rd-btn sm ${type ? 'secondary' : ''}`} onClick={() => setType('')}>Tất cả</button>
         {TYPES.map((t) => <button key={t} className={`rd-btn sm ${type === t ? '' : 'secondary'}`} onClick={() => setType(t)}>{TYPE_SHORT[t]}</button>)}
-      </div>
+      </div>}
       {err && <Problem text={err} />}
       {loading && !data && <Loading text="Đang tìm…" />}
       {data && results.length === 0 && (
         <div className="rd-card p-10 text-center flex flex-col gap-4 items-center">
-          <SearchX size={44} className="text-brand-400" /><div className="text-[1.25em] font-black">Mình chưa tìm thấy bài nào</div>
+          <SearchX size={44} className="text-brand-400" /><div className="text-[1.25em] font-black">Chưa tìm thấy bài phù hợp</div>
           <div className="text-muted max-w-[480px]">Thử gõ ngắn hơn, đổi từ khác, hoặc nhờ trợ lý — trợ lý hiểu cả câu hỏi dài.</div>
           <div className="flex gap-3 flex-wrap justify-center"><button className="rd-btn" onClick={() => { chat.setOpen(true); void chat.ask(q, 'documents') }}><MessageCircleQuestion size={20} />Hỏi trợ lý câu này</button>
             <button className="rd-btn secondary" onClick={() => nav('/browse')}><Compass size={20} />Duyệt theo chủ đề</button></div>
         </div>)}
-      {!type && <PassagesBlock q={q} />}
       <div className="flex flex-col gap-3.5">
         {results.map((r) => (
           <div key={r.id} className="flex flex-col gap-2"><ItemRowCard it={r} snippet={r.snippet} /><div className="pl-3"><AttachStrip itemId={r.id} size={52} max={5} label={false} /></div></div>))}
       </div>
+      {data && !type && (inside ? <PassagesBlock q={q} />
+        : <button className="rd-btn secondary sm self-start" onClick={() => setInside(true)}><TextSearch size={16} />Tìm thêm trong nội dung và tệp đính kèm</button>)}
       {data && data.page < data.pages && page < data.pages && <div className="text-center"><button className="rd-btn secondary" disabled={loading} onClick={loadMore}>{loading ? <Loader2 size={18} className="animate-spin" /> : null}Xem thêm kết quả</button></div>}
 
       {data && (
@@ -355,6 +338,7 @@ export function ReaderList() {
   const [loading, setLoading] = useState(true); const [err, setErr] = useState('')
   const [sort, setSort] = useState<'updated' | 'title'>('updated')
   const [onlyOfficial, setOnlyOfficial] = useState(false)
+  const [find, setFind] = useState('')
   const space = id ? spaces.find((s) => s.id === Number(id)) : undefined
   const tt = type as ItemType | undefined
   const title = space ? space.name : tt ? TYPE_PLAIN[tt] : tagRow ? tagRow.name : 'Danh sách'
@@ -371,20 +355,23 @@ export function ReaderList() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <button className="rd-btn secondary sm mb-4" onClick={() => nav('/browse')}><ArrowLeft size={16} />Tất cả chủ đề</button>
+        <button className="rd-btn secondary sm mb-4" onClick={() => nav('/browse')}><ArrowLeft size={16} />Toàn bộ thư viện</button>
         <h1 className="rd-h2 !text-[1.8em]">{title}</h1>
         <p className="rd-sub !mb-0">{space?.description || (tt ? TYPE_DESC[tt] : tagRow ? (tagRow.description || (tagRow.kind === 'category' ? 'Nhóm kiến thức' : 'Chủ đề')) : '')}{!loading && ` · ${total} bài`}</p>
       </div>
       {relTags.length > 0 && <div className="flex gap-2 flex-wrap items-center"><span className="font-bold text-muted mr-1">Hay đi cùng:</span>{relTags.map((r) => <button key={r.id} className="rd-btn secondary sm" onClick={() => nav(`/browse/tag/${r.id}`)}>{r.name}</button>)}</div>}
-      <div className="flex gap-2.5 items-center flex-wrap"><span className="font-bold text-muted">Sắp xếp:</span>
-        <button className={`rd-btn sm ${sort === 'updated' ? '' : 'secondary'}`} onClick={() => setSort('updated')}>Mới cập nhật</button>
-        <button className={`rd-btn sm ${sort === 'title' ? '' : 'secondary'}`} onClick={() => setSort('title')}>Theo tên A → Z</button>
-        <span className="w-px h-6 bg-line mx-1" />
-        <button className={`rd-btn sm ${onlyOfficial ? '' : 'secondary'}`} onClick={() => setOnlyOfficial(!onlyOfficial)} title="Chỉ hiện các bài người kiểm duyệt đã xác nhận là bản công ty dùng chính thức"><ShieldCheck size={16} />Chỉ bản chính thức</button></div>
+      <div className="rd-listbar">
+        <form className="rd-listfind" role="search" onSubmit={(e) => { e.preventDefault(); const s = find.trim(); if (s) nav(`/search?q=${encodeURIComponent(s)}${tt ? `&type=${tt}` : ''}`) }}>
+          <Search size={18} /><input value={find} onChange={(e) => setFind(e.target.value)} placeholder={`Tìm trong ${title.toLowerCase()}`} aria-label={`Tìm trong ${title}`} />
+          <button type="submit" className="rd-btn sm" disabled={!find.trim()}>Tìm</button>
+        </form>
+        <label className="rd-listopt">Sắp xếp<select value={sort} onChange={(e) => setSort(e.target.value as 'updated' | 'title')}><option value="updated">Mới cập nhật</option><option value="title">Theo tên A → Z</option></select></label>
+        <label className="rd-listopt" title="Chỉ hiện các bài người kiểm duyệt đã xác nhận là bản công ty dùng chính thức"><input type="checkbox" checked={onlyOfficial} onChange={(e) => setOnlyOfficial(e.target.checked)} />Chỉ bản chính thức</label>
+      </div>
       {err && <Problem text={err} retry={() => void load(1, true)} />}
       {loading && items.length === 0 && <Loading />}
       {!loading && !err && items.length === 0 && <div className="rd-card p-10 text-center text-muted flex flex-col items-center gap-3"><FolderOpen size={40} className="text-brand-300" />Chưa có bài nào ở đây.</div>}
-      <div className="flex flex-col gap-3.5">{items.map((it) => <ItemRowCard key={it.id} it={it} />)}</div>
+      <div className="flex flex-col gap-3.5">{items.map((it) => <ItemRowCard key={it.id} it={it} hideType={!!tt} />)}</div>
       {page < pages && <div className="text-center"><button className="rd-btn secondary" disabled={loading} onClick={() => void load(page + 1, false)}>{loading && <Loader2 size={18} className="animate-spin" />}Xem thêm</button></div>}
     </div>)
 }

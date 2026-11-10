@@ -12,12 +12,12 @@
 .panel {
   background: #fff; border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-card; overflow: hidden; display: flex; flex-direction: column; min-width: 0;
   .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 13px 18px; border-bottom: 1px solid $line-soft; background: linear-gradient(180deg, #fff, $brand-tint); }
-  .panel-title { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: $ink;
-    &::before { content: ""; width: 4px; height: 16px; border-radius: 2px; background: $gradient; flex-shrink: 0; } }
+  .panel-title { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 800; letter-spacing: .02em; color: $ink;
+    &::before { content: ""; width: 4px; height: 16px; border-radius: 3px; background: $gradient; flex-shrink: 0; } }
   .panel-body { padding: 18px; flex: 1; min-width: 0; }
 }
-.section-title { font-size: 13.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; color: $ink; display: flex; align-items: center; gap: 10px;
-  &::before { content: ""; width: 4px; height: 16px; border-radius: 2px; background: $gradient; } }
+.section-title { font-size: 13.5px; font-weight: 800; letter-spacing: .02em; color: $ink; display: flex; align-items: center; gap: 10px;
+  &::before { content: ""; width: 4px; height: 16px; border-radius: 3px; background: $gradient; } }
 
 .page-head {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
@@ -30,7 +30,7 @@
 
 .pill {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  background: $gradient; color: #fff; font-weight: 700; text-transform: uppercase; letter-spacing: .02em;
+  background: $gradient; color: #fff; font-weight: 700; letter-spacing: .02em;
   font-size: 11.5px; padding: 6px 12px; border-radius: $r-sm; line-height: 1.2;
   &.soft { background: $brand-soft; color: $brand-dark; }
   &.ok { background: #dcfae6; color: #067647; }
@@ -46,7 +46,7 @@
   &::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: $gradient; opacity: .85; }
   .stat-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .stat-ico { width: 32px; height: 32px; border-radius: $r-md; background: $brand-soft; color: $brand; display: grid; place-items: center; flex-shrink: 0; }
-  .stat-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: $muted; line-height: 1.25; }
+  .stat-label { font-size: 11.5px; font-weight: 700; letter-spacing: .03em; color: $muted; line-height: 1.25; }
   .stat-value { font-size: 28px; font-weight: 800; color: $ink; letter-spacing: -.02em; line-height: 1.05; font-variant-numeric: tabular-nums;
     small { font-size: 12px; font-weight: 700; color: $muted; margin-left: 5px; letter-spacing: 0; } }
   .stat-hint { font-size: 12px; color: $muted; min-height: 16px; &.up { color: $success; font-weight: 600; } &.down { color: $danger; font-weight: 600; } }
@@ -54,7 +54,7 @@
 
 // Ô "nhãn – giá trị" có khung, thay cho chữ trôi nổi
 .kv { background: $brand-tint; border: 1px solid $line-soft; border-radius: $r-md; padding: 9px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0;
-  .k { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: $muted; }
+  .k { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; color: $muted; }
   .v { font-weight: 600; color: $ink; word-break: break-word; line-height: 1.4; } }
 
 .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 32px 16px; color: $muted; text-align: center;
@@ -68,7 +68,7 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer; height: 36px;
   border: 1px solid transparent; border-radius: $r-md; font-weight: 700; font-size: 12.5px;
-  text-transform: uppercase; letter-spacing: .02em; padding: 0 16px; transition: all .15s; white-space: nowrap;
+ letter-spacing: .02em; padding: 0 16px; transition: all .15s; white-space: nowrap;
   background: $gradient; color: #fff; box-shadow: 0 1px 2px rgba(98, 40, 200, .35);
   &:hover:not(:disabled) { filter: brightness(1.08); box-shadow: 0 6px 14px -6px rgba(98, 40, 200, .65); }
   &:active:not(:disabled) { transform: translateY(1px); }
@@ -86,7 +86,7 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
 }
 
 .field { display: flex; flex-direction: column; gap: 5px; min-width: 0;
-  > label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: $muted; letter-spacing: .04em; } }
+  > label { font-size: 11px; font-weight: 700; color: $muted; letter-spacing: .04em; } }
 .input, .select, .textarea {
   width: 100%; border: 1px solid #d5cfe6; background: #fff; border-radius: $r-md; padding: 0 12px; height: 38px;
   font-size: 14px; color: $ink; transition: border-color .15s, box-shadow .15s; font-family: inherit; box-shadow: $shadow-xs;
@@ -108,7 +108,7 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
 
 .seg { display: inline-flex; padding: 3px; border: 1px solid $line; border-radius: $r-md; background: #fff; gap: 2px; box-shadow: $shadow-xs; flex-wrap: wrap;
   button { border: 0; background: transparent; cursor: pointer; height: 32px; padding: 0 16px; border-radius: $r-sm;
-    font-weight: 700; text-transform: uppercase; font-size: 12px; color: $ink-2; transition: all .15s;
+    font-weight: 700; font-size: 12px; color: $ink-2; transition: all .15s;
     &:hover { background: $brand-soft; color: $brand-dark; }
     &.on { background: $gradient; color: #fff; box-shadow: 0 2px 6px -2px rgba(98, 40, 200, .7); } }
   &.sm button { height: 28px; padding: 0 12px; font-size: 11px; } }
@@ -119,7 +119,7 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
 .tbl-wrap { border: 1px solid $line; border-radius: $r-lg; overflow: auto; background: #fff; box-shadow: $shadow-card; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13.5px;
   thead th { position: sticky; top: 0; background: #f7f4fd; text-align: left; padding: 11px 14px; font-size: 11px; font-weight: 800;
-    text-transform: uppercase; color: $ink-2; letter-spacing: .05em; border-bottom: 1px solid $line; white-space: nowrap; z-index: 1; }
+ color: $ink-2; letter-spacing: .05em; border-bottom: 1px solid $line; white-space: nowrap; z-index: 1; }
   tbody td { padding: 11px 14px; border-bottom: 1px solid $line-soft; vertical-align: middle; }
   tbody tr:nth-child(even) { background: #fdfcff; }
   tbody tr:hover { background: #f6f1ff; }
@@ -137,8 +137,8 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
   box-shadow: $shadow-pop; animation: pop .18s ease both; border: 1px solid $line; overflow: hidden;
   &.sm { max-width: 440px; } &.md { max-width: 640px; } &.lg { max-width: 920px; } &.xl { max-width: 1120px; }
   .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid $line; background: linear-gradient(180deg, #fff, $brand-tint);
-    h3 { margin: 0; font-size: 14px; font-weight: 800; text-transform: uppercase; color: $brand-deep; display: flex; align-items: center; gap: 10px; letter-spacing: .02em;
-      &::before { content: ""; width: 4px; height: 16px; border-radius: 2px; background: $gradient; } } }
+    h3 { margin: 0; font-size: 14px; font-weight: 800; color: $brand-deep; display: flex; align-items: center; gap: 10px; letter-spacing: .02em;
+      &::before { content: ""; width: 4px; height: 16px; border-radius: 3px; background: $gradient; } } }
   .modal-body { padding: 20px; overflow: auto; }
   .modal-foot { padding: 12px 20px; border-top: 1px solid $line; display: flex; justify-content: flex-end; gap: 10px; background: $brand-tint; } }
 
@@ -155,66 +155,33 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; flex-shrink: 0;
   .logo { width: 40px; height: 40px; border-radius: $r-lg; background: $gradient; display: grid; place-items: center; color: #fff; box-shadow: 0 6px 14px -6px rgba(98, 40, 200, .8); }
   .t1 { font-weight: 900; color: $brand; font-size: 17px; line-height: 1; letter-spacing: .01em; }
-  .t2 { font-weight: 600; color: $muted; font-size: 10.5px; text-transform: uppercase; margin-top: 4px; letter-spacing: .03em; } }
+  .t2 { font-weight: 600; color: $muted; font-size: 10.5px; margin-top: 4px; letter-spacing: .03em; } }
 .hdr-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; margin-left: auto; }
 .user-chip { display: flex; align-items: center; gap: 10px; padding: 4px 12px 4px 4px; border: 1px solid $line; border-radius: $r-md; background: $brand-tint; margin: 0 4px;
   .av { width: 30px; height: 30px; border-radius: $r-md; background: $gradient; color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 13px; }
   .n { font-weight: 700; font-size: 12.5px; line-height: 1.15; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .r { font-size: 10.5px; color: $muted; font-weight: 600; text-transform: uppercase; line-height: 1.2; } }
+  .r { font-size: 10.5px; color: $muted; font-weight: 600; line-height: 1.2; } }
 .icon-btn { width: 36px; height: 36px; border-radius: $r-md; border: 0; background: transparent; cursor: pointer; display: grid; place-items: center; color: $ink-2; position: relative;
   &:hover { background: $brand-soft; color: $brand; }
-  .dot { position: absolute; top: 0; right: -1px; min-width: 16px; height: 16px; border-radius: 8px; background: $danger; color: #fff; font-size: 10px; font-weight: 800; display: grid; place-items: center; padding: 0 4px; border: 2px solid #fff; box-sizing: content-box; } }
+  .dot { position: absolute; top: 0; right: -1px; min-width: 16px; height: 16px; border-radius: 7px; background: $danger; color: #fff; font-size: 10px; font-weight: 800; display: grid; place-items: center; padding: 0 4px; border: 2px solid #fff; box-sizing: content-box; } }
 
 // =====================================================================
 //  Thanh bên
 // =====================================================================
-.sidebar { width: 264px; flex-shrink: 0; display: flex; flex-direction: column; background: linear-gradient(180deg, #fff 0%, #fbfaff 100%); border-right: 1px solid $line;
-  transition: width .2s ease; overflow: hidden; position: relative;
-  .sb-top { padding: 14px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
-  .sb-cta { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border: 0; border-radius: $r-md; cursor: pointer; background: $gradient; color: #fff;
-    font-weight: 800; font-size: 12.5px; text-transform: uppercase; letter-spacing: .03em; box-shadow: 0 8px 16px -8px rgba(98, 40, 200, .85); transition: filter .15s, transform .1s;
-    &:hover { filter: brightness(1.08); } &:active { transform: translateY(1px); } }
-  .sb-search { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 11px; border: 1px solid $line; border-radius: $r-md; background: #fff; cursor: pointer; color: $muted; font-size: 13px; text-align: left;
-    svg { color: $brand; flex-shrink: 0; } .lbl { white-space: nowrap; } span.lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; }
-    kbd { flex-shrink: 0; white-space: nowrap; font: 700 10px/1 inherit; padding: 3px 5px; border: 1px solid $line; border-bottom-width: 2px; border-radius: 4px; background: $brand-tint; color: $muted; }
-    &:hover { border-color: $brand-line; background: $brand-tint; color: $brand-dark; } }
+.sidebar { width: 90px; flex-shrink: 0; display: flex; flex-direction: column; background: #fff; border-right: 1px solid $line; overflow: hidden; position: relative; }
 
-  .sb-nav { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 2px; }
-  .sb-label { font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #9aa1b2; padding: 8px 10px 6px; }
-
-  .sb-head { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; height: 42px; padding: 0 10px 0 8px; border: 0; background: transparent; cursor: pointer; border-radius: $r-md;
-    color: $ink-2; font-weight: 700; font-size: 12.5px; text-transform: uppercase; letter-spacing: .01em; text-align: left; transition: background .15s, color .15s;
-    .ico { position: relative; width: 30px; height: 30px; border-radius: $r-md; display: grid; place-items: center; background: $brand-soft; color: $brand; flex-shrink: 0; transition: all .15s;
-      .pip { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; border-radius: 50%; background: $danger; border: 2px solid #fff; box-sizing: content-box; } }
-    .lbl { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .chev { flex: 0 0 auto !important; color: #9aa1b2; transition: transform .2s; }
-    &:hover { background: $brand-tint; color: $brand-dark; .ico { background: #ece3ff; } }
-    &.open .chev { transform: rotate(180deg); }
-    &.active { background: $brand-soft; color: $brand-deep;
-      &::before { content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 4px; border-radius: 0 4px 4px 0; background: $gradient; }
-      .ico { background: $gradient; color: #fff; box-shadow: 0 6px 12px -6px rgba(98, 40, 200, .9); } } }
-
-  .sb-sub { margin: 2px 0 6px 25px; padding: 2px 0 2px 12px; border-left: 1px solid $line; display: flex; flex-direction: column; gap: 1px; animation: fadeUp .18s ease both; }
-  .sb-link { position: relative; display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 6px 10px; border-radius: $r-sm; font-size: 13px; font-weight: 600; color: $ink-2; text-decoration: none; transition: background .12s, color .12s;
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: #cfc6e6; flex-shrink: 0; transition: all .15s; }
-    .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    &::before { content: ""; position: absolute; left: -13px; top: 50%; width: 8px; border-top: 1px solid $line; }
-    &:hover { background: $brand-tint; color: $brand-dark; .dot { background: $brand; } }
-    &.on { background: #ece3ff; color: $brand-deep; font-weight: 800; .dot { background: $brand; box-shadow: 0 0 0 3px rgba(122, 46, 230, .2); } } }
-
-  .sb-badge { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 5px; background: $danger; color: #fff; font-size: 10.5px; font-weight: 800; display: inline-grid; place-items: center; line-height: 1; flex-shrink: 0; }
-
-  .sb-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; margin: 0 10px 10px; border: 1px solid $line; border-radius: $r-md; background: #fff; color: $muted; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0;
-    &:hover { background: $brand-soft; color: $brand-dark; border-color: $brand-line; } }
-
-  // ---- Chế độ thu gọn (chỉ biểu tượng) ----
-  &.collapsed { width: 68px;
-    .lbl, .sb-sub { display: none !important; }
-    .sb-top { padding: 14px 10px 10px; }
-    .sb-cta, .sb-search { justify-content: center; padding: 0; }
-    .sb-head { justify-content: center; padding: 0; height: 46px; gap: 0;
-      &.active::before { left: -10px; } }
-    .sb-toggle { margin: 0 10px 10px; } }
+// Thanh hẹp dùng chung với giao diện Văn phòng (components/layout/NavRail.tsx). Sửa bề rộng 90px thì sửa cả .rd-rail và _admin-scale.
+.nav-rail { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 5px; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.nav-rail-item { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 64px; padding: 8px 2px; border-radius: $r-lg;
+  color: $ink-2; font-size: 13px; font-weight: 600; line-height: 1.2; text-align: center; text-decoration: none; transition: background .12s, color .12s;
+  .nr-ico { position: relative; display: grid; place-items: center; flex-shrink: 0; }
+  .nr-lbl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 100%; }
+  .nr-bdg { position: absolute; top: -6px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: $danger; color: #fff; font-size: 10px; font-weight: 800; line-height: 16px; text-align: center; box-shadow: 0 0 0 2px #fff; }
+  &:hover:not(.on) { background: #f5f5f7; color: $ink; }
+  &.on { background: #ece3ff; color: $brand-dark; font-weight: 700; }
+  &.nr-end { margin-top: auto; }
+  // Viền vào trong để thanh cuộn của .nav-rail không cắt mất
+  &:focus-visible { outline: 2px solid $brand; outline-offset: -2px; }
 }
 
 .main-wrap { max-width: 1480px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 18px;
@@ -244,13 +211,16 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
 // =====================================================================
 //  Bóng chat AI
 // =====================================================================
-.chat-fab { position: fixed; right: 24px; bottom: 24px; z-index: 70; width: 56px; height: 56px; border-radius: $r-lg; border: 0; cursor: pointer; background: $gradient; color: #fff;
-  display: grid; place-items: center; box-shadow: 0 14px 30px -10px rgba(98, 40, 200, .85), 0 0 0 4px rgba(122, 46, 230, .15); transition: transform .15s, box-shadow .15s;
-  &:hover { transform: translateY(-2px) scale(1.04); box-shadow: 0 18px 34px -10px rgba(98, 40, 200, .95), 0 0 0 6px rgba(122, 46, 230, .18); }
-  .badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; border-radius: 10px; background: $danger; color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; padding: 0 5px; border: 2px solid #fff; }
-  .tip { position: absolute; right: 64px; white-space: nowrap; background: $ink; color: #fff; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: $r-md; opacity: 0; pointer-events: none; transition: opacity .15s; }
-  &:hover .tip { opacity: 1; } }
-.chat-panel { position: fixed; right: 24px; bottom: 92px; z-index: 70; width: 420px; height: min(620px, calc(100vh - 120px)); display: flex; flex-direction: column;
+// Nút nhỏ, một màu, bóng nhẹ: ít che nội dung. Layout chừa lề dưới (.app-main.has-fab) để dòng cuối trang không nằm dưới nút.
+.chat-fab { position: fixed; right: 20px; bottom: 20px; z-index: 70; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; background: $brand; color: #fff;
+  display: grid; place-items: center; box-shadow: 0 6px 16px -6px rgba(98, 40, 200, .7); transition: transform .15s, background .15s;
+  svg { width: 20px; height: 20px; }
+  &:hover { background: $brand-dark; transform: translateY(-1px); }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 3px; }
+  .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; background: #fff; color: $brand-dark; font-size: 11px; font-weight: 800; display: grid; place-items: center; padding: 0 4px; border: 1.5px solid $brand; }
+  .tip { position: absolute; right: 54px; white-space: nowrap; background: $ink; color: #fff; font-size: 12px; font-weight: 600; padding: 6px 10px; border-radius: $r-md; opacity: 0; pointer-events: none; transition: opacity .15s; }
+  &:hover .tip, &:focus-visible .tip { opacity: 1; } }
+.chat-panel { position: fixed; right: 20px; bottom: 76px; z-index: 70; width: 420px; height: min(620px, calc(100vh - 120px)); display: flex; flex-direction: column;
   background: #fff; border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-pop; overflow: hidden; animation: pop .18s ease both;
   &.wide { width: 560px; }
   .chat-head { background: $gradient; color: #fff; padding: 12px 14px; display: flex; align-items: center; gap: 10px;
@@ -276,3 +246,96 @@ td > .empty, .tbl-wrap .empty { border: 0; background: transparent; }
 .typing { display: inline-flex; gap: 4px; padding: 4px 2px;
   i { width: 6px; height: 6px; border-radius: 50%; background: $brand; opacity: .4; animation: blink 1.2s infinite; &:nth-child(2) { animation-delay: .2s; } &:nth-child(3) { animation-delay: .4s; } } }
 @keyframes blink { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1); } }
+
+// =====================================================================
+//  Tiêu đề trang dùng chung (components/layout/PageHead.tsx)
+//  Không khung: tiêu đề + một dòng mô tả bên trái, nút bên phải. Điện thoại: nút xuống dưới mô tả.
+// =====================================================================
+.ph { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; min-width: 0; }
+.ph-text { flex: 1 1 auto; min-width: 0; }
+.ph-title { margin: 0; font-size: 22px; line-height: 30px; font-weight: 800; letter-spacing: -.01em; color: $ink; }
+.ph-desc { margin: 2px 0 0; font-size: 14px; line-height: 20px; color: $muted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ph-meta { margin-top: 2px; font-size: 12px; line-height: 16px; color: $muted; }
+.ph-actions { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) {
+  .ph { flex-direction: column; align-items: stretch; }
+  .ph-title { font-size: 20px; line-height: 28px; }
+  .ph-desc { white-space: normal; }
+  .ph-actions { justify-content: flex-start; }
+}
+
+// =====================================================================
+//  Thanh đầu trang giao diện Quản lý: tìm nhanh, (mất kết nối), thông báo, tài khoản
+// =====================================================================
+.hdr-search { display: inline-flex; align-items: center; gap: 8px; height: 38px; width: 260px; padding: 0 8px 0 12px; border: 1px solid $line; border-radius: $r-md; background: $brand-tint; color: $muted; font: inherit; font-size: 13.5px; cursor: pointer; transition: border-color .12s, background .12s;
+  svg { flex: none; color: $ink-2; }
+  &:hover { border-color: $brand-line; background: #fff; }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 2px; }
+}
+.hdr-search-t { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hdr-search-k { flex: none; display: inline-flex; gap: 3px; .kbd { background: #fff; } }
+.hdr-offline { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 1px solid #fecdca; border-radius: $r-md; background: #fef3f2; color: #b42318; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+  &:hover { background: #fee4e2; }
+  &:focus-visible { outline: 2px solid $danger; outline-offset: 2px; }
+}
+// Số thông báo: tông tím nhạt thay cho đỏ đặc; vẫn thấy được nhưng không giành chú ý với nội dung
+.app-header .nt-wrap > .icon-btn .dot { top: -3px; right: -8px; min-width: 14px; height: 16px; padding: 0 4px; border-radius: 8px; background: $brand; color: #fff; font-size: 10px; line-height: 16px; border: 2px solid #fff; }
+
+.um { position: relative; }
+button.user-chip { font: inherit; color: inherit; cursor: pointer; text-align: left;
+  &:hover { border-color: $brand-line; background: #fff; }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 2px; }
+}
+.user-chip .av { flex: none; }
+.um-who { display: flex; flex-direction: column; min-width: 0; .n, .r { display: block; } }
+.um-caret { flex: none; color: $muted; }
+.um-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 280px; padding: 6px; background: #fff; border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-pop; animation: pop .14s ease both;
+  > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 10px; border: 0; border-radius: $r-md; background: none; font: inherit; font-size: 14px; font-weight: 600; color: $ink; text-align: left; cursor: pointer;
+    > svg { flex: none; color: $muted; }
+    &:hover, &:focus-visible { background: $brand-soft; outline: 0; > svg { color: $brand; } }
+  }
+}
+.um-head { display: flex; flex-direction: column; padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid $line-soft;
+  b { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  span { font-size: 12px; color: $muted; }
+}
+.um-l { flex: 1; min-width: 0; display: flex; flex-direction: column;
+  small { font-size: 12px; font-weight: 500; color: $muted; line-height: 16px; &.bad { color: #b42318; font-weight: 700; } }
+}
+.um-sep { height: 1px; margin: 4px 6px; background: $line-soft; }
+
+// =====================================================================
+//  Ô tìm nhanh Ctrl+K (components/layout/CommandPalette.tsx)
+// =====================================================================
+.modal-backdrop.cmdk-backdrop { align-items: flex-start; padding-top: 12vh; background: rgba(24, 16, 48, .4); backdrop-filter: none; }
+.cmdk { width: 100%; max-width: 600px; display: flex; flex-direction: column; max-height: 70vh; background: #fff; border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-pop; overflow: hidden; animation: pop .14s ease both; }
+.cmdk-in { flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid $line-soft; color: $muted;
+  input { flex: 1; min-width: 0; height: 52px; border: 0; outline: 0; background: none; font: inherit; font-size: 16px; color: $ink; &::placeholder { color: #8a92a3; } }
+}
+.cmdk-close { display: none; }
+.cmdk-list { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 6px; list-style: none; scrollbar-width: thin; }
+.cmdk-sec { padding: 6px 10px 4px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: $muted; }
+.cmdk-none { padding: 10px; font-size: 14px; color: $muted; }
+.cmdk-opt { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 10px; border-radius: $r-md; cursor: pointer;
+  &.on { background: $brand-soft; .cmdk-ic { color: $brand; } }
+  &.cmdk-search { margin-top: 4px; border-top: 1px solid $line-soft; border-radius: 0 0 $r-md $r-md; b { color: $brand-dark; } }
+  &.cmdk-search.on { border-top-color: transparent; border-radius: $r-md; }
+}
+.cmdk-ic { flex: none; display: grid; place-items: center; width: 22px; color: $muted; svg { width: 18px; height: 18px; } }
+.cmdk-t { flex: 1; min-width: 0; display: flex; flex-direction: column;
+  b { font-size: 14px; font-weight: 700; color: $ink; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { font-size: 12px; color: $muted; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.cmdk-enter { flex: none; color: $brand; }
+.cmdk-go { flex: none; color: transparent; }
+.cmdk-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 14px; border-top: 1px solid $line-soft; background: $brand-tint; font-size: 12px; color: $muted;
+  > span { display: inline-flex; align-items: center; gap: 3px; }
+}
+@media (max-width: 640px) {
+  .modal-backdrop.cmdk-backdrop { align-items: stretch; padding: 0 !important; }
+  .cmdk { max-width: none; max-height: none; height: 100%; border-radius: 0; border: 0; }
+  .cmdk-foot { display: none; }
+  .cmdk-esc { display: none; }
+  .cmdk-in { padding-right: 4px; }
+  .cmdk-close { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 64px; min-height: 44px; padding: 0 12px; border: 0; border-radius: $r-md; background: none; font: inherit; font-size: 15px; font-weight: 700; color: $brand-dark; cursor: pointer; &:active { background: $brand-soft; } }
+}

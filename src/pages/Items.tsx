@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, RefreshCw, FilterX, Search, Sparkles, X } from 'lucide-react'
+import { Plus, FilterX, Lock, Search, Sparkles, Upload, X } from 'lucide-react'
 import { useGet } from '../lib/api'
 import { can } from '../lib/permissions'
 import { dt, FRESH_LABEL, RISK_LABEL, STATUS_LABEL, TYPE_LABEL } from '../lib/format'
 import type { ItemRow } from '../lib/types'
-import { Empty, PageHeader, Seg } from '../components/ui'
-import { ErrorBox, ItemBadges, Loading, Pager, Tags } from '../components/shared'
-import { OfficialPill } from '../components/Knowledge'
+import { Empty, FilterButton, MoreMenu, PageHeader, Seg } from '../components/ui'
+import { ErrorBox, Loading, Pager } from '../components/shared'
+import { useIsOfficial } from '../components/Knowledge'
+import { itemState, StateBadge, tagText } from './ItemsParts'
 import { useAuth } from '../store/auth'
 import { loadView, saveView } from '../lib/viewState'
 
@@ -36,69 +37,111 @@ export default function Items() {
   useEffect(() => { const t = setTimeout(() => { if (kw.trim() !== f.q) set('q', kw.trim()) }, 300); return () => clearTimeout(t) }, [kw]) // eslint-disable-line
   const { data, loading, error, reload } = useGet<Resp>('/items', { ...f, q: f.q || undefined, page, limit: 20 })
   const dirty = Object.entries(f).some(([k, v]) => v && !(k === 'sort' && v === 'updated'))
-  // Các bộ lọc đang bật, mỗi cái có nút bỏ riêng (trạng thái đã có hàng nút bên trên nên không lặp lại)
+  const [filters, setFilters] = useState(false)
+  // Các bộ lọc đang bật, mỗi cái có nút bỏ riêng: phần lọc chi tiết đang đóng vẫn thấy được
   const chips = ([
     f.q && { k: 'q', l: `Từ khóa: “${f.q}”` },
+    f.status && { k: 'status', l: `Trạng thái: ${STATUS_LABEL[f.status] || f.status}` },
     f.type && { k: 'type', l: `Loại: ${TYPE_LABEL[f.type] || f.type}` },
-    f.space_id && { k: 'space_id', l: `Mảng: ${spaces.find((s) => String(s.id) === f.space_id)?.name || f.space_id}` },
+    f.space_id && { k: 'space_id', l: `Lĩnh vực: ${spaces.find((s) => String(s.id) === f.space_id)?.name || f.space_id}` },
     f.risk_level && { k: 'risk_level', l: `Rủi ro: ${RISK_LABEL[f.risk_level] || f.risk_level}` },
-    f.freshness && { k: 'freshness', l: `Hạn rà soát: ${FRESH_LABEL[f.freshness] || f.freshness}` },
+    f.freshness && { k: 'freshness', l: `Hạn kiểm tra lại: ${FRESH_LABEL[f.freshness] || f.freshness}` },
     f.tag && { k: 'tag', l: `Thẻ: #${tags.find((t) => String(t.id) === f.tag)?.name || f.tag}` },
     f.owner_id && { k: 'owner_id', l: f.owner_id === String(user.id) ? 'Của tôi' : `Chủ sở hữu #${f.owner_id}` },
-    f.is_official && { k: 'is_official', l: 'Nguồn chính thống' },
+    f.is_official && { k: 'is_official', l: 'Bản chính thức' },
   ].filter(Boolean)) as { k: string; l: string }[]
   const statusOpts = [{ value: '', label: 'Tất cả' }, ...Object.entries(STATUS_LABEL).map(([value, label]) => ({ value, label }))]
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Kho tri thức" subtitle="Tài liệu, bài viết, câu lệnh AI và quy trình xử lý của nhóm"
-        actions={<>
-          <button className="btn outline" onClick={reload}><RefreshCw size={15} />Tải lại</button>
-          {can(user.role, 'write') && <button className="btn outline" onClick={() => nav('/items/new')}><Plus size={16} />Tạo thủ công</button>}
-          {can(user.role, 'write') && <button className="btn" onClick={() => nav('/import-knowledge')}><Sparkles size={16} />Nhập tri thức (AI)</button>}
-        </>} />
+      <PageHeader title="Tài liệu" subtitle="Tài liệu, bài viết, câu lệnh AI và hướng dẫn xử lý của nhóm"
+        actions={can(user.role, 'write') ? <>
+          <button className="btn" onClick={() => nav('/')}><Upload size={16} />Tải tệp lên</button>
+          <MoreMenu items={[
+            { label: 'Dán văn bản để AI soạn', icon: <Sparkles size={15} />, onClick: () => nav('/import-knowledge') },
+            { label: 'Tạo thủ công', icon: <Plus size={15} />, onClick: () => nav('/items/new') },
+          ]} />
+        </> : undefined} />
       <div className="card !p-4 flex flex-col gap-3">
-      <div className="flex items-center gap-4 flex-wrap">
-      <label className="search-box flex-1 min-w-[240px]"><Search size={17} /><input className="input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="Tìm theo tên hoặc tóm tắt…" aria-label="Tìm trong kho tri thức" /></label>
-        <div className="flex items-center gap-4 shrink-0 flex-wrap">
-          <label className="check text-sm whitespace-nowrap" title="Chỉ mục đã được kiểm duyệt xác nhận là nguồn chính thống"><input type="checkbox" checked={f.is_official === 'true'} onChange={(e) => set('is_official', e.target.checked ? 'true' : '')} />Chính thống</label>
-          <label className="check text-sm whitespace-nowrap"><input type="checkbox" checked={f.owner_id === String(user.id)} onChange={(e) => set('owner_id', e.target.checked ? String(user.id) : '')} />Của tôi</label>
-          {dirty && <button className="btn ghost sm" onClick={() => { setSp({}); setKw(''); setPage(1) }}><FilterX size={14} />Xóa lọc</button>}
-        </div>
+      <div className="flex items-center gap-3 flex-wrap">
+        <label className="search-box flex-1 min-w-[240px]"><Search size={17} /><input className="input" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="Tìm theo tên hoặc tóm tắt…" aria-label="Tìm tài liệu" /></label>
+        <select className="select !w-auto" aria-label="Lọc theo lĩnh vực" value={f.space_id} onChange={(e) => set('space_id', e.target.value)}><option value="">Mọi lĩnh vực</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        <FilterButton open={filters} onToggle={() => setFilters(!filters)} count={chips.filter((c) => !['q', 'space_id'].includes(c.k)).length} />
+        {dirty && <button className="btn ghost sm" onClick={() => { setSp({}); setKw(''); setPage(1) }}><FilterX size={14} />Xóa lọc</button>}
       </div>
-      <div className="flex items-center gap-3 flex-wrap"><span className="text-xs font-bold uppercase tracking-wide text-muted">Trạng thái</span><Seg sm value={f.status} onChange={(v) => set('status', v)} options={statusOpts} /></div>
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 items-end">
+      {filters && <>
+      <div className="flex items-center gap-3 flex-wrap"><span className="text-xs font-bold tracking-wide text-muted">Trạng thái</span><Seg sm value={f.status} onChange={(v) => set('status', v)} options={statusOpts} />
+        <label className="check text-sm whitespace-nowrap" title="Chỉ tài liệu đã được xác nhận là bản chính thức"><input type="checkbox" checked={f.is_official === 'true'} onChange={(e) => set('is_official', e.target.checked ? 'true' : '')} />Bản chính thức</label>
+        <label className="check text-sm whitespace-nowrap"><input type="checkbox" checked={f.owner_id === String(user.id)} onChange={(e) => set('owner_id', e.target.checked ? String(user.id) : '')} />Của tôi</label></div>
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 items-end">
         <div className="field"><label>Loại</label><select className="select" value={f.type} onChange={(e) => set('type', e.target.value)}><option value="">Tất cả</option>{opt(TYPE_LABEL)}</select></div>
-        <div className="field"><label>Mảng</label><select className="select" value={f.space_id} onChange={(e) => set('space_id', e.target.value)}><option value="">Tất cả</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
         <div className="field"><label>Mức rủi ro</label><select className="select" value={f.risk_level} onChange={(e) => set('risk_level', e.target.value)}><option value="">Tất cả</option>{opt(RISK_LABEL)}</select></div>
-        <div className="field"><label>Hạn rà soát</label><select className="select" value={f.freshness} onChange={(e) => set('freshness', e.target.value)}><option value="">Tất cả</option>{opt(FRESH_LABEL)}</select></div>
+        <div className="field"><label>Hạn kiểm tra lại</label><select className="select" value={f.freshness} onChange={(e) => set('freshness', e.target.value)}><option value="">Tất cả</option>{opt(FRESH_LABEL)}</select></div>
         <div className="field"><label>Thẻ</label><select className="select" value={f.tag} onChange={(e) => set('tag', e.target.value)}><option value="">Tất cả</option>{tags.map((t) => <option key={t.id} value={t.id}>#{t.name}</option>)}</select></div>
-        <div className="field"><label>Sắp xếp</label><select className="select" value={f.sort} onChange={(e) => set('sort', e.target.value)}><option value="updated">Mới cập nhật</option><option value="title">Tiêu đề A→Z</option><option value="next_review">Hạn rà soát</option></select></div>
-      </div>
+        <div className="field"><label>Sắp xếp</label><select className="select" value={f.sort} onChange={(e) => set('sort', e.target.value)}><option value="updated">Mới cập nhật</option><option value="title">Tiêu đề A→Z</option><option value="next_review">Hạn kiểm tra lại</option></select></div>
+      </div></>}
       {chips.length > 0 && (
         <div className="flex gap-2 flex-wrap items-center text-xs"><span className="text-muted font-semibold">Đang lọc:</span>
-          {chips.map((c) => <button key={c.k} className="inline-flex items-center gap-1 rounded-full bg-brand-50 text-brand-800 border border-brand-200 px-2.5 py-1 font-semibold cursor-pointer hover:bg-brand-100" title="Bỏ bộ lọc này" onClick={() => { if (c.k === 'q') setKw(''); set(c.k, '') }}>{c.l}<X size={12} /></button>)}
+          {chips.map((c) => <button key={c.k} className="inline-flex items-center gap-1 rounded-md bg-brand-50 text-brand-800 border border-brand-200 px-2.5 py-1 font-semibold cursor-pointer hover:bg-brand-100" title="Bỏ bộ lọc này" onClick={() => { if (c.k === 'q') setKw(''); set(c.k, '') }}>{c.l}<X size={12} /></button>)}
         </div>)}
       </div>
 
       <ErrorBox error={error} onRetry={reload} />
-      <div className="tbl-wrap">
-        <table className="tbl">
-          <thead><tr><th>Tiêu đề</th><th>Mảng</th><th>Chủ sở hữu</th><th>Trạng thái</th><th>Hạn rà soát</th><th>Cập nhật</th></tr></thead>
+      {/* Máy tính: bảng gọn mỗi hàng 2 dòng (tiêu đề + lĩnh vực/thẻ); điện thoại: thẻ, không cuộn ngang */}
+      <div className="tbl-wrap ls-table">
+        <table className="tbl ls-tbl">
+          <thead><tr><th>Tiêu đề</th><th>Trạng thái</th><th>Chủ sở hữu</th><th>Hạn kiểm tra lại</th><th>Cập nhật</th></tr></thead>
           <tbody>
-            {loading && !data && <tr><td colSpan={6}><Loading /></td></tr>}
-            {data && data.items.length === 0 && <tr><td colSpan={6}><Empty text="Không có mục nào khớp bộ lọc" /></td></tr>}
-            {data?.items.map((it) => (
-              <tr key={it.id} className="clickable" onClick={() => nav(`/items/${it.id}`)}>
-                <td className="max-w-[480px]"><div className="font-bold truncate">{it.title}</div>
-                  {it.summary && <div className="text-muted text-xs line-clamp-1">{it.summary}</div>}<Tags tags={it.tags} max={4} /></td>
-                <td>{it.space?.name}</td><td>{it.owner?.name}</td><td><div className="flex gap-1.5 flex-wrap"><ItemBadges it={it} compact /><OfficialPill id={it.id} /></div></td>
-                <td>{dt(it.next_review_date, false)}</td><td className="whitespace-nowrap">{dt(it.updated_at)}</td>
-              </tr>))}
+            {loading && !data && <tr><td colSpan={5}><Loading /></td></tr>}
+            {data && data.items.length === 0 && <tr><td colSpan={5}><Empty text="Không có mục nào khớp bộ lọc" /></td></tr>}
+            {data?.items.map((it) => <Row key={it.id} it={it} onOpen={() => nav(`/items/${it.id}`)} />)}
           </tbody>
         </table>
+      </div>
+      <div className="ls-cards" aria-label="Danh sách tài liệu">
+        {loading && !data && <Loading />}
+        {data && data.items.length === 0 && <Empty text="Không có mục nào khớp bộ lọc" />}
+        {data?.items.map((it) => <Card key={it.id} it={it} onOpen={() => nav(`/items/${it.id}`)} />)}
       </div>
       {data && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
     </div>
   )
+}
+
+function SubLine({ it }: { it: ItemRow }) {
+  const tg = tagText(it.tags)
+  const parts = [it.type !== 'document' ? TYPE_LABEL[it.type] : '', it.space?.name || ''].filter(Boolean).join(' · ')
+  return (
+    <div className="ls-sub" title={[parts, tg.all].filter(Boolean).join(' · ')}>
+      {parts}{tg.text && <span className="ls-tags">{parts ? ' · ' : ''}{tg.text}</span>}
+    </div>)
+}
+
+function Row({ it, onOpen }: { it: ItemRow; onOpen: () => void }) {
+  const st = itemState(it, useIsOfficial(it.id))
+  return (
+    <tr className="clickable" onClick={onOpen}>
+      <td className="ls-title-cell">
+        <a className="ls-title" href={`#/items/${it.id}`} title={it.summary || it.title} onClick={(e) => { if (e.ctrlKey || e.metaKey) e.stopPropagation(); else e.preventDefault() }}>
+          {it.sensitivity_level === 'restricted' && <Lock size={13} aria-label="Hạn chế" />}{it.title}</a>
+        <SubLine it={it} />
+      </td>
+      <td><StateBadge {...st} /></td>
+      <td className="ls-owner">{it.owner?.name}</td>
+      <td className="whitespace-nowrap">{dt(it.next_review_date, false)}</td>
+      <td className="whitespace-nowrap text-muted">{dt(it.updated_at)}</td>
+    </tr>)
+}
+
+function Card({ it, onOpen }: { it: ItemRow; onOpen: () => void }) {
+  const st = itemState(it, useIsOfficial(it.id))
+  return (
+    <button type="button" className="ls-card" onClick={onOpen}>
+      <span className="ls-card-top">
+        <span className="ls-card-title">{it.sensitivity_level === 'restricted' && <Lock size={13} aria-label="Hạn chế" />}{it.title}</span>
+        <StateBadge {...st} />
+      </span>
+      <SubLine it={it} />
+      {it.next_review_date && <span className="ls-card-meta">Hạn kiểm tra lại {dt(it.next_review_date, false)}</span>}
+    </button>)
 }

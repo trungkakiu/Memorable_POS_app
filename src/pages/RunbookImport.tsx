@@ -1,4 +1,4 @@
-// Nhập quy trình xử lý sự cố theo bước: tải tệp mẫu Word / CSV, gửi tệp (đúng mẫu: đọc thẳng không tốn AI; tệp tự do hoặc
+// Nhập hướng dẫn xử lý sự cố theo bước: tải tệp mẫu Word / CSV, gửi tệp (đúng mẫu: đọc thẳng không tốn AI; tệp tự do hoặc
 // văn bản dán vào: AI đọc), xem lại và sửa từng quy trình (thông tin còn thiếu, bước nguy hiểm), rồi tạo hàng loạt; hoặc nhập tay.
 import { DragEvent, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -22,7 +22,7 @@ const FIELD_ROWS: { k: keyof RunbookDraft; l: string; rows?: number; ph?: string
 ]
 const REQUIRED: string[] = [...RUNBOOK_REQUIRED]
 
-/** Kiểm tra lại ngay trên máy khi người dùng sửa: dùng chung luật với trang tạo mục và máy chủ */
+/** Kiểm tra lại ngay trên máy khi người dùng sửa: dùng chung luật với trang tạo tài liệu và máy chủ */
 const missingOf = (r: RunbookDraft) => runbookMissing(r)
 const LABEL = RUNBOOK_FIELD
 const emptyDraft = (): RunbookDraft => ({ title: '', summary: '', affected_system: '', severity_level: 'medium', error_group: '', symptom: '', prerequisites: '', verification: '', rollback: '', contact_info: '', risk_level: 'R2', steps: [{ action: '', expected: '', dangerous: false }] })
@@ -38,7 +38,7 @@ export default function RunbookImport() {
   const [res, setRes] = useState<ParseResult | null>(null)
   const [drafts, setDrafts] = useState<RunbookDraft[]>([])
   const [open, setOpen] = useState<number>(0)
-  // Gợi ý mảng phù hợp với quy trình sự cố; không tự chọn mảng đầu danh sách (dễ lưu nhầm chỗ)
+  // Gợi ý lĩnh vực phù hợp với quy trình sự cố; không tự chọn lĩnh vực đầu danh sách (dễ lưu nhầm chỗ)
   const [space, setSpace] = useState<number>(() => spaces.find((s) => /sự cố|quy trình|vận hành|kỹ thuật|IT|SOP/i.test(s.name))?.id || 0)
   // Mặc định gửi duyệt: chỉ quy trình đã duyệt mới hiện cho nhân viên và được gợi ý khi báo sự cố
   const [submit, setSubmit] = useState(true)
@@ -68,7 +68,7 @@ export default function RunbookImport() {
   const up = (i: number, p: Partial<RunbookDraft>) => setDrafts((ds) => ds.map((d, j) => (j === i ? { ...d, ...p } : d)))
   const ready = drafts.filter((d) => missingOf(d).length === 0)
   async function commit(list: RunbookDraft[]) {
-    if (!space) return toast.warn('Hãy chọn mảng nội dung để lưu quy trình')
+    if (!space) return toast.warn('Hãy chọn lĩnh vực để lưu quy trình')
     setSaving(true)
     try {
       const r = await post<CommitResult>('/runbooks/import/commit', { space_id: space, submit, runbooks: list.map(({ missing, notes, ready: _r, code, ...rest }) => ({ ...rest, steps: rest.steps.map(({ auto_dangerous, ...s }) => s) })) })
@@ -82,7 +82,7 @@ export default function RunbookImport() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Nhập quy trình xử lý sự cố" subtitle="Nhập nhiều quy trình theo từng bước từ tệp mẫu Word / CSV (không tốn AI), từ tài liệu có sẵn (AI tự tách bước), hoặc nhập tay."
+      <PageHeader title="Nhập hướng dẫn xử lý sự cố" subtitle="Nhập nhiều quy trình theo từng bước từ tệp mẫu Word / CSV (không tốn AI), từ tài liệu có sẵn (AI tự tách bước), hoặc nhập tay."
         actions={<button className="btn outline" onClick={() => nav('/items/new?type=runbook')}><PenLine size={16} />Nhập tay một quy trình</button>} />
 
       {/* Bước 1: tệp mẫu */}
@@ -152,7 +152,7 @@ export default function RunbookImport() {
                   <button className="rb-head" onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i}>
                     {miss.length ? <AlertTriangle size={17} className="text-amber-600 shrink-0" /> : <CheckCircle2 size={17} className="text-emerald-600 shrink-0" />}
                     <span className="min-w-0 flex-1 text-left"><b className="block truncate">{d.title || 'Quy trình chưa có tên'}</b>
-                      <small className="text-muted">{d.steps.length} bước{d.steps.some((s) => s.dangerous) ? ` · ${d.steps.filter((s) => s.dangerous).length} bước nguy hiểm` : ''} · {SEVERITY_TEXT[d.severity_level as keyof typeof SEVERITY_TEXT] || 'chưa rõ mức độ'} · {d.risk_level}{miss.length ? ` · thiếu: ${miss.map((m) => LABEL[m] || m).join(', ')}` : ' · sẵn sàng'}</small></span>
+                      <small className="text-muted">{d.steps.length} bước{d.steps.some((s) => s.dangerous) ? ` · ${d.steps.filter((s) => s.dangerous).length} bước nguy hiểm` : ''} · {SEVERITY_TEXT[d.severity_level as keyof typeof SEVERITY_TEXT] || 'chưa rõ mức độ'} · {d.risk_level === 'R3' ? '2 người duyệt' : '1 người duyệt'}{miss.length ? ` · thiếu: ${miss.map((m) => LABEL[m] || m).join(', ')}` : ' · sẵn sàng'}</small></span>
                     <ChevronDown size={17} className={clsx('shrink-0 transition', open === i && 'rotate-180')} />
                   </button>
                   {fail && <div className="rb-fail"><ShieldAlert size={15} className="shrink-0 mt-0.5" /><div>{fail.status === 409 && fail.similar?.length ? <>Đã có mục tên gần giống: {fail.similar.map((s) => `#${s.id} ${s.title}`).join(', ')}. <label className="inline-flex items-center gap-1 font-bold cursor-pointer"><input type="checkbox" checked={!!d.allow_duplicate} onChange={(e) => up(i, { allow_duplicate: e.target.checked })} />Vẫn tạo</label></> : fail.error}</div></div>}
@@ -163,7 +163,7 @@ export default function RunbookImport() {
 
           {drafts.length > 0 && (
             <div className="rb-commit">
-              <Field label="Lưu vào mảng"><select className="select" value={space} onChange={(e) => setSpace(Number(e.target.value))}><option value={0} disabled>Chọn mảng…</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+              <Field label="Lưu vào lĩnh vực"><select className="select" value={space} onChange={(e) => setSpace(Number(e.target.value))}><option value={0} disabled>Chọn lĩnh vực…</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
               <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer self-end pb-2"><input type="checkbox" checked={submit} onChange={(e) => setSubmit(e.target.checked)} />Gửi duyệt luôn<span className="font-normal text-xs text-muted">(chỉ quy trình đã duyệt mới hiện cho nhân viên)</span></label>
               <div className="ml-auto flex gap-2 items-end">
                 {ready.length < drafts.length && ready.length > 0 && <button className="btn outline" disabled={saving} onClick={() => void commit(ready)}>Chỉ tạo {ready.length} quy trình đủ thông tin</button>}
@@ -195,7 +195,7 @@ function DraftEditor({ d, onChange, onRemove }: { d: RunbookDraft; onChange: (p:
         <Field label="Tên quy trình *"><input className={cls('title')} value={d.title} maxLength={255} onChange={(e) => onChange({ title: e.target.value })} placeholder="Hệ thống: sự cố, VD Máy in: không in được" /></Field>
         <Field label="Hệ thống *"><input className={cls('affected_system')} value={d.affected_system} maxLength={255} onChange={(e) => onChange({ affected_system: e.target.value })} /></Field>
         <Field label="Mức độ *"><select className={clsx('select', miss.has('severity_level') && 'rb-miss')} value={d.severity_level} onChange={(e) => onChange({ severity_level: e.target.value })}><option value="">Chọn…</option>{SEVERITY_LIST.map((s) => <option key={s} value={s}>{SEVERITY_TEXT[s]}</option>)}</select></Field>
-        <Field label="Mức rủi ro" hint={d.risk_level === 'R3' ? '2 người duyệt' : '1 người duyệt'}><select className="select" value={d.risk_level} onChange={(e) => onChange({ risk_level: e.target.value })}><option value="R2">R2</option><option value="R3">R3</option></select></Field>
+        <Field label="Số người duyệt"><select className="select" value={d.risk_level} onChange={(e) => onChange({ risk_level: e.target.value })}><option value="R2">1 người duyệt</option><option value="R3">2 người duyệt</option></select></Field>
       </div>
       <div className="grid md:grid-cols-2 gap-3">
         {FIELD_ROWS.map((f) => (

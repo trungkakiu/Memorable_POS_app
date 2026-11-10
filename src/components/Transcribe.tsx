@@ -238,7 +238,8 @@ export default function TranscribeWorkbench({ variant = 'reader' }: { variant?: 
           <div className={c.info}><AlertTriangle size={18} className="shrink-0 mt-0.5" /><div>Chữ do AI nghe có thể <b>nhầm tên riêng và con số</b>. Bấm vào mốc thời gian để nghe lại đúng đoạn đó và sửa nếu cần.{res.notes?.length ? ` ${res.notes.join(' ')}` : ''}</div></div>
 
           <div className="flex gap-3 flex-wrap">
-            <button className={c.btn} onClick={askAbout}><MessageCircleQuestion size={admin ? 15 : 20} />Hỏi trợ lý về nội dung này</button>
+            {/* Giao diện quản trị không có trang hỏi theo tệp (/my-file): chỉ hiện ở giao diện Văn phòng */}
+            {!admin && <button className={c.btn} onClick={askAbout}><MessageCircleQuestion size={20} />Hỏi trợ lý về nội dung này</button>}
             {admin && can(role, 'write') && <button className={c.btn} onClick={toKnowledge}><FilePlus2 size={15} />Soạn thành bài tri thức (AI)</button>}
             <button className={admin ? 'btn outline' : 'rd-btn secondary'} disabled={busy} onClick={() => void run()}><RotateCcw size={admin ? 15 : 18} />Chép lại</button>
           </div>

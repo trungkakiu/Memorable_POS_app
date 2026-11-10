@@ -9,7 +9,7 @@ body {
 input, textarea, [contenteditable] { user-select: text; }
 * { scrollbar-width: thin; scrollbar-color: #c9b6f2 transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: #c9b6f2; border-radius: 8px; }
+::-webkit-scrollbar-thumb { background: #c9b6f2; border-radius: 7px; }
 ::-webkit-scrollbar-thumb:hover { background: $brand; }
 button { font-family: inherit; }
 :focus-visible { outline: 2px solid $brand; outline-offset: 2px; }

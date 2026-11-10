@@ -25,6 +25,7 @@ import { DOC_ACTIONS, runDocAction } from './aiAgent'
 import { RunState, useReaderCtx, useWorkspace } from './workspace'
 import { speak, stopSpeak, useCanSpeak } from '../field/speak'
 import { useIsField } from '../lib/persona'
+import { AckBanner } from '../components/AckBanner'
 
 // bài đã tự gỡ khỏi danh sách cá nhân trong phiên này (để câu báo không mất khi hiệu ứng chạy lại)
 const forgotten = new Set<number>()
@@ -66,7 +67,7 @@ function ReaderFiles({ atts, onRemoved }: { atts: Attachment[]; onRemoved: (id: 
                   {a.ingest_status === 'failed' && <span className="rd-chip gray">{INGEST_LABEL.failed}</span>}
                 </div>)}
               <div className="flex gap-2 flex-wrap">
-                <button className="rd-btn sm" onClick={() => setView(a)}><Eye size={17} />Xem</button>
+                <button className="rd-btn secondary sm" onClick={() => setView(a)}><Eye size={17} />Xem</button>
                 <button className="rd-btn secondary sm" onClick={() => dl(a)}><Download size={17} />Tải về</button>
                 {(a.ingest_status === 'done' || a.text_extracted) && <button className="rd-btn secondary sm" onClick={() => setText(a)}><BookOpenText size={17} />Đọc chữ trong tệp</button>}
                 {a.ai_readable && !isAudioName(a.filename) && vision && can(role, 'ask') && <button className="rd-btn secondary sm" onClick={() => setAsk(a)}><MessageCircleQuestion size={17} />Nhờ trợ lý xem</button>}
@@ -154,7 +155,7 @@ function RunWizard({ itemId, title, verification, rollback, contact, resume, inc
         {incidentId && (
           <div className="rd-card p-5 flex flex-col gap-3 border-2 !border-[#7a2ee6]">
             {outcome === 'fixed' ? <div className="flex gap-3 items-start"><CheckCircle2 size={24} className="text-emerald-600 shrink-0" /><div><b className="block text-[1.1em]">Tuyệt vời! Sự cố đã được đóng.</b>Cảm ơn bạn đã tự xử lý. Kết quả đã được ghi lại cho bộ phận kỹ thuật.</div></div>
-              : outcome === 'help' ? <div className="flex gap-3 items-start"><Phone size={24} className="text-amber-600 shrink-0" /><div><b className="block text-[1.1em]">Đã báo bộ phận kỹ thuật</b>Sự cố vẫn mở, người phụ trách sẽ tiếp tục xử lý. Bạn theo dõi ở mục <b>Sự cố của tôi</b>.</div></div>
+              : outcome === 'help' ? <div className="flex gap-3 items-start"><Phone size={24} className="text-amber-600 shrink-0" /><div><b className="block text-[1.1em]">Đã báo bộ phận kỹ thuật</b>Sự cố vẫn mở, người phụ trách sẽ tiếp tục xử lý. Bạn theo dõi ở mục <b>Lỗi tôi đã báo</b>.</div></div>
                 : (<>
                   <b className="text-[1.15em]">Lỗi đã hết chưa?</b>
                   <div className="text-muted text-[0.92em]">Câu trả lời của bạn giúp đóng sự cố #{incidentId} hoặc báo bộ phận kỹ thuật vào hỗ trợ.</div>
@@ -251,6 +252,7 @@ function PromptTool({ id, vars, guide, exIn, exOut, limits }: { id: number; vars
 // ====================================================================
 export default function ReaderRead() {
   const { id } = useParams()
+  const uid = useAuth((s) => s.user?.id)
   const [sp] = useSearchParams()
   const nav = useNavigate()
   const chat = useChat()
@@ -331,15 +333,22 @@ export default function ReaderRead() {
 
   return (
     <div className="flex flex-col gap-5 max-w-[900px] mx-auto w-full">
-      <div className="flex items-center gap-3 flex-wrap">
-        <button className="rd-btn secondary sm" onClick={() => nav(-1)}><ArrowLeft size={16} />Quay lại</button>
-        {it.space?.name && !field && <button className="rd-btn secondary sm" onClick={() => nav(`/browse/space/${it.space!.id}`)}><FolderOpen size={16} />{it.space.name}</button>}
+      {/* Hàng quay lại gọn một dòng: liên kết chữ, tên lĩnh vực co lại bằng dấu … */}
+      <div className="rd-backrow">
+        {sp.get('from') === 'lo-trinh'
+          ? <button type="button" onClick={() => nav('/lo-trinh')}><ArrowLeft size={16} />Quay lại lộ trình</button>
+          : <button type="button" onClick={() => nav(-1)}><ArrowLeft size={16} />Quay lại</button>}
+        {it.space?.name && !field && <button type="button" className="sp" title={it.space.name} onClick={() => nav(`/browse/space/${it.space!.id}`)}><FolderOpen size={16} /><span>{it.space.name}</span></button>}
       </div>
-      <article className="rd-paper flex flex-col gap-6">
-        <header className="flex flex-col gap-4">
+      <AckBanner key={it.id} itemId={it.id} ack={it.ack} version={it.version?.number} variant={field ? 'field' : 'reader'} isOwner={!!uid && it.owner?.id === uid}
+        onAcked={() => setIt((p) => (p && p.ack ? { ...p, ack: { ...p.ack, mine_acked: true } } : p))} />
+      <article className="rd-paper rd-read flex flex-col gap-6">
+        <header className="flex flex-col gap-3">
           <div className="flex gap-2.5 flex-wrap items-center"><span className="rd-chip"><Ico size={16} />{TYPE_PLAIN[it.type]}</span>
             {official && !old && <span className="rd-chip ok" title="Người kiểm duyệt đã xác nhận đây là bản công ty dùng chính thức"><ShieldCheck size={15} />Bản chính thức</span>}
-            {!official && !old && !unofficial && <span className="rd-chip ok"><CheckCircle2 size={15} />Đã duyệt</span>}</div>
+            {!official && !old && !unofficial && (it.trust_label === 'unreviewed'
+              ? <span className="rd-chip warn" title="Người đăng tự xuất bản, chưa qua người kiểm duyệt"><Info size={15} />Chưa được kiểm duyệt</span>
+              : <span className="rd-chip ok"><CheckCircle2 size={15} />Đã kiểm duyệt</span>)}</div>
           <div className="flex items-start gap-4"><h1 className="doc flex-1 !mb-0">{it.title}</h1>{!field && <FavStar it={ctx} />}</div>
           {field ? (
             <div className="flex flex-col gap-3">
@@ -351,23 +360,24 @@ export default function ReaderRead() {
             </div>
           ) : (<>
           {(it.tags?.length ?? 0) > 0 && (
-            <div className="flex gap-2 flex-wrap items-center text-[0.9em]"><span className="text-muted font-semibold">Thuộc:</span>
-              {[...(it.tags || [])].sort((a, b) => (a.kind === 'category' ? 0 : 1) - (b.kind === 'category' ? 0 : 1)).map((tg) => (
-                <button key={tg.id} className={clsx('rd-chip', tg.kind === 'category' ? '' : 'gray')} style={{ cursor: 'pointer', border: 0 }} title={tg.kind === 'category' ? 'Nhóm kiến thức — bấm để xem các bài cùng nhóm' : 'Chủ đề — bấm để xem các bài cùng chủ đề'} onClick={() => nav(`/browse/tag/${tg.id}`)}>{tg.name}</button>))}
+            // Chủ đề là liên kết chữ (không phải huy hiệu): đầu bài tối đa 2 huy hiệu (loại + trạng thái)
+            <div className="rd-topics"><span>Thuộc:</span>
+              {[...(it.tags || [])].sort((a, b) => (a.kind === 'category' ? 0 : 1) - (b.kind === 'category' ? 0 : 1)).map((tg, i) => (
+                <button key={tg.id} type="button" title={tg.kind === 'category' ? 'Nhóm kiến thức — bấm để xem các bài cùng nhóm' : 'Chủ đề — bấm để xem các bài cùng chủ đề'} onClick={() => nav(`/browse/tag/${tg.id}`)}>{tg.name}{i < (it.tags?.length ?? 0) - 1 ? ',' : ''}</button>))}
             </div>)}
-          <div className="flex gap-x-6 gap-y-2 flex-wrap text-muted text-[0.92em]">
-            {it.owner?.name && <span className="flex items-center gap-2"><UserIcon size={16} />Người phụ trách: <b className="text-ink">{it.owner.name}</b></span>}
-            {it.updated_at && <span className="flex items-center gap-2"><Clock size={16} />Cập nhật {friendlyDate(it.updated_at)}</span>}
+          <div className="flex gap-x-5 gap-y-1 flex-wrap text-muted text-[0.88em]">
+            {it.owner?.name && <span className="flex items-center gap-1.5"><UserIcon size={15} />Phụ trách: <b className="text-ink">{it.owner.name}</b></span>}
+            {it.updated_at && <span className="flex items-center gap-1.5"><Clock size={15} />Cập nhật {friendlyDate(it.updated_at)}</span>}
           </div>
           <div className="flex gap-2.5 flex-wrap">
-            <button className="rd-btn sm" onClick={() => { chat.setOpen(true); void runDocAction(ctx, DOC_ACTIONS[0]) }}><Sparkles size={17} />Trợ lý tóm tắt bài này</button>
             <button className="rd-btn secondary sm" onClick={() => chat.setOpen(true)}><MessageCircleQuestion size={17} />Hỏi về bài này</button>
-            {(atts.length > 0 || content) && <button className={clsx('rd-btn sm', whole ? '' : 'secondary')} onClick={() => void toggleWhole()}><BookOpenText size={17} />{whole ? 'Về cách xem thường' : 'Xem cả bài + nội dung tệp'}</button>}
             <div className="relative">
               <button className="rd-btn secondary sm" onClick={() => setMore(!more)} aria-haspopup="menu" aria-expanded={more}><MoreHorizontal size={17} />Thêm</button>
               {more && (<>
                 <div className="fixed inset-0 z-40" onClick={() => setMore(false)} aria-hidden />
                 <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[260px] bg-white border border-line rounded-lg shadow-[0_24px_50px_-18px_rgba(60,20,120,.5)] p-2 flex flex-col gap-1.5" role="menu">
+                  <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); chat.setOpen(true); void runDocAction(ctx, DOC_ACTIONS[0]) }}><Sparkles size={18} />Tóm tắt bài này</button>
+                  {atts.length > 0 && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); void toggleWhole() }}><BookOpenText size={18} />{whole ? 'Trở về cách xem thường' : 'Xem cả nội dung tệp đính kèm'}</button>}
                   <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); nav(`/compare?ids=${it.id}`) }}><GitCompare size={18} />So sánh với bài khác</button>
                   <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); void copyAll() }}><ClipboardCopy size={18} />Sao chép nội dung</button>
                   <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); window.print() }}><Printer size={18} />In bài</button>
@@ -380,7 +390,7 @@ export default function ReaderRead() {
         {old && <div className="rd-callout warn"><AlertTriangle size={24} className="shrink-0" /><div><b className="block mb-1">Bài này đã lâu chưa được kiểm tra lại</b>Nội dung có thể không còn đúng. Hãy hỏi {it.owner?.name ? <b>{it.owner.name}</b> : 'người phụ trách'} trước khi làm theo.</div></div>}
         {unofficial && <div className="rd-callout info"><Info size={24} className="shrink-0" /><div><b className="block mb-1">Bài này chưa được duyệt chính thức</b>Hãy xem đây là bản tham khảo.</div></div>}
         {it.summary && <div className="rd-callout info"><FileText size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Tóm tắt nhanh</b>{it.summary}</div></div>}
-        {headings.length >= 3 && it.type !== 'runbook' && !field && <div className="flex flex-col gap-2"><div className="text-[0.8em] font-bold uppercase tracking-wide text-muted flex items-center gap-1.5"><ListChecks size={14} />Trong bài này</div><div className="rd-toc">{headings.map((h) => <button key={h} onClick={() => jump(h)}>{h}</button>)}</div></div>}
+        {headings.length >= 3 && it.type !== 'runbook' && !field && <div className="flex flex-col gap-2"><div className="text-[0.8em] font-bold tracking-wide text-muted flex items-center gap-1.5"><ListChecks size={14} />Trong bài này</div><div className="rd-toc">{headings.map((h) => <button key={h} onClick={() => jump(h)}>{h}</button>)}</div></div>}
 
         {whole && (
           <section className="flex flex-col gap-3">

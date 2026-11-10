@@ -51,7 +51,7 @@ export const getToken = () => token
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn }
 
 const desk = () => {
-  if (!window.desk) throw new Error('Ứng dụng phải chạy trong Electron (npm run dev hoặc bản cài đặt)')
+  if (!window.desk) throw new Error('Chưa khởi tạo cầu nối trình duyệt (xem src/lib/webShim.ts)')
   return window.desk
 }
 export const deskApi = desk

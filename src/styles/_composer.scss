@@ -38,7 +38,7 @@
     .dot { width: 9px; height: 9px; border-radius: 50%; background: #e0457f; animation: rd-blink 1s ease-in-out infinite; flex-shrink: 0; }
     .tm { font-weight: 800; font-variant-numeric: tabular-nums; font-size: .85em; }
     .bars { flex: 1; height: 26px; display: flex; align-items: center; gap: 3px; min-width: 60px;
-      i { flex: 1; max-width: 4px; min-height: 3px; border-radius: 2px; background: linear-gradient(180deg, #b04ad8, #e3609f); transition: height .08s linear; } }
+      i { flex: 1; max-width: 4px; min-height: 3px; border-radius: 3px; background: linear-gradient(180deg, #b04ad8, #e3609f); transition: height .08s linear; } }
     .hint { font-size: .78em; font-weight: 700; white-space: nowrap; } }
 
   .cmp-drop { position: absolute; inset: 0; border-radius: $r-lg; border: 2px dashed $brand; background: rgba(244, 239, 254, .94); display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; color: $brand-deep; pointer-events: none; }

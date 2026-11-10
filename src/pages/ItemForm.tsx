@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Copy, Eye, FileText, Plus, Save, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { ApiError, get, post, put, UPLOAD_MB } from '../lib/api'
-import { RISK_LABEL, SENS_LABEL, SEVERITY_LABEL, TYPE_LABEL, todayStr } from '../lib/format'
-import type { Attachment, ItemDetail, ItemType, PromptVar, RunbookStep, Template } from '../lib/types'
+import { RISK_LABEL, ROLE_LABEL, SENS_LABEL, SEVERITY_LABEL, TYPE_LABEL, todayStr } from '../lib/format'
+import { LEVELS, levelName } from '../lib/knowledgeLevel'
+import type { Attachment, ItemDetail, ItemType, PromptVar, Role, RunbookStep, Template } from '../lib/types'
+
+const ACK_ROLES: Role[] = ['reader', 'contributor', 'moderator', 'admin', 'ceo']
 import { runbookMissing, runbookMissingText } from '../lib/incident'
 import type { LocalFile } from '../lib/api'
 import { AttachmentGrid, PendingFiles, Uploader, uploadPending } from '../components/Attachments'
@@ -14,20 +17,23 @@ import { toast } from '../store/ui'
 
 interface Form {
   type: ItemType; space_id: number | ''; title: string; summary: string; content: string
-  risk_level: 'R1' | 'R2' | 'R3'; sensitivity_level: 'internal' | 'restricted'; effective_date: string; next_review_date: string
+  risk_level: 'R1' | 'R2' | 'R3'; sensitivity_level: 'internal' | 'restricted'; knowledge_level: '' | number; effective_date: string; next_review_date: string
   tags: number[]; change_note: string
   purpose: string; model_used: string; variables: PromptVar[]; version_label: '' | 'draft' | 'approved' | 'deprecated'
   usage_guide: string; example_input: string; example_output: string; limitations: string
   symptom: string; affected_system: string; severity_level: '' | 'low' | 'medium' | 'high' | 'critical'; prerequisites: string
   steps: RunbookStep[]; verification: string; rollback: string; contact_info: string
   confirm_masked: boolean; allow_duplicate: boolean; minor_edit: boolean
+  require_ack: boolean; ack_roles: Role[] | null
+  /** Đã có bản hiện hành: bản mới của tài liệu kiểm soát phải ghi "Thay đổi gì" */
+  published: boolean
 }
 const blank = (): Form => ({
-  type: 'article', space_id: '', title: '', summary: '', content: '', risk_level: 'R2', sensitivity_level: 'internal',
+  type: 'article', space_id: '', title: '', summary: '', content: '', risk_level: 'R2', sensitivity_level: 'internal', knowledge_level: '',
   effective_date: todayStr(), next_review_date: '', tags: [], change_note: '', purpose: '', model_used: '', variables: [], version_label: '',
   usage_guide: '', example_input: '', example_output: '', limitations: '', symptom: '', affected_system: '', severity_level: '', prerequisites: '',
   steps: [{ action: '', expected: '', dangerous: false }], verification: '', rollback: '', contact_info: '',
-  confirm_masked: false, allow_duplicate: false, minor_edit: false,
+  confirm_masked: false, allow_duplicate: false, minor_edit: false, require_ack: false, ack_roles: null, published: false,
 })
 const arr = <T,>(v: unknown): T[] => { if (Array.isArray(v)) return v as T[]; if (typeof v === 'string') { try { const x = JSON.parse(v); return Array.isArray(x) ? x : [] } catch { return [] } } return [] }
 const s = (v: unknown) => (v == null ? '' : String(v))
@@ -37,20 +43,21 @@ function fromDetail(d: ItemDetail): Form {
   const b = blank()
   return {
     ...b, type: d.type, space_id: d.space?.id ?? '', title: d.title, summary: s(d.summary), content: s(d.content),
-    risk_level: d.risk_level, sensitivity_level: d.sensitivity_level, effective_date: s(d.effective_date).slice(0, 10),
+    risk_level: d.risk_level, sensitivity_level: d.sensitivity_level, knowledge_level: d.knowledge_level ?? '', effective_date: s(d.effective_date).slice(0, 10),
     next_review_date: s(d.next_review_date).slice(0, 10), tags: (d.tags || []).map((t) => t.id),
     purpose: s(x.purpose), model_used: s(x.model_used), variables: arr<PromptVar>(x.variables), version_label: (s(x.version_label) as Form['version_label']),
     usage_guide: s(x.usage_guide), example_input: s(x.example_input), example_output: s(x.example_output), limitations: s(x.limitations),
     symptom: s(x.symptom), affected_system: s(x.affected_system), severity_level: s(x.severity_level) as Form['severity_level'], prerequisites: s(x.prerequisites),
     steps: arr<RunbookStep>(x.steps).length ? arr<RunbookStep>(x.steps).map((st) => ({ action: s(st.action), expected: s(st.expected), dangerous: !!st.dangerous })) : b.steps,
     verification: s(x.verification), rollback: s(x.rollback), contact_info: s(x.contact_info),
+    published: !!d.current_version, require_ack: !!d.require_ack, ack_roles: Array.isArray(d.ack_roles) && d.ack_roles.length ? d.ack_roles : null,
   }
 }
 
 function buildBody(f: Form, edit: boolean) {
   const o: Record<string, unknown> = {
     title: f.title.trim(), summary: f.summary.trim() || undefined, content: f.content || undefined, risk_level: f.risk_level,
-    sensitivity_level: f.sensitivity_level, effective_date: f.effective_date || undefined, next_review_date: f.next_review_date || undefined,
+    sensitivity_level: f.sensitivity_level, knowledge_level: f.knowledge_level === '' ? (edit ? null : undefined) : f.knowledge_level, effective_date: f.effective_date || undefined, next_review_date: f.next_review_date || undefined,
     tags: f.tags, change_note: f.change_note.trim() || undefined, confirm_masked: f.confirm_masked || undefined,
   }
   if (f.type === 'prompt') {
@@ -67,18 +74,20 @@ function buildBody(f: Form, edit: boolean) {
       steps: f.steps.filter((st) => st.action.trim() && st.expected.trim()).map((st) => ({ action: st.action.trim(), expected: st.expected.trim(), dangerous: !!st.dangerous })),
     })
   }
-  if (edit) { if (f.minor_edit) o.minor_edit = true } else { o.type = f.type; o.space_id = Number(f.space_id); if (f.allow_duplicate) o.allow_duplicate = true }
+  if (edit) { if (f.minor_edit) o.minor_edit = true; o.require_ack = f.require_ack; o.ack_roles = f.require_ack && f.ack_roles?.length ? f.ack_roles : null } else { o.type = f.type; o.space_id = Number(f.space_id); if (f.allow_duplicate) o.allow_duplicate = true }
   return o
 }
 
 function validate(f: Form, edit: boolean) {
   const e: string[] = []
   if (f.title.trim().length < 3) e.push('Tiêu đề tối thiểu 3 ký tự')
-  if (!edit && !f.space_id) e.push('Chọn mảng nội dung')
+  if (!edit && !f.space_id) e.push('Chọn lĩnh vực')
   if ((f.type === 'document' || f.type === 'article') && !f.summary.trim()) e.push('Tài liệu/bài viết bắt buộc có tóm tắt')
   if (f.type === 'article' && f.content.trim().length < 50) e.push('Bài viết cần nội dung tối thiểu 50 ký tự')
-  if (f.type === 'prompt' && f.risk_level === 'R1') e.push('Câu lệnh AI phải ở mức rủi ro R2 hoặc R3')
+  if (f.type === 'prompt' && f.risk_level === 'R1') e.push('Câu lệnh AI phải có ít nhất 1 người duyệt')
   if (f.type === 'prompt' && edit && !f.change_note.trim()) e.push('Sửa câu lệnh AI bắt buộc có ghi chú thay đổi')
+  if (edit && f.require_ack && f.ack_roles && !f.ack_roles.length) e.push('Chọn ít nhất một vai trò cần đọc')
+  if (edit && f.require_ack && f.published && (f.change_note.trim().length < 5 || ['Updated', 'Minor edit', 'Initial version'].includes(f.change_note.trim()))) e.push('Tài liệu bắt buộc xác nhận đã đọc: ghi rõ “Thay đổi gì” (ít nhất 5 ký tự)')
   if (f.type === 'runbook') runbookMissing(f).filter((k) => k !== 'title').forEach((k) => e.push(runbookMissingText(k)))
   return e
 }
@@ -88,7 +97,7 @@ export default function ItemForm() {
   const edit = !!id
   const nav = useNavigate()
   const { spaces, tags } = useAuth()
-  // ?type=runbook (từ trang Nhập quy trình xử lý sự cố): mở sẵn đúng loại nội dung
+  // ?type=runbook (từ trang Nhập hướng dẫn xử lý sự cố): mở sẵn đúng loại nội dung
   const [sp] = useSearchParams()
   const preType = sp.get('type')
   const resubmit = edit && sp.get('resubmit') === '1' // từ nút "Sửa và gửi lại" của mục bị từ chối
@@ -123,7 +132,7 @@ export default function ItemForm() {
     try {
       const body = buildBody(f, edit)
       const r = edit ? await put<{ id: number }>(`/items/${id}`, body) : await post<{ id: number; warnings?: string[] }>('/items', body)
-      toast.ok(edit ? 'Đã lưu — tạo phiên bản mới' : 'Đã tạo mục (trạng thái nháp)')
+      toast.ok(edit ? 'Đã lưu — tạo phiên bản mới' : 'Đã tạo tài liệu (trạng thái nháp)')
       if (!edit && pending.length) {
         const u = await uploadPending((r as { id: number }).id, pending, f.confirm_masked)
         if (u.ok) toast.ok(`Đã tải lên ${u.ok} tệp đính kèm`)
@@ -158,10 +167,10 @@ export default function ItemForm() {
 
   return (
     <div className="flex flex-col gap-5 max-w-[1200px]">
-      <PageHeader title={edit ? `Sửa mục #${id}` : 'Tạo mục mới'} subtitle={edit ? 'Mỗi lần lưu tạo một phiên bản mới; mục đã duyệt sẽ quay lại luồng duyệt' : 'Mục mới ở trạng thái nháp; vào chi tiết để gửi duyệt'}
+      <PageHeader title={edit ? `Sửa tài liệu #${id}` : 'Tạo tài liệu mới'} subtitle={edit ? 'Mỗi lần lưu tạo một phiên bản mới; mục đã duyệt sẽ quay lại luồng duyệt' : 'Mục mới ở trạng thái nháp; vào chi tiết để gửi duyệt'}
         actions={<>
           <button className="btn outline" onClick={() => nav(-1)}>Hủy</button>
-          <button className="btn" disabled={busy} onClick={saveWithHints}><Save size={16} />{resubmit ? 'Lưu và gửi duyệt lại' : edit ? 'Lưu thay đổi' : 'Tạo mục'}</button>
+          <button className="btn" disabled={busy} onClick={saveWithHints}><Save size={16} />{resubmit ? 'Lưu và gửi duyệt lại' : edit ? 'Lưu thay đổi' : 'Tạo tài liệu'}</button>
         </>} />
       {(formErr.length > 0 || serverHint) && (
         <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 p-4 text-sm">
@@ -175,21 +184,37 @@ export default function ItemForm() {
           <Field label="Loại nội dung" className="md:col-span-1">
             <select className="select" value={f.type} disabled={edit} onChange={(e) => up('type', e.target.value as ItemType)}>
               {Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-          <Field label="Mảng nội dung" className="md:col-span-1">
+          <Field label="Lĩnh vực" className="md:col-span-1">
             <select className="select" value={f.space_id} disabled={edit} onChange={(e) => up('space_id', Number(e.target.value))}>
               <option value="">— Chọn —</option>{spaces.map((sp) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}</select></Field>
           <Field label="Mức rủi ro" hint="Quyết định số người duyệt"><select className="select" value={f.risk_level} onChange={(e) => up('risk_level', e.target.value as Form['risk_level'])}>
             {Object.entries(RISK_LABEL).map(([v, l]) => <option key={v} value={v} disabled={v === 'R1' && (T === 'prompt' || T === 'runbook')}>{l}</option>)}</select></Field>
           <Field label="Độ nhạy cảm" hint="Hạn chế = không gửi cho AI"><select className="select" value={f.sensitivity_level} onChange={(e) => up('sensitivity_level', e.target.value as Form['sensitivity_level'])}>
             {Object.entries(SENS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Cấp kiến thức" hint="Người dưới cấp này không xem được và AI không dùng để trả lời họ"><select className="select" value={f.knowledge_level} onChange={(e) => up('knowledge_level', e.target.value === '' ? '' : Number(e.target.value))}>
+            <option value="">Theo lĩnh vực{f.space_id !== '' ? ` (${levelName(spaces.find((sp) => sp.id === f.space_id)?.default_knowledge_level ?? 1)})` : ''}</option>{LEVELS.map((l) => <option key={l} value={l}>{levelName(l)}</option>)}</select></Field>
           <Field label="Tiêu đề *" className="md:col-span-4" hint="Nên theo quy ước “Hệ thống hoặc chủ đề: việc cần làm hoặc triệu chứng”">
             <input className="input" value={f.title} maxLength={255} onChange={(e) => up('title', e.target.value)} placeholder="Cổng thanh toán: lỗi timeout khi gọi bên thứ ba" /></Field>
           <Field label={`Tóm tắt${T === 'document' || T === 'article' ? ' *' : ''}`} className="md:col-span-4" hint="1–3 câu, hiện trong kết quả tìm kiếm">
             <textarea className="textarea" rows={2} maxLength={2000} value={f.summary} onChange={(e) => up('summary', e.target.value)} /></Field>
           <Field label="Ngày hiệu lực"><input type="date" className="input" value={f.effective_date} onChange={(e) => up('effective_date', e.target.value)} /></Field>
-          <Field label="Hạn rà soát tiếp theo" hint="Bỏ trống = mặc định theo loại"><input type="date" className="input" value={f.next_review_date} onChange={(e) => up('next_review_date', e.target.value)} /></Field>
-          <Field label={edit ? `Ghi chú thay đổi${T === 'prompt' ? ' *' : ''}` : 'Ghi chú phiên bản'} className="md:col-span-2">
+          <Field label="Hạn kiểm tra lại tiếp theo" hint="Bỏ trống = mặc định theo loại"><input type="date" className="input" value={f.next_review_date} onChange={(e) => up('next_review_date', e.target.value)} /></Field>
+          <Field label={edit ? (f.require_ack && f.published ? 'Thay đổi gì *' : `Ghi chú thay đổi${T === 'prompt' ? ' *' : ''}`) : 'Ghi chú phiên bản'} className="md:col-span-2"
+            hint={edit && f.require_ack && f.published ? 'Mọi người sẽ được báo đọc lại bản mới; ghi rõ điểm khác.' : undefined}>
             <input className="input" maxLength={1000} value={f.change_note} onChange={(e) => up('change_note', e.target.value)} placeholder="Đã sửa gì và vì sao" /></Field>
+          {edit && (
+            <div className="md:col-span-4 ack-ctl">
+              <label className="check"><input type="checkbox" checked={f.require_ack} onChange={(e) => up('require_ack', e.target.checked)} /><b>Bắt buộc xác nhận đã đọc</b></label>
+              <span className="text-xs text-muted">Mỗi khi bản mới được duyệt, người xem được tài liệu phải đọc và bấm “Tôi đã đọc”. Dùng cho quy trình HACCP, ISO.</span>
+              {f.require_ack && (
+                <div className="ack-ctl-who">
+                  <span className="text-xs font-bold text-muted">Ai cần đọc</span>
+                  <label className="check text-sm"><input type="radio" name="ack-who" checked={!f.ack_roles} onChange={() => up('ack_roles', null)} />Mọi người xem được tài liệu</label>
+                  <label className="check text-sm"><input type="radio" name="ack-who" checked={!!f.ack_roles} onChange={() => up('ack_roles', f.ack_roles ?? ['reader', 'contributor'])} />Chỉ một số vai trò</label>
+                  {f.ack_roles && <div className="flex gap-x-4 gap-y-2 flex-wrap pl-6">{ACK_ROLES.map((r) => (
+                    <label key={r} className="check text-sm"><input type="checkbox" checked={f.ack_roles!.includes(r)} onChange={(e) => up('ack_roles', e.target.checked ? [...f.ack_roles!, r] : f.ack_roles!.filter((x) => x !== r))} />{ROLE_LABEL[r]}</label>))}</div>}
+                </div>)}
+            </div>)}
         </div>
         <div className="mt-4"><Field label="Thẻ (tối đa 20)"><TagPicker all={tags} value={f.tags} onChange={(v) => up('tags', v)} /></Field></div>
       </Section>
@@ -221,7 +246,7 @@ export default function ItemForm() {
             <Field label="Ví dụ đầu ra tương ứng"><textarea className="textarea" rows={3} value={f.example_output} onChange={(e) => up('example_output', e.target.value)} /></Field>
           </div>
           <div className="mt-5">
-            <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold uppercase text-muted">Biến của prompt (tên phải khớp {'{{...}}'})</div>
+            <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold text-muted">Biến của prompt (tên phải khớp {'{{...}}'})</div>
               <div className="flex gap-2">
                 <button className="btn outline sm" onClick={() => {
                   const names = Array.from(new Set(Array.from(f.content.matchAll(/\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}/g)).map((m) => m[1])))
@@ -247,7 +272,7 @@ export default function ItemForm() {
       )}
 
       {T === 'runbook' && (
-        <Section title="Chi tiết quy trình xử lý">
+        <Section title="Chi tiết hướng dẫn xử lý">
           <div className="grid md:grid-cols-3 gap-4">
             <Field label="Hệ thống bị ảnh hưởng *"><input className="input" value={f.affected_system} onChange={(e) => up('affected_system', e.target.value)} /></Field>
             <Field label="Mức độ *"><select className="select" value={f.severity_level} onChange={(e) => up('severity_level', e.target.value as Form['severity_level'])}>
@@ -257,7 +282,7 @@ export default function ItemForm() {
             <Field label="Chuẩn bị trước *" className="md:col-span-3"><textarea className="textarea" rows={2} value={f.prerequisites} onChange={(e) => up('prerequisites', e.target.value)} /></Field>
           </div>
           <div className="mt-5">
-            <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold uppercase text-muted">Các bước xử lý (theo thứ tự)</div>
+            <div className="flex items-center justify-between mb-2"><div className="text-xs font-bold text-muted">Các bước xử lý (theo thứ tự)</div>
               <button className="btn outline sm" onClick={() => up('steps', [...f.steps, { action: '', expected: '', dangerous: false }])}><Plus size={13} />Thêm bước</button></div>
             <div className="flex flex-col gap-2">
               {f.steps.map((st, i) => (

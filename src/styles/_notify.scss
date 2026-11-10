@@ -5,7 +5,7 @@
 // =====================================================================
 .nt-wrap { position: relative; }
 .nt-bellbtn { position: relative; padding: 0 12px; }
-.nt-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: $danger; color: #fff; font-size: 11px; font-weight: 800;
+.nt-badge { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 7px; background: $danger; color: #fff; font-size: 11px; font-weight: 800;
   display: grid; place-items: center; border: 2px solid #fff; line-height: 1; }
 
 .nt-pop { position: absolute; right: 0; top: calc(100% + 8px); width: min(420px, 92vw); background: #fff; border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-pop;
@@ -32,7 +32,7 @@
   &.warn { background: #fef0c7; color: #93370d; }
   &.bad { background: #fee4e2; color: #b42318; } }
 
-.nt-day { font-size: .78em; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: $muted; margin: 4px 2px 0; }
+.nt-day { font-size: .78em; font-weight: 800; letter-spacing: .05em; color: $muted; margin: 4px 2px 0; }
 .nt-list { padding: 0 !important; overflow: hidden; }
 
 @media (max-width: 640px) {

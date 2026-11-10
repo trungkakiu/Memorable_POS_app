@@ -6,6 +6,9 @@ import { BookOpenCheck, Camera, ChevronRight, Mic, PlayCircle, Siren, Sprout } f
 import { useAuth } from '../store/auth'
 import { useWorkspace } from '../reader/workspace'
 import { useIotDevices } from './iot'
+import { AcksPendingBlock } from '../components/AckBanner'
+import { MyPathBlock } from '../components/onboarding/MyPathBlock'
+import CaptureTasksBlock from '../components/capture/CaptureTasksBlock'
 
 function Row({ icon, label, sub, tone, onClick }: { icon: ReactNode; label: string; sub: string; tone: string; onClick: () => void }) {
   return (
@@ -44,5 +47,8 @@ export default function FieldHome() {
         {!!devices?.length && <Row tone="teal" icon={<Sprout size={28} />} label="Xem vườn, máy" sub="Nhiệt độ, độ ẩm, mực nước" onClick={() => nav('/so-lieu')} />}
         <Row tone="amber" icon={<BookOpenCheck size={28} />} label="Cách làm việc" sub="Làm theo từng bước" onClick={() => nav('/huong-dan')} />
       </div>
+      <MyPathBlock variant="field" />
+      <AcksPendingBlock variant="field" max={3} />
+      <CaptureTasksBlock variant="field" />
     </div>)
 }

@@ -2,24 +2,24 @@ import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'reac
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import {
-  AudioLines, Bell, FilePlus, Wand2, BookMarked, Brain, ChevronDown, FileSearch, GitCompare, Clock, Compass, FolderOpen, History, Home, LayoutDashboard, LifeBuoy, ListChecks, Siren, LogOut, Menu, MessageCircleQuestion, Minus, PlayCircle, Plus, Search, Star, Timer, Type, X,
+  FolderTree, Wand2, BookMarked, ChevronDown, Clock, Compass, LayoutDashboard, ListChecks, Siren, LogOut, Menu, MessageCircleQuestion, Minus, Plus, Route as RouteIcon, Search, Type, X,
 } from 'lucide-react'
 import { ApiError, get, post } from '../lib/api'
 import { ROLE_LABEL, WORK_TYPE, num, todayStr } from '../lib/format'
+import { can } from '../lib/permissions'
 import { Modal } from '../components/ui'
+import { NavRail, NavRailItem } from '../components/layout/NavRail'
 import { useAuth } from '../store/auth'
 import { useChat } from '../store/chat'
 import { toast } from '../store/ui'
-import type { ItemRow, ItemType } from '../lib/types'
+import type { ItemRow } from '../lib/types'
 import { AssistantPanel } from './Assistant'
 import { NotificationBell } from '../components/Notifications'
 import { useNotices } from '../store/notices'
-import { usePersona } from '../lib/persona'
-import { TOPIC_COLORS, TYPE_ICON, TYPE_PLAIN, addRecent, useReaderUi, useUiMode } from './common'
+import { useAdminOffice, usePersona } from '../lib/persona'
+import { TYPE_ICON, TYPE_PLAIN, addRecent, useReaderUi, useUiMode } from './common'
 import { useWorkspace } from './workspace'
-
-const TYPES: ItemType[] = ['runbook', 'article', 'document', 'prompt']
-const TYPE_RAIL: Record<ItemType, string> = { runbook: 'Xử lý sự cố', article: 'Bài viết', document: 'Tài liệu', prompt: 'Câu lệnh mẫu AI' }
+import { useMyOnboarding } from '../components/onboarding/MyPathBlock'
 
 // ---------------------------------------------------------------- Ghi giờ làm nhanh
 function TimeDialog({ onClose }: { onClose: () => void }) {
@@ -54,62 +54,29 @@ function TimeDialog({ onClose }: { onClose: () => void }) {
     </Modal>)
 }
 
-// ---------------------------------------------------------------- Thanh bên theo luồng việc
-function RailLink({ to, icon, label, badge, onClick, active }: { to?: string; icon: ReactNode; label: string; badge?: number | string; onClick?: () => void; active?: boolean }) {
-  const nav = useNavigate(); const loc = useLocation()
-  const on = active ?? (to ? (to.includes('?') ? loc.pathname + loc.search === to : to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/')) : false)
-  return (
-    <button className={clsx('rd-rail-link', on && 'on')} onClick={() => (onClick ? onClick() : to && nav(to))}>
-      <span className="ico">{icon}</span><span className="lbl">{label}</span>{badge != null && badge !== 0 && <span className="bdg">{badge}</span>}
-    </button>)
-}
+// ---------------------------------------------------------------- Thanh điều hướng
+const railOn = (path: string, to: string) => (to === '/' ? path === '/' : path === to || path.startsWith(to + '/'))
 
-function Rail({ onTime, onClose }: { onTime: () => void; onClose: () => void }) {
-  const loc = useLocation()
-  const spaces = useAuth((s) => s.spaces)
+function Rail({ onClose }: { onClose: () => void }) {
+  const role = useAuth((s) => s.user)?.role
+  const path = useLocation().pathname
   const runs = useWorkspace((s) => Object.keys(s.runs).length)
   const favs = useWorkspace((s) => s.favs.length)
-  const unread = useNotices((s) => s.unread)
-  const chat = useChat()
-  const [counts, setCounts] = useState<Record<string, number>>({})
-  const [allSpaces, setAllSpaces] = useState(false)
-  useEffect(() => { TYPES.forEach((t) => get<{ total: number }>('/items', { limit: 1, type: t }).then((r) => setCounts((c) => ({ ...c, [t]: r.total }))).catch(() => undefined)) }, [])
-  const shown = allSpaces ? spaces : spaces.slice(0, 5)
+  // "Lộ trình" chỉ hiện khi người dùng có lộ trình được giao (GET /onboarding/me); mục "Của tôi" luôn có liên kết tới đây
+  const [paths] = useMyOnboarding()
+  const item = (to: string, icon: ReactNode, label: string, badge?: number) => <NavRailItem to={to} icon={icon} label={label} badge={badge} active={railOn(path, to)} onClick={onClose} />
   return (
-    <aside className="rd-rail" aria-label="Điều hướng">
+    <aside className="rd-rail">
       <div className="rd-rail-head"><b>Menu</b><button onClick={onClose} aria-label="Đóng menu"><X size={20} /></button></div>
-      <div className="grp"><div className="cap">Bắt đầu</div>
-        <RailLink to="/" icon={<Home size={19} />} label="Trang chủ" />
-        <RailLink onClick={() => { if (location.hash === '#/' || location.hash === '') window.dispatchEvent(new CustomEvent('rd:focus-chat')); else chat.setOpen(!chat.open) }} active={chat.open} icon={<MessageCircleQuestion size={19} />} label="Hỏi trợ lý" />
-      </div>
-      <div className="grp"><div className="cap">Việc giấy tờ</div>
-        <RailLink to="/autofill" icon={<Wand2 size={19} />} label="Điền giấy tờ" />
-        <RailLink to="/transcribe" icon={<AudioLines size={19} />} label="Ghi âm thành chữ" />
-        <RailLink onClick={() => { window.location.hash = '#/'; setTimeout(() => window.dispatchEvent(new CustomEvent('rd:focus-chat')), 150) }} icon={<FileSearch size={19} />} label="Hỏi về tệp của tôi" />
-        <RailLink to="/them-tai-lieu" icon={<FilePlus size={19} />} label="Thêm tài liệu" />
-        <RailLink to="/compare" icon={<GitCompare size={19} />} label="So sánh các bài" />
-        <RailLink onClick={onTime} icon={<Timer size={19} />} label="Ghi giờ làm" />
-      </div>
-      <div className="grp"><div className="cap">Tra cứu</div>
-        {TYPES.filter((t) => t !== 'runbook').map((t) => { const Ico = TYPE_ICON[t]; return <RailLink key={t} to={`/browse/type/${t}`} icon={<Ico size={19} />} label={TYPE_RAIL[t]} badge={counts[t]} /> })}
-        <RailLink to="/browse/type/runbook" icon={<LifeBuoy size={19} />} label="Hướng dẫn xử lý lỗi" badge={counts.runbook} />
-      </div>
-      <div className="grp"><div className="cap">Chủ đề</div>
-        {shown.map((s, i) => <RailLink key={s.id} to={`/browse/space/${s.id}`} icon={<FolderOpen size={19} style={{ color: TOPIC_COLORS[i % TOPIC_COLORS.length] }} />} label={s.name} />)}
-        {spaces.length > 5 && <button className="rd-rail-more" onClick={() => setAllSpaces(!allSpaces)}>{allSpaces ? 'Thu gọn' : `Xem thêm ${spaces.length - 5} chủ đề`}<ChevronDown size={14} className={clsx(allSpaces && 'rotate-180')} /></button>}
-        {spaces.length === 0 && <div className="px-3 py-2 text-[0.85em] text-muted">Chưa có chủ đề</div>}
-      </div>
-      <div className="grp"><div className="cap">Báo lỗi</div>
-        <RailLink to="/su-co" icon={<Siren size={19} />} label="Báo lỗi, hỏng hóc" active={loc.pathname === '/su-co' && !loc.search.includes('tab=mine')} />
-        <RailLink to="/su-co?tab=mine" icon={<ListChecks size={19} />} label="Lỗi tôi đã báo" />
-      </div>
-      <div className="grp"><div className="cap">Của tôi</div>
-        <RailLink to="/me?tab=runs" icon={<PlayCircle size={19} />} label="Đang làm dở" badge={runs} />
-        <RailLink to="/me?tab=saved" icon={<Star size={19} />} label="Đánh dấu sao" badge={favs} />
-        <RailLink to="/me?tab=recent" icon={<History size={19} />} label="Đã xem gần đây" />
-        <RailLink to="/thong-bao" icon={<Bell size={19} />} label="Thông báo" badge={unread} />
-        <RailLink to="/memory" icon={<Brain size={19} />} label="Trợ lý ghi nhớ" />
-      </div>
+      <NavRail label="Điều hướng">
+        {item('/', <MessageCircleQuestion size={23} />, 'Hỏi đáp')}
+        {item('/browse', <Compass size={23} />, 'Tra cứu')}
+        {item('/autofill', <Wand2 size={23} />, 'Điền giấy tờ')}
+        {item('/su-co', <Siren size={23} />, 'Báo lỗi')}
+        {(paths?.length ?? 0) > 0 && item('/lo-trinh', <RouteIcon size={23} />, 'Lộ trình')}
+        {item('/me', <ListChecks size={23} />, 'Của tôi', runs + favs)}
+        {can(role, 'admin') && item('/kho-tep', <FolderTree size={23} />, 'Kho tệp')}
+      </NavRail>
     </aside>)
 }
 
@@ -122,7 +89,7 @@ function SearchBox() {
   const [cur, setCur] = useState(-1)
   const [busy, setBusy] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { if (loc.pathname === '/search') setQ(new URLSearchParams(loc.search).get('q') || ''); else if (loc.pathname === '/') setQ('') }, [loc.pathname, loc.search])
+  useEffect(() => { if (loc.pathname === '/search') setQ(new URLSearchParams(loc.search).get('q') || ''); else setQ('') }, [loc.pathname, loc.search])
   useEffect(() => {
     const t = q.trim(); if (t.length < 2) { setSugg([]); return }
     setBusy(true)
@@ -142,7 +109,7 @@ function SearchBox() {
     <div className="rd-search-wrap" ref={box}>
       <form className="rd-search" onSubmit={go} role="search">
         <Search size={20} />
-        <input id="rd-q" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey} placeholder="Tìm hướng dẫn, quy định… (Ctrl+K)" autoComplete="off" aria-label="Tìm kiếm" />
+        <input id="rd-q" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey} placeholder="Tìm tài liệu, quy định…" autoComplete="off" aria-label="Tìm kiếm" />
         <button type="submit" disabled={!q.trim()}>Tìm</button>
       </form>
       {open && q.trim().length >= 2 && (
@@ -165,6 +132,7 @@ export default function ReaderLayout() {
   const logout = useAuth((s) => s.logout)
   const { scale, setScale } = useReaderUi()
   const setSimple = useUiMode((s) => s.setSimple)
+  const adminPreview = useAdminOffice((s) => s.on)
   const chat = useChat()
   const init = useWorkspace((s) => s.init)
   const nav = useNavigate(); const loc = useLocation()
@@ -197,19 +165,25 @@ export default function ReaderLayout() {
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [chat.open, onHome]) // eslint-disable-line
-  const initials = useMemo(() => user.name.trim().charAt(0).toUpperCase(), [user.name])
+  const initials = useMemo(() => (user.name.trim().split(/\s+/).slice(-1)[0] || '').charAt(0).toUpperCase(), [user.name])
 
   return (
     <div className={clsx('rd rd-shell', navOpen && 'nav-open', dockOpen && 'dock-open')} style={{ ['--rd-scale' as string]: scale }}>
+      {adminPreview && (
+        <div className="rd-admin-bar" role="status">
+          <span>Bạn đang xem thử giao diện Văn phòng</span>
+          <button type="button" onClick={() => { useAdminOffice.getState().set(false); nav('/') }}><LayoutDashboard size={18} />Quay lại giao diện Quản lý</button>
+        </div>)}
       <header className="rd-top">
         <div className="rd-top-in">
           <button className="rd-burger" onClick={() => setNavOpen(true)} aria-label="Mở menu" aria-expanded={navOpen}><Menu size={22} /></button>
           <button className="rd-logo" onClick={() => nav('/')} aria-label="Về trang chủ">
             <span className="mark"><BookMarked size={24} /></span>
-            <span><span className="t1 block">Thư viện tri thức</span><span className="t2 block">Tìm · Làm theo · Hỏi trợ lý</span></span>
+            <span className="t1 block">Memorable</span>
           </button>
-          <SearchBox />
-          <button className={clsx('rd-btn sm', !(chat.open && !onHome) && 'secondary')} onClick={toggleAssistant} aria-pressed={chat.open && !onHome} title="Mở / đóng trợ lý (Ctrl+J)" aria-label="Hỏi trợ lý"><MessageCircleQuestion size={19} /><span className="rd-hide-sm">Hỏi trợ lý</span></button>
+          {/* Trang chủ đã có một ô vừa tìm vừa hỏi: không lặp lại ở thanh trên */}
+          {onHome ? <span className="flex-1" /> : <SearchBox />}
+          {!onHome && <button className={clsx('rd-btn sm', !(chat.open && !onHome) && 'secondary')} onClick={toggleAssistant} aria-pressed={chat.open && !onHome} title="Mở / đóng trợ lý (Ctrl+J)" aria-label="Hỏi trợ lý"><MessageCircleQuestion size={19} /><span className="rd-hide-sm">Hỏi trợ lý</span></button>}
           <NotificationBell reader allPath="/thong-bao" />
           <div className="relative" ref={menuRef}>
             <button className="flex items-center gap-2.5 h-[50px] pl-1.5 pr-3 rounded-lg border border-line bg-white cursor-pointer hover:bg-brand-50" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
@@ -221,21 +195,21 @@ export default function ReaderLayout() {
               <div className="absolute right-0 top-[58px] w-[300px] bg-white border border-line rounded-lg shadow-[0_24px_50px_-18px_rgba(60,20,120,.5)] p-3 z-50 flex flex-col gap-3" role="menu">
                 <div className="px-1"><div className="font-extrabold">{user.name}</div><div className="text-sm text-muted">{user.email}</div></div>
                 <div className="border-t border-line-soft pt-3">
-                  <div className="text-[0.75em] font-bold uppercase text-muted tracking-wide mb-2 flex items-center gap-1.5"><Type size={13} />Cỡ chữ</div>
+                  <div className="text-[0.75em] font-bold text-muted tracking-wide mb-2 flex items-center gap-1.5"><Type size={13} />Cỡ chữ</div>
                   <div className="flex items-center gap-2">
                     <button className="rd-btn secondary sm flex-1" onClick={() => setScale(scale - 0.08)} aria-label="Giảm cỡ chữ"><Minus size={16} />Nhỏ</button>
                     <button className="rd-btn secondary sm flex-1" onClick={() => setScale(scale + 0.08)} aria-label="Tăng cỡ chữ"><Plus size={16} />To</button>
                   </div>
                   <div className="text-xs text-muted mt-1.5 text-center">Đang ở mức {Math.round(scale * 100)}%</div>
                 </div>
-                {user.role !== 'reader' && <button className="rd-tool" onClick={() => { usePersona.getState().setPersona('manager'); setSimple(false); setMenu(false) }}><LayoutDashboard size={18} />Chuyển về giao diện quản lý</button>}
+                {user.role !== 'reader' && <button className="rd-tool" onClick={() => { if (adminPreview) useAdminOffice.getState().set(false); else { usePersona.getState().setPersona('manager'); setSimple(false) } setMenu(false) }}><LayoutDashboard size={18} />Chuyển về giao diện quản lý</button>}
                 <button className="rd-tool" onClick={() => { logout(); nav('/login') }}><LogOut size={18} />Đăng xuất</button>
               </div>)}
           </div>
         </div>
       </header>
       <div className="rd-body">
-        <Rail onTime={() => setTime(true)} onClose={() => setNavOpen(false)} />
+        <Rail onClose={() => setNavOpen(false)} />
         {navOpen && <div className="rd-nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
         <main className="rd-scroll"><div className="rd-main"><div className="rd-wrap"><Outlet /></div></div></main>
         {dockOpen && <aside className="rd-dock" aria-label="Trợ lý"><AssistantPanel onClose={() => chat.setOpen(false)} /></aside>}

@@ -25,7 +25,7 @@
 select.tsc-field { min-width: 180px; cursor: pointer; }
 
 .tsc-seg { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border-radius: $r-md; background: #fbf9ff; border: 1px solid $line-soft; }
-.tsc-time { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 5px 10px; border-radius: 999px; border: 1px solid $brand-line; background: #fff; color: $brand-dark; font: inherit; font-size: .82em; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer;
+.tsc-time { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; padding: 5px 10px; border-radius: 7px; border: 1px solid $brand-line; background: #fff; color: $brand-dark; font: inherit; font-size: .82em; font-weight: 800; font-variant-numeric: tabular-nums; cursor: pointer;
   &:hover { background: $brand-soft; } }
 .tsc-text { line-height: 1.75; color: $ink; min-width: 0; p { margin: 0 0 .6em; &:last-child { margin-bottom: 0; } } }
 .tsc-edit { width: 100%; min-height: 320px; max-height: 60vh; padding: 14px 16px; border: 2px solid $line; border-radius: $r-md; font: inherit; line-height: 1.7; resize: vertical; color: $ink;

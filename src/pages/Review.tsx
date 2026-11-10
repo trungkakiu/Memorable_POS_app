@@ -2,15 +2,30 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, ClipboardCheck, GitCompare, XCircle } from 'lucide-react'
 import { post, useGet } from '../lib/api'
-import { dt, noticeText, noticeType } from '../lib/format'
+import { dt, noticeText, noticeType, TYPE_LABEL } from '../lib/format'
 import type { Notice } from '../lib/types'
-import { Empty, Field, Modal, PageHeader, Pill } from '../components/ui'
-import { ErrorBox, Loading, Pager, RiskPill, TypePill, useBusy } from '../components/shared'
+import { Empty, Field, Modal, MoreMenu, PageHeader, Pill } from '../components/ui'
+import { ErrorBox, Loading, Pager, TypePill, useBusy } from '../components/shared'
 import { itemIdOf, useNotices } from '../store/notices'
 import { toast } from '../store/ui'
 import { ChangesModal } from '../components/Changes'
+import { AcksPendingBlock } from '../components/AckBanner'
+import CaptureTasksBlock from '../components/capture/CaptureTasksBlock'
 
 interface QItem { id: number; type: string; title: string; risk_level: string; owner: { id: number; name: string }; version: number; waiting_business_days: number; sla_days: number; sla_breached: boolean; due_date?: string | null; approvals: number; approvals_needed: number; approved_by_me: boolean }
+
+// Mức rủi ro bằng lời thường (R1–R3 quyết định số người phải duyệt)
+const RISK_PLAIN: Record<string, string> = { R1: 'Thấp', R2: 'Vừa', R3: 'Cao' }
+const progress = (it: QItem) => `Đã duyệt ${it.approvals}/${it.approvals_needed} người`
+
+/** Hạn duyệt bằng chữ thường: "Còn 2 ngày", "Hạn hôm nay", "Quá hạn 1 ngày" */
+function Due({ it }: { it: QItem }) {
+  const left = it.sla_days - it.waiting_business_days
+  const text = it.sla_breached ? `Quá hạn ${Math.max(1, -left)} ngày` : left <= 0 ? 'Hạn hôm nay' : `Còn ${left} ngày`
+  const tone = it.sla_breached ? 'bad' : left <= 0 ? 'warn' : ''
+  const tip = `Đã chờ ${it.waiting_business_days} ngày làm việc trên ${it.sla_days} ngày cho phép${it.due_date ? ` · hạn ${dt(it.due_date, false)}` : ''}`
+  return <span className={`ls-due ${tone}`} title={tip}>{text}{it.due_date && <span className="ls-muted font-normal"> · {dt(it.due_date, false)}</span>}</span>
+}
 
 export function ReviewQueue() {
   const nav = useNavigate()
@@ -29,24 +44,43 @@ export function ReviewQueue() {
     const r = await run(() => post(`/items/${rej.id}/reject`, { reason: reason.trim() }), 'Đã từ chối duyệt, mục về nháp')
     if (r !== undefined) { setRej(null); setReason(''); reload() }
   }
+  const more = (it: QItem) => [
+    { label: 'Xem thay đổi', icon: <GitCompare size={15} />, title: 'Xem phần khác so với bản đã duyệt trước', onClick: () => setChg(it) },
+    { label: 'Từ chối…', icon: <XCircle size={15} />, danger: true, disabled: busy, onClick: () => setRej(it) },
+  ]
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Hàng đợi duyệt" subtitle="Mục chờ duyệt kèm hạn xử lý (SLA, tính theo ngày làm việc). Quản trị viên được duyệt mục của chính mình, các vai trò khác thì không." />
+      <PageHeader title="Cần duyệt" subtitle="Tài liệu đang chờ duyệt. Hạn tính theo ngày làm việc; quản trị viên được tự duyệt tài liệu của mình." />
       <ErrorBox error={error} onRetry={reload} />
-      <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Tiêu đề</th><th>Loại</th><th>Rủi ro</th><th>Chủ sở hữu</th><th>Đã chờ</th><th>Duyệt</th><th /></tr></thead><tbody>
-        {loading && !data && <tr><td colSpan={7}><Loading /></td></tr>}
-        {data && data.items.length === 0 && <tr><td colSpan={7}><Empty text="Hàng đợi trống — không có mục nào chờ duyệt" icon={<ClipboardCheck size={42} strokeWidth={1.4} />} /></td></tr>}
+      <div className="tbl-wrap ls-table"><table className="tbl"><thead><tr><th>Tiêu đề</th><th>Mức rủi ro</th><th>Hạn duyệt</th><th>Tiến độ duyệt</th><th /></tr></thead><tbody>
+        {loading && !data && <tr><td colSpan={5}><Loading /></td></tr>}
+        {data && data.items.length === 0 && <tr><td colSpan={5}><Empty text="Hàng đợi trống — không có mục nào chờ duyệt" icon={<ClipboardCheck size={42} strokeWidth={1.4} />} /></td></tr>}
         {data?.items.map((it) => (
           <tr key={it.id}>
-            <td className="font-bold cursor-pointer text-brand-800" onClick={() => nav(`/items/${it.id}`)}><div className="max-w-[360px] truncate">{it.title} <span className="text-muted font-normal">v{it.version}</span></div></td>
-            <td><TypePill t={it.type} /></td><td><RiskPill r={it.risk_level} /></td><td>{it.owner?.name}</td>
-            <td><Pill sm tone={it.sla_breached ? 'bad' : 'ok'}>{it.waiting_business_days}/{it.sla_days} ngày{it.sla_breached ? ' · quá SLA' : ''}</Pill>{it.due_date && <div className={`text-xs mt-1 ${it.sla_breached ? 'text-red-600 font-semibold' : 'text-muted'}`}>Hạn duyệt {dt(it.due_date, false)}</div>}</td>
-            <td>{it.approvals}/{it.approvals_needed} {it.approved_by_me && <Pill sm tone="soft">bạn đã duyệt</Pill>}</td>
-            <td className="num"><div className="flex gap-1 justify-end">
-              <button className="btn outline sm" title="Xem phần khác so với bản đã duyệt trước" onClick={() => setChg(it)}><GitCompare size={13} />Xem thay đổi</button>
-              <button className="btn success sm" disabled={busy || it.approved_by_me} onClick={() => approve(it)}><CheckCircle2 size={13} />Duyệt</button>
-              <button className="btn danger sm" disabled={busy} onClick={() => setRej(it)}><XCircle size={13} />Từ chối</button></div></td></tr>))}
+            <td className="ls-title-cell" style={{ width: '44%' }}>
+              <a className="ls-title" href={`#/items/${it.id}`} onClick={(e) => { e.preventDefault(); nav(`/items/${it.id}`) }}>{it.title}<span className="text-muted font-normal">v{it.version}</span></a>
+              <div className="ls-sub">{TYPE_LABEL[it.type] || it.type} · {it.owner?.name}</div></td>
+            <td className="whitespace-nowrap">{RISK_PLAIN[it.risk_level] || it.risk_level}</td>
+            <td><Due it={it} /></td>
+            <td className="whitespace-nowrap">{progress(it)}</td>
+            <td className="num"><div className="flex gap-1 justify-end items-center">
+              <button className="btn outline sm" disabled={busy || it.approved_by_me} onClick={() => approve(it)}><CheckCircle2 size={13} />{it.approved_by_me ? 'Bạn đã duyệt' : 'Duyệt'}</button>
+              <MoreMenu label="" triggerClass="btn ghost sm icon" items={more(it)} /></div></td></tr>))}
       </tbody></table></div>
+      <div className="ls-cards" aria-label="Tài liệu chờ duyệt">
+        {loading && !data && <Loading />}
+        {data && data.items.length === 0 && <Empty text="Hàng đợi trống — không có mục nào chờ duyệt" icon={<ClipboardCheck size={42} strokeWidth={1.4} />} />}
+        {data?.items.map((it) => (
+          <div key={it.id} className="ls-card !cursor-default">
+            <a className="ls-card-title !text-ink no-underline" href={`#/items/${it.id}`} onClick={(e) => { e.preventDefault(); nav(`/items/${it.id}`) }}>{it.title} <span className="text-muted font-normal">v{it.version}</span></a>
+            <span className="ls-sub">{TYPE_LABEL[it.type] || it.type} · {it.owner?.name} · rủi ro {(RISK_PLAIN[it.risk_level] || it.risk_level).toLowerCase()}</span>
+            <span className="ls-card-meta"><Due it={it} /> · {progress(it)}</span>
+            <span className="ls-card-actions">
+              <button className="btn outline sm ls-grow" disabled={busy || it.approved_by_me} onClick={() => approve(it)}><CheckCircle2 size={14} />{it.approved_by_me ? 'Bạn đã duyệt' : 'Duyệt'}</button>
+              <MoreMenu label="" triggerClass="btn outline sm icon" items={more(it)} />
+            </span>
+          </div>))}
+      </div>
       {data && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
       {chg && <ChangesModal id={chg.id} title={chg.title} onClose={() => setChg(null)} />}
       {rej && <Modal title={`Từ chối duyệt: ${rej.title}`} size="sm" onClose={() => setRej(null)} footer={<><button className="btn outline" onClick={() => setRej(null)}>Hủy</button><button className="btn danger" disabled={busy} onClick={reject}>Từ chối</button></>}>
@@ -60,10 +94,12 @@ export function Tasks() {
   const { data, loading, error, reload } = useGet<{ id: number; item_id: number; due_date: string; status: string; item: { id: number; title: string; type: string; status: string } }[]>('/reviews/tasks')
   return (
     <div className="flex flex-col gap-4 max-w-[1000px]">
-      <PageHeader title="Việc rà soát của tôi" subtitle="Các mục bạn chịu trách nhiệm và đến hạn xác nhận nội dung còn đúng" />
+      <PageHeader title="Việc của tôi" subtitle="Tài liệu cần xác nhận đã đọc và tài liệu bạn chịu trách nhiệm đến hạn kiểm tra lại" />
+      <AcksPendingBlock max={10} />
+      <CaptureTasksBlock />
       <ErrorBox error={error} onRetry={reload} />
       {loading && <Loading />}
-      {data && data.length === 0 && <Empty text="Bạn không có việc rà soát nào" />}
+      {data && data.length === 0 && <div className="ls-empty-line">Bạn không có tài liệu nào đến hạn kiểm tra lại</div>}
       <div className="flex flex-col gap-3">{data?.map((t) => (
         <div key={t.id} className="card !p-4 flex items-center gap-4 cursor-pointer hover:border-brand-500" onClick={() => nav(`/items/${t.item.id}`)}>
           <TypePill t={t.item.type} /><div className="flex-1 font-extrabold truncate">{t.item.title}</div>

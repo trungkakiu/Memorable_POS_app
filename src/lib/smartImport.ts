@@ -31,17 +31,17 @@ export function toForm(d: SmartDraft, files: LocalFile[], canTag: boolean, submi
   }
 }
 
-/** Các điều kiện chặn tạo mục (cùng quy tắc với máy chủ và trang tạo mục thủ công). */
+/** Các điều kiện chặn tạo tài liệu (cùng quy tắc với máy chủ và trang tạo tài liệu thủ công). */
 export function blockers(f: DraftForm): string[] {
   const e: string[] = []
   if (f.title.trim().length < 3) e.push('Tiêu đề tối thiểu 3 ký tự')
-  if (!f.space_id) e.push('Chọn mảng nội dung')
+  if (!f.space_id) e.push('Chọn lĩnh vực')
   if ((f.type === 'document' || f.type === 'article') && !f.summary.trim()) e.push('Tài liệu/bài viết bắt buộc có tóm tắt')
   if (f.type === 'article' && f.content.trim().length < 50) e.push('Bài viết cần nội dung tối thiểu 50 ký tự')
-  if ((f.type === 'prompt' || f.type === 'runbook') && f.risk_level === 'R1') e.push('Prompt và runbook chỉ được mức rủi ro R2 hoặc R3')
-  if (f.type === 'runbook' && !f.steps.some((s) => s.action.trim() && s.expected.trim())) e.push('Runbook cần ít nhất một bước có kết quả mong đợi')
+  if ((f.type === 'prompt' || f.type === 'runbook') && f.risk_level === 'R1') e.push('Câu lệnh AI và hướng dẫn xử lý phải có ít nhất 1 người duyệt')
+  if (f.type === 'runbook' && !f.steps.some((s) => s.action.trim() && s.expected.trim())) e.push('Hướng dẫn xử lý cần ít nhất một bước có kết quả mong đợi')
   if (f.type === 'prompt' && f.variables.some((v) => v.name.trim() && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(v.name.trim()))) e.push('Tên biến prompt chỉ gồm chữ không dấu, số, gạch dưới')
-  if (f.effective_date && f.next_review_date && f.next_review_date <= f.effective_date) e.push('Ngày rà soát phải sau ngày hiệu lực')
+  if (f.effective_date && f.next_review_date && f.next_review_date <= f.effective_date) e.push('Ngày kiểm tra lại phải sau ngày hiệu lực')
   if (!f.ackSimilar) e.push('Xem các mục tương tự và xác nhận vẫn tạo mới')
   if (f.origin.secret_warning && !f.confirmMasked) e.push('Nội dung có thể chứa bí mật: che đi hoặc xác nhận đã che')
   return e
@@ -73,7 +73,7 @@ export function buildItemBody(f: DraftForm, tagIds: number[], allowDuplicate: bo
 }
 
 export interface CreateOutcome { id: number; tagsCreated: string[]; attached: number; attachErrors: string[]; submitted: boolean; submitError?: string }
-/** Tạo mục từ bản nháp: (1) tạo thẻ mới đã chấp nhận, (2) tạo mục, (3) đính kèm tệp gốc, (4) gửi duyệt nếu chọn. */
+/** Tạo tài liệu từ bản nháp: (1) tạo thẻ mới đã chấp nhận, (2) tạo tài liệu, (3) đính kèm tệp gốc, (4) gửi duyệt nếu chọn. */
 export async function createFromDraft(f: DraftForm, catalog: Tag[], canTag: boolean): Promise<CreateOutcome> {
   const tagIds = [...f.tagIds]; const tagsCreated: string[] = []
   if (canTag) for (const nt of f.newTags.filter((t) => t.accept)) {

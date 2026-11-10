@@ -76,7 +76,7 @@ export function ProfileCard({ admin, scanOff }: { admin: boolean; scanOff: boole
     </div>)
 }
 
-function ProfileDialogs({ scanOff }: { scanOff: boolean }) {
+export function ProfileDialogs({ scanOff }: { scanOff: boolean }) {
   const { dialog, open } = useProfile()
   if (dialog === 'edit') return <ProfileDialog onClose={() => open(null)} onScan={scanOff ? undefined : () => open('scan')} />
   if (dialog === 'scan') return <ScanDialog onClose={() => open(null)} />

@@ -129,7 +129,7 @@ function SkillPicker({ catalog, value, onChange, max }: { catalog: SkillCatalog;
     <div className="flex flex-col gap-4">
       {catalog.categories.map((c) => c.skills.length > 0 && (
         <div key={c.key}>
-          <div className="text-[11px] font-bold uppercase tracking-wide text-muted mb-2">{c.label || SKILL_CATEGORY[c.key]}</div>
+          <div className="text-[11px] font-bold tracking-wide text-muted mb-2">{c.label || SKILL_CATEGORY[c.key]}</div>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
             {c.skills.map((s) => {
               const on = value.includes(s.id)

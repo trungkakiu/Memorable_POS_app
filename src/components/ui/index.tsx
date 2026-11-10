@@ -1,9 +1,10 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { Activity, Inbox, Search, X } from 'lucide-react'
+import { Activity, Inbox, MoreHorizontal, Search, SlidersHorizontal, X } from 'lucide-react'
 import { addDays, todayStr, ymd } from '../../lib/format'
 import { useUi } from '../../store/ui'
+import PageHead from '../layout/PageHead'
 
 export function Modal({ title, onClose, children, footer, size = 'md', closable = true }: {
   title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl'; closable?: boolean
@@ -54,13 +55,9 @@ export function Empty({ text = 'Chưa có dữ liệu', icon }: { text?: string;
   return <div className="empty">{icon ?? <Inbox size={34} strokeWidth={1.5} />}<div className="t">{text}</div></div>
 }
 
+/** Tiêu đề trang kiểu cũ: nay hiển thị đúng như PageHead dùng chung (không khung, không vạch màu) để mọi trang thống nhất. */
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
-  return (
-    <div className="page-head">
-      <div className="min-w-0 pl-2"><h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>
-      {actions && <div className="actions">{actions}</div>}
-    </div>
-  )
+  return <PageHead title={title} desc={subtitle} actions={actions} />
 }
 
 export function SearchBox({ value, onChange, placeholder = 'Tìm kiếm…', className, inputRef, onEnter }: {
@@ -82,6 +79,60 @@ export function Seg<T extends string>({ value, onChange, options, sm }: { value:
       {options.map((o) => <button key={o.value} className={clsx(value === o.value && 'on')} onClick={() => onChange(o.value)}>{o.label}</button>)}
     </div>
   )
+}
+
+export interface MoreItem { label: string; icon?: ReactNode; onClick: () => void; danger?: boolean; disabled?: boolean; hidden?: boolean; title?: string; on?: boolean }
+
+/** Nút "Thêm": gom các thao tác ít dùng. Menu mở ở lớp trên cùng nên không bị bảng hay khung cuộn cắt mất. */
+export function MoreMenu({ items, label = 'Thêm', triggerClass = 'btn outline', icon }: { items: MoreItem[]; label?: string; triggerClass?: string; icon?: ReactNode }) {
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  const shown = items.filter((i) => !i.hidden)
+  useEffect(() => {
+    if (!pos) return
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPos(null) }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [pos])
+  if (!shown.length) return null
+  const open = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation()
+    if (pos) return setPos(null)
+    const r = e.currentTarget.getBoundingClientRect()
+    const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1 // giao diện quản trị có thể đang phóng to
+    const w = 230; const h = shown.length * 38 + 12
+    const x = r.right / z - w
+    const below = r.bottom / z + 4
+    setPos({ x: x < 8 ? r.left / z : x, y: below + h > window.innerHeight / z ? Math.max(8, r.top / z - h - 4) : below })
+  }
+  return (
+    <>
+      <button type="button" className={triggerClass} aria-label={label || 'Thêm'} title={label ? undefined : 'Thêm'} aria-haspopup="menu" aria-expanded={!!pos} onClick={open}>{icon ?? <MoreHorizontal size={15} />}{label}</button>
+      {pos && createPortal(
+        <>
+          <div className="fixed inset-0 z-[80]" onClick={(e) => { e.stopPropagation(); setPos(null) }} aria-hidden />
+          <div className="more-menu" role="menu" style={{ left: pos.x, top: pos.y }}>
+            {shown.map((i) => (
+              <button key={i.label} type="button" role="menuitem" className={clsx(i.danger && 'danger', i.on && 'on')} disabled={i.disabled} title={i.title} onClick={(e) => { e.stopPropagation(); setPos(null); i.onClick() }}>{i.icon}{i.label}</button>))}
+          </div>
+        </>, document.body)}
+    </>)
+}
+
+/** Thanh tab tối đa `max` tab; các tab còn lại nằm trong "Thêm". Đang ở tab trong "Thêm" thì nút hiện đúng tên tab đó. */
+export function TabBar<T extends string>({ value, onChange, options, max = 3 }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; max?: number }) {
+  const main = options.slice(0, max)
+  const rest = options.slice(max)
+  const cur = rest.find((o) => o.value === value)
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      <Seg value={value} onChange={onChange} options={main} />
+      {rest.length > 0 && <MoreMenu label={cur ? cur.label : 'Thêm'} triggerClass={clsx('btn sm', !cur && 'outline')} items={rest.map((o) => ({ label: o.label, on: o.value === value, onClick: () => onChange(o.value) }))} />}
+    </div>)
+}
+
+/** Nút "Bộ lọc" kèm số bộ lọc đang bật; bấm để hiện hoặc ẩn phần lọc chi tiết. */
+export function FilterButton({ open, onToggle, count }: { open: boolean; onToggle: () => void; count: number }) {
+  return <button type="button" className={clsx('btn sm', !open && 'outline')} aria-expanded={open} onClick={onToggle}><SlidersHorizontal size={15} />Bộ lọc{count > 0 && ` (${count})`}</button>
 }
 
 export type Range = { from: string; to: string }

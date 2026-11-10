@@ -3,20 +3,25 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   Archive, ArrowLeft, Check, CheckCircle2, Clipboard, Download, FileUp, GitCompare, History, Pencil, Play, RotateCcw, Send, SkipForward,
-  Bot, Tag, Trash2, X, XCircle, AlertTriangle, FlaskConical, Sparkles, RefreshCw, ShieldCheck, BookOpenText, Loader2,
+  Bot, Inbox, Paperclip, Tag, Trash2, X, XCircle, AlertTriangle, FlaskConical, Sparkles, RefreshCw, ShieldCheck, BookOpenText, Loader2,
 } from 'lucide-react'
 import { ApiError, del, deskApi, download, get, patch, post, put, useGet } from '../lib/api'
 import { AttachStrip, AttachmentGrid, Uploader } from '../components/Attachments'
+import { PreviewModal } from '../components/FileViewer'
 import { can } from '../lib/permissions'
-import { bytes, dt, FILE_ICON, SEVERITY_LABEL, SENS_LABEL, WORK_TYPE } from '../lib/format'
+import { bytes, dt, FILE_ICON, RISK_LABEL, SEVERITY_LABEL, SENS_LABEL, TYPE_LABEL, WORK_TYPE } from '../lib/format'
+import { levelName } from '../lib/knowledgeLevel'
 import type { Attachment, ItemDetail as Item, PromptVar, RelatedItem, RunbookStep } from '../lib/types'
-import { Empty, Field, Modal, Pill, Seg } from '../components/ui'
-import { ErrorBox, ItemBadges, KV, Loading, Md, Section, Tags, TagPicker, TierPill, useBusy } from '../components/shared'
+import { Empty, Field, Modal, MoreMenu, Pill, Seg, TabBar } from '../components/ui'
+import { ErrorBox, KV, Loading, Md, Section, TagPicker, TierPill, useBusy } from '../components/shared'
+import { itemState, StateBadge, tagText } from './ItemsParts'
 import { useIsOfficial, useOfficial } from '../components/Knowledge'
 import { useAuth } from '../store/auth'
 import { ChangesModal } from '../components/Changes'
 import { loadView, saveView } from '../lib/viewState'
 import { confirmDialog, toast } from '../store/ui'
+import { AckBanner, AckStat } from '../components/AckBanner'
+import { ackChanged, changeNoteText, reviewChanged } from '../lib/docControl'
 
 const arr = <T,>(v: unknown): T[] => { if (Array.isArray(v)) return v as T[]; if (typeof v === 'string') { try { const x = JSON.parse(v); return Array.isArray(x) ? x : [] } catch { return [] } } return [] }
 type Tab = 'content' | 'merged' | 'detail' | 'versions' | 'files' | 'tests' | 'run'
@@ -33,6 +38,7 @@ export default function ItemDetail() {
   const incidentId = Number(sp.get('incident')) || null
   const [tab, setTab] = useState<Tab>(sp.get('tab') === 'run' ? 'run' : rememberedTab())
   const [chg, setChg] = useState(false)
+  const [viewAtt, setViewAtt] = useState<Attachment | null>(null)
   const pickTab = (t: Tab) => { setTab(t); if (t !== 'run') saveView('itemTab', t) }
   const { busy: busyRun, run } = useBusy()
   const [busy2, setBusy2] = useState(false)
@@ -57,15 +63,29 @@ export default function ItemDetail() {
 
   const w = can(user.role, 'write'); const mod = can(user.role, 'moderate')
   const act = (path: string, body: unknown, ok: string) => run(async () => { const r = await post(path, body); await reload(); return r }, ok)
+  const controlled = !!(it.require_ack || it.ack?.required)
+  async function submit() {
+    setBusy2(true)
+    try { await post(`/items/${id}/submit`, {}); toast.ok(it!.risk_level === 'R1' ? 'Đã xuất bản' : 'Đã gửi duyệt'); reload() }
+    catch (e) {
+      const er = e as ApiError
+      // Tài liệu kiểm soát: bản mới chưa ghi "Thay đổi gì" thì mở form sửa để ghi rồi gửi lại
+      if (er.status === 422 && controlled && /change_note/.test(er.full)) { toast.warn('Tài liệu kiểm soát: ghi rõ “Thay đổi gì” trước khi gửi duyệt'); nav(`/items/${id}/edit?resubmit=1`) }
+      else toast.error(er.full ?? String(e))
+    } finally { setBusy2(false) }
+  }
+  // "Đã đọc x/y" chỉ có nghĩa khi đã có bản hiện hành (tài liệu chưa từng xuất bản thì chưa ai phải đọc)
+  const seeAcks = controlled && it.ack?.has_current !== false && !!it.version && (it.owner?.id === user.id || mod || can(user.role, 'audit'))
 
   async function approve() {
     const r = await run(() => post<{ status: string; approvals: number; needed: number }>(`/items/${id}/approve`, {}), undefined)
-    if (r) { toast.ok(r.status === 'approved' ? 'Đã duyệt & xuất bản' : `Đã ghi nhận duyệt (${r.approvals}/${r.needed}) — cần thêm người duyệt khác`); reload() }
+    // Duyệt xong: tải lại chi tiết, khối "Đã đọc x/y" và số "Cần duyệt" trên thanh bên mà không cần tải lại trang
+    if (r) { toast.ok(r.status === 'approved' ? 'Đã duyệt & xuất bản' : `Đã ghi nhận duyệt (${r.approvals}/${r.needed}) — cần thêm người duyệt khác`); await reload(); ackChanged(); reviewChanged() }
   }
   async function doReject() {
     if (!reason.trim()) return toast.warn('Nhập lý do từ chối')
     const r = await run(() => post(`/items/${id}/reject`, { reason: reason.trim() }), 'Đã từ chối duyệt, mục về nháp')
-    if (r !== undefined) { setReject(false); setReason(''); reload() }
+    if (r !== undefined) { setReject(false); setReason(''); reload(); reviewChanged() }
   }
   async function setOfficial(on: boolean) {
     setBusy2(true)
@@ -82,79 +102,112 @@ export default function ItemDetail() {
       else toast.warn(AUTO_TAG_STATUS[r.status] || `Không gắn thẻ (${r.status})`)
     } catch (e) { toast.error(e instanceof ApiError ? e.full : String(e)) } finally { setBusy2(false) }
   }
-  async function archive() { if (await confirmDialog('Lưu trữ mục', 'Mục sẽ bị ẩn khỏi tìm kiếm thông thường. Bạn có thể khôi phục về nháp sau.', { okText: 'Lưu trữ' })) act(`/items/${id}/archive`, {}, 'Đã lưu trữ') }
+  async function archive() { if (await confirmDialog('Lưu trữ tài liệu', 'Mục sẽ bị ẩn khỏi tìm kiếm thông thường. Bạn có thể khôi phục về nháp sau.', { okText: 'Lưu trữ' })) act(`/items/${id}/archive`, {}, 'Đã lưu trữ') }
   async function saveTags() { const r = await run(() => put(`/items/${id}/tags`, { tags: tagEdit }), 'Đã cập nhật thẻ'); if (r !== undefined) { setTagEdit(null); reload() } }
-  async function exportIt(format: 'md' | 'json') {
-    try { const r = await download(`/items/${id}/export`, { format }, `item-${id}.${format}`, [{ name: format.toUpperCase(), extensions: [format] }]); if (r.ok) toast.ok('Đã xuất tệp') } catch (e) { toast.error(e) }
-  }
 
   const x = (it.detail || {}) as Record<string, any>
   const hasDetail = it.type === 'prompt' || it.type === 'runbook'
+  // 3 tab đầu luôn hiện; các tab còn lại nằm trong "Thêm"
   const tabs: { v: Tab; l: string }[] = [
-    { v: 'content', l: 'Nội dung' }, { v: 'merged', l: 'Bản gộp (bài + tệp)' }, ...(hasDetail ? [{ v: 'detail' as Tab, l: it.type === 'prompt' ? 'Chi tiết câu lệnh' : 'Chi tiết quy trình' }] : []),
-    { v: 'versions', l: 'Phiên bản' }, { v: 'files', l: `Tệp (${it.attachments?.length ?? 0})` },
-    ...(it.type === 'prompt' ? [{ v: 'tests' as Tab, l: 'Kiểm thử' }] : []), ...(it.type === 'runbook' ? [{ v: 'run' as Tab, l: 'Làm theo quy trình' }] : []),
+    { v: 'content', l: 'Nội dung' }, { v: 'files', l: `Tệp (${it.attachments?.length ?? 0})` },
+    ...(it.type === 'runbook' && can(user.role, 'run') ? [{ v: 'run' as Tab, l: 'Làm theo quy trình' }] : []),
+    { v: 'merged', l: 'Xem toàn bộ' }, ...(hasDetail ? [{ v: 'detail' as Tab, l: it.type === 'prompt' ? 'Chi tiết câu lệnh' : 'Chi tiết quy trình' }] : []),
+    { v: 'versions', l: 'Phiên bản' },
+    ...(it.type === 'prompt' ? [{ v: 'tests' as Tab, l: 'Kiểm thử' }] : []),
   ]
 
   // Tab đã nhớ có thể không có ở mục này (VD Kiểm thử chỉ có ở câu lệnh): về Nội dung
   const curTab: Tab = tabs.some((t) => t.v === tab) ? tab : 'content'
   const rej = it.status === 'draft' ? it.last_rejection : null
 
+  const st = itemState(it, official)
+  const tg = tagText(it.tags, 6)
+  // Một nút chính theo trạng thái; mọi thao tác khác vào một menu "⋯"
+  const primary =
+    w && it.status === 'draft' ? <button className="btn ls-grow" disabled={busy} onClick={() => void submit()}><Send size={15} />Gửi duyệt</button>
+      : mod && it.status === 'pending' ? <button className="btn ls-grow" disabled={busy} onClick={approve}><CheckCircle2 size={15} />Duyệt</button>
+        : w && (it.status === 'approved' || it.status === 'overdue') ? <button className="btn ls-grow" disabled={busy} onClick={() => act(`/items/${id}/renew`, {}, 'Đã gia hạn ngày kiểm tra lại')}><RefreshCw size={15} />Xác nhận còn đúng</button>
+          : w && it.status === 'archived' ? <button className="btn ls-grow" disabled={busy} onClick={() => act(`/items/${id}/restore`, {}, 'Đã khôi phục về nháp')}><RotateCcw size={15} />Khôi phục</button>
+            : w ? <button className="btn outline ls-grow" onClick={() => nav(`/items/${id}/edit`)}><Pencil size={15} />Sửa</button> : null
+  const editIsPrimary = w && !['draft', 'approved', 'overdue', 'archived'].includes(it.status) && !(mod && it.status === 'pending')
+  const menu = [
+    { label: 'Sửa', icon: <Pencil size={15} />, hidden: !w || editIsPrimary, onClick: () => nav(`/items/${id}/edit`) },
+    { label: 'Từ chối duyệt', icon: <XCircle size={15} />, hidden: !(mod && it.status === 'pending'), danger: true, disabled: busy, onClick: () => setReject(true) },
+    { label: 'Xem thay đổi', icon: <GitCompare size={15} />, hidden: !((mod || it.owner?.id === user.id) && it.status === 'pending'), onClick: () => setChg(true) },
+    { label: official ? 'Gỡ bản chính thức' : 'Xác nhận bản chính thức', icon: <ShieldCheck size={15} />, hidden: !(mod && it.status === 'approved'), disabled: busy, title: 'AI sẽ ưu tiên và tin cậy bản này', onClick: () => { setOffNote(''); setOffDlg(true) } },
+    { label: 'Gán thẻ', icon: <Tag size={15} />, hidden: !w, onClick: () => setTagEdit((it.tags || []).map((t) => t.id)) },
+    { label: 'AI gắn thẻ', icon: <Bot size={15} />, hidden: !(w || mod), disabled: busy, onClick: () => void autoTag() },
+    { label: 'So sánh với bài khác', icon: <GitCompare size={15} />, hidden: !can(user.role, 'ask') || it.sensitivity_level === 'restricted', onClick: () => nav(`/compare?ids=${id}`) },
+    { label: 'Lưu trữ', icon: <Archive size={15} />, hidden: !(w && it.status !== 'archived'), danger: true, onClick: () => void archive() },
+  ]
+  // Ô thông tin: ô cuối giãn ra lấp hàng, không để ô lẻ một mình
+  const kv: { k: string; v: React.ReactNode }[] = [
+    { k: 'Lĩnh vực', v: it.space?.name }, { k: 'Chủ sở hữu', v: it.owner?.name },
+    ...(it.effective_knowledge_level != null ? [{ k: 'Cấp kiến thức', v: levelName(it.effective_knowledge_level) }] : []),
+    { k: 'Mức duyệt', v: RISK_LABEL[it.risk_level] || it.risk_level },
+    { k: 'Hiệu lực từ', v: dt(it.effective_date, false) }, { k: 'Hạn kiểm tra lại', v: dt(it.next_review_date, false) },
+    { k: 'Phiên bản', v: it.version ? `v${it.version.number} · ${dt(it.version.edited_at)}` : '—' },
+    ...(seeAcks ? [{ k: 'Xác nhận đã đọc', v: <AckStat itemId={Number(id)} /> }] : []),
+  ]
+
   return (
     <div className="flex flex-col gap-4">
+      {sp.get('from') === 'lo-trinh' && <button className="btn outline sm w-fit" onClick={() => nav('/lo-trinh')}><ArrowLeft size={15} />Quay lại lộ trình</button>}
+      <AckBanner key={id} itemId={Number(id)} ack={it.ack} version={it.version?.number} isOwner={it.owner?.id === user.id} onAcked={reload} />
       {rej && (
-        <div className="rounded-xl border border-red-300 bg-red-50 p-4 flex gap-3 items-start" role="alert">
+        <div className="rounded-lg border border-red-300 bg-red-50 p-4 flex gap-3 items-start" role="alert">
           <XCircle size={22} className="text-red-600 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <div className="font-extrabold text-red-800">Mục này bị từ chối duyệt{rej.version ? ` (bản v${rej.version})` : ''}</div>
+            <div className="font-extrabold text-red-800">Tài liệu này bị từ chối duyệt{rej.version ? ` (bản v${rej.version})` : ''}</div>
             <div className="text-sm text-red-900 mt-1 whitespace-pre-wrap">{rej.reason || 'Người duyệt không ghi lý do.'}</div>
             <div className="text-xs text-red-700 mt-1">{rej.rejected_by?.name ? `${rej.rejected_by.name} · ` : ''}{dt(rej.rejected_at)}</div>
           </div>
           {w && <button className="btn shrink-0" onClick={() => nav(`/items/${id}/edit?resubmit=1`)}><Pencil size={15} />Sửa và gửi lại</button>}
         </div>)}
       <section className="panel">
-        <div className="px-5 pt-4 pb-3 flex flex-col gap-2">
+        <div className="px-5 pt-4 pb-4 flex flex-col gap-3">
           {incidentId
             ? <button className="btn ghost sm w-fit !px-0" onClick={() => nav(`/incidents?open=${incidentId}`)}><ArrowLeft size={15} />Về sự cố #{incidentId}</button>
-            : <button className="btn ghost sm w-fit !px-0" onClick={() => nav('/items')}><ArrowLeft size={15} />Kho tri thức</button>}
-          <h1 className="m-0 text-[22px] font-extrabold leading-snug text-ink">{it.title}</h1>
-          <div className="flex items-center gap-3 flex-wrap"><ItemBadges it={it} />{official && <Pill tone="ok"><ShieldCheck size={12} />Nguồn chính thống</Pill>}<Tags tags={it.tags} max={8} />
-            {w && <button className="btn outline sm" onClick={() => setTagEdit((it.tags || []).map((t) => t.id))}><Tag size={13} />Gán thẻ</button>}
-            {(w || mod) && <button className="btn outline sm" disabled={busy} title="AI đọc nội dung và gắn nhóm kiến thức, chủ đề phù hợp" onClick={() => void autoTag()}><Bot size={13} />AI gắn thẻ</button>}</div>
+            : <button className="btn ghost sm w-fit !px-0" onClick={() => nav('/items')}><ArrowLeft size={15} />Danh sách tài liệu</button>}
+          <div className="ls-head">
+            <div className="ls-head-main">
+              <h1 className="m-0 text-[22px] font-extrabold leading-snug text-ink">{it.title}</h1>
+              {/* Tối đa 2 huy hiệu: trạng thái gộp + (Hạn chế hoặc loại khác "Tài liệu"); thẻ là chữ nhạt */}
+              <div className="ls-head-badges">
+                <StateBadge {...st} />
+                {it.sensitivity_level === 'restricted' ? <StateBadge label={SENS_LABEL.restricted} tone="bad" /> : it.type !== 'document' && <StateBadge label={TYPE_LABEL[it.type] || it.type} tone="info" />}
+                {tg.text && <span className="ls-tags" title={tg.all}>{tg.text}</span>}
+              </div>
+            </div>
+            <div className="ls-head-actions">
+              {primary}
+              <MoreMenu label="" triggerClass="btn outline icon" items={menu} />
+            </div>
+          </div>
         </div>
-        <div className="px-5 py-3 border-t border-line-soft bg-brand-50/60 flex gap-2 flex-wrap items-center">
-          {w && <button className="btn outline" onClick={() => nav(`/items/${id}/edit`)}><Pencil size={15} />Sửa</button>}
-          {w && it.status === 'draft' && <button className="btn" disabled={busy} onClick={() => act(`/items/${id}/submit`, {}, it.risk_level === 'R1' ? 'Đã xuất bản (R1)' : 'Đã gửi duyệt')}><Send size={15} />Gửi duyệt</button>}
-          {mod && it.status === 'pending' && <>
-            <button className="btn success" disabled={busy} onClick={approve}><CheckCircle2 size={15} />Duyệt</button>
-            <button className="btn danger" disabled={busy} onClick={() => setReject(true)}><XCircle size={15} />Từ chối</button></>}
-          {(mod || it.owner?.id === user.id) && it.status === 'pending' && <button className="btn outline" onClick={() => setChg(true)}><GitCompare size={15} />Xem thay đổi</button>}
-          {mod && it.status === 'approved' && <button className={official ? 'btn outline' : 'btn'} disabled={busy} title="Xác nhận đây là bản chính thức để AI ưu tiên và tin cậy" onClick={() => { setOffNote(''); setOffDlg(true) }}><ShieldCheck size={15} />{official ? 'Gỡ nguồn chính thống' : 'Xác nhận nguồn chính thống'}</button>}
-          {w && (it.status === 'approved' || it.status === 'overdue') && <button className="btn" disabled={busy} onClick={() => act(`/items/${id}/renew`, {}, 'Đã gia hạn ngày rà soát')}><RefreshCw size={15} />Xác nhận còn đúng</button>}
-          {w && it.status === 'archived' && <button className="btn" disabled={busy} onClick={() => act(`/items/${id}/restore`, {}, 'Đã khôi phục về nháp')}><RotateCcw size={15} />Khôi phục</button>}
-          {w && it.status !== 'archived' && <button className="btn outline" onClick={archive}><Archive size={15} />Lưu trữ</button>}
-          {can(user.role, 'ask') && <button className="btn outline" onClick={() => nav(`/compare?ids=${id}`)}><GitCompare size={15} />So sánh với bài khác</button>}
-          <button className="btn outline" onClick={() => exportIt('md')}><Download size={15} />.md</button>
-          <button className="btn outline" onClick={() => exportIt('json')}><Download size={15} />.json</button>
-        
-        </div>
-        <div className="px-5 py-4 border-t border-line-soft grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3">
-          <KV k="Mảng" v={it.space?.name} /><KV k="Chủ sở hữu" v={it.owner?.name} /><KV k="Độ nhạy cảm" v={SENS_LABEL[it.sensitivity_level]} />
-          <KV k="Hiệu lực từ" v={dt(it.effective_date, false)} /><KV k="Hạn rà soát" v={dt(it.next_review_date, false)} />
-          <KV k="Phiên bản" v={it.version ? `v${it.version.number} · ${dt(it.version.edited_at)}` : '—'} />
-          {it.summary && <div className="col-span-full"><KV k="Tóm tắt" v={it.summary} /></div>}
+        <div className="px-5 py-4 border-t border-line-soft flex flex-col gap-3">
+          <div className="ls-kv">{kv.map((c, i) => (
+            <div key={c.k} className="ls-kv-cell" style={{ '--s2': i === kv.length - 1 ? 2 - (kv.length - 1) % 2 : 1, '--s4': i === kv.length - 1 ? 4 - (kv.length - 1) % 4 : 1 } as React.CSSProperties}>
+              <span className="k">{c.k}</span><span className="v">{c.v || '—'}</span></div>))}</div>
+          {it.summary && <p className="ls-summary"><span className="text-muted font-semibold text-xs mr-2">Tóm tắt</span>{it.summary}</p>}
         </div>
       </section>
 
-      <Seg value={curTab} onChange={pickTab} options={tabs.map((t) => ({ value: t.v, label: t.l }))} />
+      <div className="ls-tabs"><TabBar value={curTab} onChange={pickTab} max={tabs.length} options={tabs.map((t) => ({ value: t.v, label: t.l }))} /></div>
 
       {chg && <ChangesModal id={Number(id)} title={it.title} onClose={() => setChg(false)} />}
       {curTab === 'content' && (
         <div className="grid xl:grid-cols-[1fr_380px] gap-5 items-start">
           <div className="flex flex-col gap-4 min-w-0">
-            <div className="card">{it.content ? <Md>{it.content}</Md> : <Empty text="Mục chưa có nội dung" />}</div>
+            {it.content ? <div className="card"><Md>{it.content}</Md></div>
+              : (it.attachments?.length ?? 0) > 0
+                // Bài trống nhưng có tệp: nội dung thật nằm trong tệp, mở ngay được
+                ? <div className="ls-empty-line flex-wrap"><Paperclip size={16} /><span className="flex-1 min-w-[180px]">Nội dung nằm trong tệp đính kèm</span>
+                  <button className="btn outline sm" onClick={() => (it.attachments!.length === 1 ? setViewAtt(it.attachments![0]) : setTab('files'))}>{it.attachments!.length === 1 ? 'Mở tệp' : `Xem ${it.attachments!.length} tệp`}</button></div>
+                : <div className="ls-empty-line"><Inbox size={16} />Mục chưa có nội dung</div>}
+            {viewAtt && <PreviewModal src={{ type: 'att', id: viewAtt.id, name: viewAtt.filename, size: viewAtt.filesize }} onClose={() => setViewAtt(null)} />}
             {(it.attachments?.length ?? 0) > 0 && (
-              <Section title={`Tệp & ảnh đính kèm (${it.attachments!.length})`} right={<button className="btn outline sm" onClick={() => setTab('files')}>Quản lý tệp</button>}>
+              <Section title={`Tệp & ảnh đính kèm (${it.attachments!.length})`} right={<button className="btn outline sm" onClick={() => setTab('files')}>{w ? 'Quản lý tệp' : 'Xem tệp'}</button>}>
                 <AttachStrip atts={it.attachments} size={72} max={12} label={false} />
               </Section>)}
           </div>
@@ -163,7 +216,7 @@ export default function ItemDetail() {
             <RelatedPanel id={Number(id)} />
           </div>
         </div>)}
-      {curTab === 'merged' && <Merged id={Number(id)} atts={it.attachments || []} />}
+      {curTab === 'merged' && <Merged id={Number(id)} atts={it.attachments || []} restricted={it.sensitivity_level === 'restricted'} />}
       {curTab === 'detail' && <DetailPane it={it} x={x} />}
       {curTab === 'versions' && <Versions id={Number(id)} canWrite={w} onRestored={reload} />}
       {curTab === 'files' && <Files id={Number(id)} atts={it.attachments || []} canWrite={w} onChange={reload} />}
@@ -198,7 +251,7 @@ function DetailPane({ it, x }: { it: Item; x: Record<string, any> }) {
       <div className="grid lg:grid-cols-2 gap-5">
         <Section title="Thông tin"><div className="grid gap-4"><KV k="Mục đích" v={x.purpose} /><KV k="Mô hình đã thử" v={x.model_used} /><KV k="Nhãn phiên bản" v={x.version_label} /><KV k="Hướng dẫn dùng" v={x.usage_guide} /><KV k="Giới hạn" v={x.limitations} /></div></Section>
         <Section title="Ví dụ & biến"><div className="grid gap-4"><KV k="Ví dụ đầu vào" v={x.example_input && <pre className="m-0 whitespace-pre-wrap font-sans">{x.example_input}</pre>} /><KV k="Ví dụ đầu ra" v={x.example_output && <pre className="m-0 whitespace-pre-wrap font-sans">{x.example_output}</pre>} />
-          <div><div className="text-[11px] font-bold uppercase text-muted mb-2">Biến ({vars.length})</div>
+          <div><div className="text-[11px] font-bold text-muted mb-2">Biến ({vars.length})</div>
             {vars.length === 0 ? '—' : <div className="flex flex-col gap-1.5">{vars.map((v) => <div key={v.name} className="text-sm"><code className="bg-brand-50 text-brand-700 rounded px-1.5 py-0.5 font-bold">{`{{${v.name}}}`}</code> <Pill sm tone="gray">{v.type || 'string'}</Pill> {v.description}</div>)}</div>}</div></div></Section>
       </div>)
   }
@@ -255,7 +308,7 @@ function PromptRender({ id, vars }: { id: number; vars: PromptVar[] }) {
 }
 
 function Versions({ id, canWrite, onRestored }: { id: number; canWrite: boolean; onRestored: () => void }) {
-  const { data, loading, error, reload } = useGet<{ current_version_id: number; versions: { id: number; version_number: number; edited_by: number; edited_at: string; change_note?: string; content_hash: string }[] }>(`/items/${id}/versions`)
+  const { data, loading, error, reload } = useGet<{ current_version_id: number; versions: { id: number; version_number: number; edited_by: number; edited_at: string; change_note?: string; content_hash: string; editor?: { id: number; name: string } | null; approved_at?: string | null }[] }>(`/items/${id}/versions`)
   const [view, setView] = useState<any>(null)
   const [cmp, setCmp] = useState<{ from: number; to: number } | null>(null)
   const [diff, setDiff] = useState<any>(null)
@@ -277,9 +330,9 @@ function Versions({ id, canWrite, onRestored }: { id: number; canWrite: boolean;
           <select className="select !w-24 !py-1.5" value={cmp?.from ?? ''} onChange={(e) => setCmp({ from: Number(e.target.value), to: cmp?.to ?? nums[nums.length - 1] })}><option value="">Từ</option>{nums.map((n) => <option key={n} value={n}>v{n}</option>)}</select>→
           <select className="select !w-24 !py-1.5" value={cmp?.to ?? ''} onChange={(e) => setCmp({ from: cmp?.from ?? nums[0], to: Number(e.target.value) })}><option value="">Đến</option>{nums.map((n) => <option key={n} value={n}>v{n}</option>)}</select>
           <button className="btn sm" disabled={!cmp?.from || !cmp?.to || busy} onClick={compare}>So sánh</button></div>)}>
-        <div className="tbl-wrap max-h-[420px]"><table className="tbl"><thead><tr><th>Phiên bản</th><th>Thời gian</th><th>Ghi chú</th><th>Mã kiểm tra</th><th /></tr></thead><tbody>
+        <div className="tbl-wrap max-h-[420px]"><table className="tbl"><thead><tr><th>Phiên bản</th><th>Người sửa</th><th>Duyệt lúc</th><th>Thay đổi gì</th><th /></tr></thead><tbody>
           {vs.map((v) => (
-            <tr key={v.id}><td className="font-bold">v{v.version_number} {v.id === data?.current_version_id && <Pill sm tone="ok">Hiện hành</Pill>}</td><td>{dt(v.edited_at)}</td><td>{v.change_note || '—'}</td><td className="font-mono text-xs text-muted">{v.content_hash?.slice(0, 10)}</td>
+            <tr key={v.id}><td className="font-bold">v{v.version_number} {v.id === data?.current_version_id && <Pill sm tone="ok">Hiện hành</Pill>}</td><td><div className="whitespace-nowrap">{v.editor?.name || '—'}</div><div className="text-xs text-muted whitespace-nowrap">{dt(v.edited_at)}</div></td><td className="whitespace-nowrap">{v.approved_at ? dt(v.approved_at) : <span className="text-muted">Chưa duyệt</span>}</td><td>{changeNoteText(v.change_note) || '—'}</td>
               <td className="num"><div className="flex gap-1 justify-end"><button className="btn outline sm" onClick={() => open(v.version_number)}><History size={13} />Xem</button>
                 {canWrite && v.id !== data?.current_version_id && <button className="btn outline sm" onClick={() => restore(v.version_number)}><RotateCcw size={13} />Khôi phục</button>}</div></td></tr>))}
         </tbody></table></div>
@@ -295,7 +348,7 @@ function Versions({ id, canWrite, onRestored }: { id: number; canWrite: boolean;
         </Section>)}
       {view && (
         <Modal title={`Phiên bản v${view.version_number}`} size="lg" onClose={() => setView(null)}>
-          <div className="text-sm text-muted mb-3">{view.editor?.name} · {dt(view.edited_at)} {view.change_note && `· ${view.change_note}`}</div>
+          <div className="text-sm text-muted mb-3">{view.editor?.name} · {dt(view.edited_at)} {view.change_note && `· ${changeNoteText(view.change_note)}`}</div>
           <div className="border-[1.5px] border-line rounded-lg p-4"><Md>{view.content || ''}</Md></div>
         </Modal>)}
     </div>
@@ -436,33 +489,32 @@ function RunbookRun({ id, incidentId }: { id: number; incidentId?: number | null
 }
 void WORK_TYPE; void ApiError; void deskApi
 
-function Merged({ id, atts }: { id: number; atts: Attachment[] }) {
+function Merged({ id, atts, restricted }: { id: number; atts: Attachment[]; restricted: boolean }) {
   const [withAtt, setWithAtt] = useState(true)
   const { data, loading, error, reload } = useGet<{ markdown: string; title: string }>(`/items/${id}/markdown`, { attachments: withAtt })
   return (
-    <Section title="Bản gộp: bài + chữ trong từng tệp" right={<div className="flex gap-2 items-center"><label className="check text-sm"><input type="checkbox" checked={withAtt} onChange={(e) => setWithAtt(e.target.checked)} />Kèm nội dung tệp ({atts.length})</label>
+    <Section title="Xem toàn bộ: bài viết và chữ trong từng tệp" right={<div className="flex gap-2 items-center"><label className="check text-sm"><input type="checkbox" checked={withAtt} onChange={(e) => setWithAtt(e.target.checked)} />Kèm nội dung tệp ({atts.length})</label>
       <button className="btn outline sm" disabled={!data} onClick={() => { void navigator.clipboard.writeText(data!.markdown); toast.ok('Đã sao chép Markdown') }}><Clipboard size={13} />Sao chép</button></div>}>
-      <p className="m-0 mb-3 text-xs text-muted flex items-center gap-1.5"><BookOpenText size={14} />Đây chính là văn bản mà AI đọc cho mục này: mỗi nguồn được tách riêng, ghi rõ hạng tin cậy và chữ nào do AI đọc chưa kiểm chứng.</p>
+      <p className="m-0 mb-3 text-xs text-muted flex items-center gap-1.5"><BookOpenText size={14} />{restricted ? 'Tài liệu mức Hạn chế: bản gộp này chỉ để xem, không bao giờ gửi cho AI.' : 'Đây chính là văn bản mà AI đọc cho mục này: mỗi nguồn được tách riêng, ghi rõ hạng tin cậy và chữ nào do AI đọc chưa kiểm chứng.'}</p>
       {loading && !data ? <Loading /> : error ? <ErrorBox error={error} onRetry={reload} /> : data ? <div className="border border-line rounded-lg p-5 bg-white max-h-[68vh] overflow-auto"><Md>{data.markdown}</Md></div> : null}
     </Section>)
 }
 
 const AUTO_TAG_STATUS: Record<string, string> = { disabled: 'Quản trị đã tắt tính năng AI tự gắn thẻ', not_taggable: 'Mục nháp, hạn chế hoặc đã lưu trữ không gửi cho AI', no_content: 'Mục quá ít nội dung để gắn thẻ', missing: 'Không tìm thấy mục' }
 
-/** Mục liên quan: chung thẻ (kể cả khác nhóm) và gần nghĩa nội dung */
+/** Tài liệu liên quan: chung thẻ (kể cả khác nhóm) và gần nghĩa nội dung */
 function RelatedPanel({ id }: { id: number }) {
   const nav = useNavigate()
   const { data, loading, error } = useGet<{ related: RelatedItem[] }>(`/items/${id}/related`, { limit: 8 })
   if (error?.status === 404) return null
+  if (data && !data.related.length) return <div className="ls-empty-line"><Inbox size={16} />Chưa có tài liệu liên quan</div>
   return (
-    <Section title="Mục liên quan" right={data && <span className="text-xs text-muted">{data.related.length} mục</span>}>
-      {loading && !data ? <Loading /> : error ? <ErrorBox error={error} /> : !data?.related.length ? <Empty text="Chưa có mục liên quan" /> : (
+    <Section title="Tài liệu liên quan" right={data && <span className="text-xs text-muted">{data.related.length} mục</span>}>
+      {loading && !data ? <Loading /> : error ? <ErrorBox error={error} /> : !data ? null : (
         <div className="flex flex-col gap-2.5">{data.related.map((r) => (
           <button key={r.id} className="text-left border border-line rounded-lg p-3 bg-white hover:border-brand-300 hover:bg-brand-50 cursor-pointer flex flex-col gap-1.5" onClick={() => nav(`/items/${r.id}`)}>
             <div className="flex items-start gap-2"><b className="flex-1 leading-snug text-brand-800">{r.title}</b><TierPill tier={r.tier} /></div>
-            <div className="flex items-center gap-2"><div className="progress flex-1 !h-1.5"><i style={{ width: `${Math.min(100, r.score * 100)}%` }} /></div><span className="text-[11px] font-mono text-muted">{r.score.toFixed(2)}</span></div>
-            {r.shared_tags.length > 0 && <div className="flex gap-1 flex-wrap">{r.shared_tags.map((t) => <span key={t.id} className="text-[10.5px] font-bold text-brand-700 bg-brand-50 border border-brand-200 rounded px-1.5">{t.kind === 'category' ? '' : '#'}{t.name}</span>)}</div>}
-            {r.semantic_score != null && <div className="text-[11px] text-muted">Gần nghĩa nội dung: {r.semantic_score.toFixed(2)}</div>}
+            {r.shared_tags.length > 0 && <div className="ls-sub ls-tags">{r.shared_tags.map((t) => `${t.kind === 'category' ? '' : '#'}${t.name}`).join(', ')}</div>}
           </button>))}</div>)}
     </Section>)
 }

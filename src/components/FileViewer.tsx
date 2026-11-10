@@ -3,10 +3,11 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import clsx from 'clsx'
 import { AlertCircle, Download, ExternalLink, FileQuestion, Loader2, Maximize2, Minimize2, Presentation } from 'lucide-react'
-import { ApiError, deskApi, download, fetchAttachment } from '../lib/api'
+import { ApiError, deskApi, download, fetchAttachment, forgetAttachment } from '../lib/api'
 import { bytes as fmtBytes, FILE_ICON } from '../lib/format'
 import { KIND_LABEL, Preview, base64ToBytes, buildPreview, bytesToBase64, extOf, kindOf, releasePreview } from '../lib/preview'
 import { Modal, Pill } from './ui'
+import SlideDeck from './SlideDeck'
 import { AttachAiActions, TextBadge } from './AttachAi'
 import type { Attachment } from '../lib/types'
 import { toast } from '../store/ui'
@@ -29,6 +30,14 @@ function loadAtt(id: number, name: string) {
 
 export const forgetPreview = (id: number) => { attCache.delete(id) }
 
+/** Bỏ hẳn bản xem trước khỏi bộ nhớ, thu hồi cả URL tạm. Chỉ gọi khi không còn khung nào đang hiện tệp này. */
+export function dropPreview(id: number) {
+  const p = attCache.get(id)
+  attCache.delete(id)
+  forgetAttachment(id)
+  p?.then((r) => releasePreview(r.preview)).catch(() => undefined)
+}
+
 function useLoaded(src: FileSource) {
   const [state, setState] = useState<{ loading: boolean; error: string; preview: Preview | null; base64: string }>({ loading: true, error: '', preview: null, base64: '' })
   const key = src.type === 'att' ? `a${src.id}` : `l${src.name}:${src.bytes.length}`
@@ -39,7 +48,7 @@ function useLoaded(src: FileSource) {
       ? loadAtt(src.id, src.name)
       : buildPreview(src.name, src.bytes).then((preview) => { own = preview; return { preview, base64: '' } })
     p.then((r) => on && setState({ loading: false, error: '', preview: r.preview, base64: r.base64 }))
-      .catch((e) => on && setState({ loading: false, error: e instanceof ApiError ? e.full : `Không xem trước được: ${(e as Error).message}`, preview: null, base64: '' }))
+      .catch((e) => on && setState({ loading: false, error: e instanceof ApiError ? e.full : 'Không xem trước được tệp này. Tệp có thể bị hỏng hoặc không đúng định dạng.', preview: null, base64: '' }))
     return () => { on = false; if (own) releasePreview(own) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -58,6 +67,7 @@ export async function openExternally(src: FileSource, base64?: string) {
 function Body({ p, name, height, ext }: { p: Preview; name: string; height: number | string; ext: () => void }) {
   const [zoom, setZoom] = useState(false)
   const [sheet, setSheet] = useState(0)
+  const [deckFailed, setDeckFailed] = useState(false)
   switch (p.type) {
     case 'image':
       return (
@@ -70,7 +80,7 @@ function Body({ p, name, height, ext }: { p: Preview; name: string; height: numb
     case 'audio':
       return (
         <div className="rounded-lg border border-line-soft bg-brand-50 p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-3 font-bold"><span className="text-2xl" aria-hidden>🎧</span>{name}</div>
+          <div className="font-bold">{name}</div>
           <audio src={p.url} controls preload="metadata" className="w-full" />
           <div className="text-xs text-muted">Muốn có chữ của bản ghi? Dùng “Chép lời ghi âm” hoặc nút “AI chép lời” của tệp.</div>
         </div>)
@@ -104,11 +114,12 @@ function Body({ p, name, height, ext }: { p: Preview; name: string; height: numb
         </div>)
     }
     case 'slides':
+      if (!deckFailed) return <SlideDeck bytes={p.bytes} height={height} onFail={() => setDeckFailed(true)} />
       return (
         <div className="grid sm:grid-cols-2 gap-3 overflow-auto" style={{ maxHeight: height }}>
           {p.slides.map((t, i) => (
             <div key={i} className="border border-line rounded-lg bg-white overflow-hidden">
-              <div className="px-3 py-1.5 bg-brand-50 border-b border-line-soft text-[11px] font-bold uppercase text-brand-700 flex items-center gap-1.5"><Presentation size={12} />Slide {i + 1}</div>
+              <div className="px-3 py-1.5 bg-brand-50 border-b border-line-soft text-[11px] font-bold text-brand-700 flex items-center gap-1.5"><Presentation size={12} />Slide {i + 1}</div>
               <div className="p-3 text-sm whitespace-pre-wrap leading-relaxed min-h-[96px]">{t || <span className="text-muted">(slide không có văn bản)</span>}</div>
             </div>))}
         </div>)

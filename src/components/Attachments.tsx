@@ -68,7 +68,7 @@ export function AttachStrip({ itemId, size = 56, max = 8, atts: given, label = t
   return (
     <div ref={ref} className="flex flex-col gap-1.5">
       {atts == null ? <div className="h-3" /> : (<>
-        {label && <div className="text-[10.5px] font-bold uppercase text-muted tracking-wide flex items-center gap-1"><Paperclip size={11} />Tệp đính kèm ({atts.length})</div>}
+        {label && <div className="text-[10.5px] font-bold text-muted tracking-wide flex items-center gap-1"><Paperclip size={11} />Tệp đính kèm ({atts.length})</div>}
         <div className="flex gap-2 flex-wrap">{atts.slice(0, max).map((a) => <AttachChip key={a.id} att={a} size={size} onOpen={setView} />)}
           {atts.length > max && <span className="self-center text-xs text-muted">+{atts.length - max} tệp</span>}</div>
       </>)}
@@ -122,7 +122,7 @@ export function AttachmentGrid({ atts, canWrite, onChange, onInsert, inline = tr
       </div>
       {inline && current && isPreviewable(current.filename) && (
         <div className="border border-line rounded-lg p-4 bg-brand-50/40">
-          <div className="flex items-center justify-between mb-2"><span className="text-[11px] font-bold uppercase tracking-wide text-muted">Xem trước</span>
+          <div className="flex items-center justify-between mb-2"><span className="text-[11px] font-bold tracking-wide text-muted">Xem trước</span>
             <button className="btn ghost sm" onClick={() => setModal(current)}>Mở rộng</button></div>
           <FileViewer key={current.id} toolbar src={{ type: 'att', id: current.id, name: current.filename, size: current.filesize, att: current }} height={440} />
         </div>)}
@@ -256,7 +256,7 @@ export function PendingFiles({ files, onChange }: { files: LocalFile[]; onChange
         onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={async (e) => { e.preventDefault(); setOver(false); add(await Promise.all(Array.from(e.dataTransfer.files).map(fromBrowserFile))) }}>
         <UploadCloud size={28} className="mx-auto text-brand-500" strokeWidth={1.6} />
-        <div className="font-bold mt-1">Đính kèm tệp / ảnh (sẽ tải lên sau khi tạo mục)</div>
+        <div className="font-bold mt-1">Đính kèm tệp / ảnh (sẽ tải lên sau khi tạo tài liệu)</div>
         <div className="flex gap-2 justify-center mt-3"><button className="btn sm" onClick={async () => { try { add(await pickLocalFiles(false)) } catch (e) { toast.error(e) } }}><FileUp size={14} />Chọn tệp</button>
           <button className="btn outline sm" onClick={async () => { try { add(await pickLocalFiles(true)) } catch (e) { toast.error(e) } }}><ImageIcon size={14} />Chọn ảnh</button></div>
       </div>

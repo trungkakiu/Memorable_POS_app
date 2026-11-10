@@ -3,6 +3,7 @@ import { ApiError, LocalFile, checkFile, get, isAiVisionName, post, postFiles, u
 import { can } from '../lib/permissions'
 import type { Agent, AgentMemoryUse, AgentToolUse, AskFileInfo, ItemRow, KSearchResult } from '../lib/types'
 import { askClaudeConsent, itemMarkdown } from '../lib/claudeLocal'
+import type { DocSuggestion, LevelBlocked } from '../lib/knowledgeLevel'
 import { useAuth } from './auth'
 import { toast } from './ui'
 
@@ -10,7 +11,7 @@ export interface AnsPassage { chunk_id?: number; kind?: string; attachment_id?: 
 export interface Src { id: number; title: string; type: string; trust_label: string; freshness: string; next_review_date: string; tier?: string; tier_label?: string; passages?: AnsPassage[] }
 export type PolicyChoice = 'auto' | 'all' | 'reviewed' | 'official'
 export type AskMode = 'documents' | 'general' | 'hybrid' | 'web'
-export const MODE_LABEL: Record<AskMode, string> = { documents: 'Trong tài liệu', general: 'Ngoài tài liệu', hybrid: 'Kết hợp', web: 'Internet' }
+export const MODE_LABEL: Record<AskMode, string> = { documents: 'Tài liệu công ty', general: 'Kiến thức chung', hybrid: 'Kèm kiến thức chung', web: 'Tìm trên Internet' }
 export const MODE_HINT: Record<AskMode, string> = {
   documents: 'Chỉ trả lời từ tài liệu đã duyệt của nhóm, luôn kèm nguồn',
   general: 'Kiến thức chung của AI — KHÔNG gửi tài liệu nội bộ, chỉ gửi câu hỏi',
@@ -47,6 +48,12 @@ export interface Ans {
   memory?: AgentMemoryUse
   // Tìm trên Internet: nguồn, xác minh, gợi ý
   web?: WebInfo
+  // Câu hỏi vượt cấp của người hỏi: không có nguồn, chỉ có cấp cần và cấp hiện có
+  level_blocked?: LevelBlocked
+  // Không đủ thông tin (không vượt cấp): có thể chuyển câu hỏi cho người biết
+  expert?: import('../lib/askExpert').ExpertInfo
+  // Tài liệu nên đọc tiếp, đã qua kiểm tra quyền
+  suggestions?: DocSuggestion[]
   // Đánh giá của người dùng cho câu trả lời này
   fb?: 'up' | 'down'
   // Trò chuyện kèm tệp (AI nhìn ảnh/PDF, đọc tài liệu, chép lời ghi âm)
@@ -331,7 +338,7 @@ export const useChat = create<ChatState>((set, getState) => {
 
   const a0 = loadAgent()
   return {
-    open: false, wide: false, mode: 'documents', msgs: load(), busy: false, unseen: 0, status: null, draft: [], target: { kind: 'new' },
+    open: false, wide: false, mode: 'documents', msgs: load(), busy: false, unseen: 0, status: null, draft: [], target: { kind: 'ask' }, /* tệp trong chat chỉ để hỏi; lưu vào kho đi qua Kho tệp */
     agentId: a0.agentId, convId: a0.convId, askConvId: loadAskConv(), agents: [], vision: true,
     policy: ((() => { try { const v = localStorage.getItem('memorable.chat.policy'); return v === 'all' || v === 'reviewed' || v === 'official' ? v : 'auto' } catch { return 'auto' } })()) as PolicyChoice,
     deep: false,
@@ -468,10 +475,10 @@ export const useChat = create<ChatState>((set, getState) => {
         if (target.kind === 'item') {
           if (!target.itemId) throw new ApiError('Hãy nhập mã mục cần đính kèm', 0)
           itemId = target.itemId
-          try { const it = await get<{ title: string }>(`/items/${itemId}`); itemTitle = it.title } catch (e) { throw new ApiError(`Không mở được mục #${itemId}: ${(e as Error).message}`, (e as ApiError).status ?? 0) }
+          try { const it = await get<{ title: string }>(`/items/${itemId}`); itemTitle = it.title } catch (e) { throw new ApiError(`Không mở được tài liệu #${itemId}: ${(e as Error).message}`, (e as ApiError).status ?? 0) }
         } else {
           const spaceId = target.spaceId ?? useAuth.getState().spaces[0]?.id
-          if (!spaceId) throw new ApiError('Chưa có mảng nội dung nào để lưu tệp', 0)
+          if (!spaceId) throw new ApiError('Chưa có lĩnh vực nào để lưu tệp', 0)
           itemTitle = (q.length >= 3 ? q : files[0].name).slice(0, 120)
           const r = await post<{ id: number }>('/items', {
             title: itemTitle, type: 'document', space_id: spaceId, summary: `Tệp tải lên từ khung chat: ${files.map((f) => f.name).join(', ')}`.slice(0, 1900),

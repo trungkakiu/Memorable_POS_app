@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import clsx from 'clsx'
 import { AlertCircle, Bot, ChevronLeft, ChevronRight, Loader2, ShieldAlert, Lock } from 'lucide-react'
 import { ApiError } from '../lib/api'
-import { FRESH_LABEL, FRESH_TONE, RISK_TONE, SENS_LABEL, STATUS_LABEL, STATUS_TONE, TIER_LABEL, TIER_PLAIN, TIER_TONE, TYPE_LABEL } from '../lib/format'
+import { FRESH_LABEL, FRESH_TONE, RISK_LABEL, RISK_TONE, SENS_LABEL, STATUS_LABEL, STATUS_TONE, TIER_LABEL, TIER_PLAIN, TIER_TONE, TYPE_LABEL } from '../lib/format'
 import type { ItemRow, Tag } from '../lib/types'
 import { Pill } from './ui'
 import { toast } from '../store/ui'
@@ -32,9 +32,10 @@ export function ErrorBox({ error, onRetry }: { error: ApiError | string | null; 
 export function Pager({ page, pages, total, onPage }: { page: number; pages: number; total?: number; onPage: (p: number) => void }) {
   if (pages <= 1 && !total) return null
   return (
-    <div className="flex items-center justify-between mt-4 text-sm">
-      <span className="text-muted">{total != null && `${total.toLocaleString('vi-VN')} bản ghi · `}Trang {page}/{Math.max(1, pages)}</span>
-      <div className="flex gap-2">
+    // Vừa màn hình điện thoại: chữ co lại được, hai nút không co và xuống hàng khi chật (không tràn lề phải)
+    <div className="pager flex items-center justify-between flex-wrap gap-x-3 gap-y-2 mt-4 text-sm min-w-0 max-w-full">
+      <span className="text-muted min-w-0">{total != null && `${total.toLocaleString('vi-VN')} bản ghi · `}Trang {page}/{Math.max(1, pages)}</span>
+      <div className="flex gap-2 shrink-0 ml-auto">
         <button className="btn outline sm" disabled={page <= 1} onClick={() => onPage(page - 1)}><ChevronLeft size={14} />Trước</button>
         <button className="btn outline sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>Sau<ChevronRight size={14} /></button>
       </div>
@@ -44,11 +45,11 @@ export function Pager({ page, pages, total, onPage }: { page: number; pages: num
 
 export const StatusPill = ({ s }: { s: string }) => <Pill sm tone={STATUS_TONE[s] || 'gray'}>{STATUS_LABEL[s] || s}</Pill>
 export const FreshPill = ({ f }: { f?: string }) => f ? <Pill sm tone={FRESH_TONE[f] || 'gray'}>{FRESH_LABEL[f] || f}</Pill> : null
-export const RiskPill = ({ r }: { r: string }) => <Pill sm tone={RISK_TONE[r] || 'gray'}>{r}</Pill>
+export const RiskPill = ({ r }: { r: string }) => <Pill sm tone={RISK_TONE[r] || 'gray'}>{RISK_LABEL[r] || r}</Pill>
 export const TierPill = ({ tier, plain }: { tier?: string; plain?: boolean }) => tier ? <Pill sm tone={TIER_TONE[tier] || 'gray'}>{(plain ? TIER_PLAIN : TIER_LABEL)[tier] || tier}</Pill> : null
 export const TypePill = ({ t }: { t: string }) => <Pill sm tone="soft">{TYPE_LABEL[t] || t}</Pill>
 
-/** compact: dùng trong danh sách — chỉ loại + trạng thái, hạn rà soát chỉ hiện khi sắp/quá hạn, bỏ mức rủi ro */
+/** compact: dùng trong danh sách — chỉ loại + trạng thái, hạn kiểm tra lại chỉ hiện khi sắp/quá hạn, bỏ mức rủi ro */
 export function ItemBadges({ it, compact }: { it: Pick<ItemRow, 'type' | 'status' | 'risk_level' | 'freshness' | 'sensitivity_level'>; compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 flex-wrap">
@@ -89,7 +90,7 @@ export function linkCitations(text: string, citeIds?: number[], titles?: Record<
 
 const PLAIN_TERMS: [RegExp, string][] = [
   [/\b(?:source\s+)?tier\s+official\b/gi, 'nguồn chính thống'], [/\b(?:source\s+)?tier\s+reviewed\b/gi, 'nguồn đã kiểm duyệt'],
-  [/\b(?:source\s+)?tier\s+unreviewed\b/gi, 'nguồn chưa được kiểm duyệt'], [/\b(?:source\s+)?tier\s+stale\b/gi, 'nguồn đã cũ, cần rà soát lại'],
+  [/\b(?:source\s+)?tier\s+unreviewed\b/gi, 'nguồn chưa được kiểm duyệt'], [/\b(?:source\s+)?tier\s+stale\b/gi, 'nguồn đã cũ, cần kiểm tra lại lại'],
   [/\bunreviewed\b/gi, 'chưa kiểm duyệt'], [/\breviewed\b/gi, 'đã kiểm duyệt'], [/\bstale\b/gi, 'đã cũ'],
   [/\bsource_policy\b/gi, 'cách chọn nguồn'], [/\bgrounded\b/gi, 'có căn cứ'], [/\bpassages?\b/gi, 'đoạn trích'], [/\bchunks?\b/gi, 'đoạn'],
   [/\bitem\s*#?(\d+)/gi, 'bài #$1'], [/\bOCR\b/g, 'đọc chữ từ ảnh'],

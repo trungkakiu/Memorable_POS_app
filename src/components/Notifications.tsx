@@ -1,14 +1,17 @@
 import { ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, Bell, BellOff, CalendarClock, CheckCheck, CheckCircle2, ClipboardCheck, FileText, GitCompare, ShieldCheck, Undo2, UserCheck } from 'lucide-react'
+import { AlertTriangle, Bell, BellOff, BookCheck, CalendarClock, CheckCheck, CheckCircle2, ClipboardCheck, FileText, GitCompare, GraduationCap, Lock, Megaphone, MessagesSquare, Newspaper, NotebookPen, Route as RouteIcon, ShieldCheck, Siren, Sparkles, Undo2, UserCheck, Wallet } from 'lucide-react'
 import { post, useGet } from '../lib/api'
 import { dt, noticeText, noticeType } from '../lib/format'
 import { ago } from '../lib/incident'
 import type { Notice } from '../lib/types'
 import { itemIdOf, useNotices } from '../store/notices'
+import { useIsField } from '../lib/persona'
+import { captureIdOf } from './capture/api'
 import { toast } from '../store/ui'
 import { ErrorBox, Loading, Pager } from './shared'
+import { isoWeekOf } from './ceo/weekly/types'
 import { Empty, PageHeader } from './ui'
 
 // Biểu tượng và màu theo loại thông báo: nhìn là biết việc gì cần làm, không phải đọc hết
@@ -25,17 +28,75 @@ const META: Record<string, { icon: ReactNode; tone: Tone }> = {
   text_review: { icon: <FileText size={17} />, tone: 'info' },
   official_source: { icon: <ShieldCheck size={17} />, tone: 'ok' },
   account_pending: { icon: <UserCheck size={17} />, tone: 'warn' },
+  exec_incident_critical: { icon: <Siren size={17} />, tone: 'bad' },
+  exec_ai_budget: { icon: <Wallet size={17} />, tone: 'warn' },
+  ai_provider_paused: { icon: <Wallet size={17} />, tone: 'bad' },
+  exec_review_overdue: { icon: <ClipboardCheck size={17} />, tone: 'warn' },
+  exec_incident_unclaimed: { icon: <Siren size={17} />, tone: 'warn' },
+  exec_read_errors: { icon: <FileText size={17} />, tone: 'warn' },
+  exec_weekly_digest: { icon: <Newspaper size={17} />, tone: 'info' },
+  directive_assigned: { icon: <Megaphone size={17} />, tone: 'warn' },
+  directive_done: { icon: <CheckCircle2 size={17} />, tone: 'ok' },
+  exec_directive_overdue: { icon: <Megaphone size={17} />, tone: 'bad' },
+  knowledge_access_request: { icon: <GraduationCap size={17} />, tone: 'warn' },
+  knowledge_access_approved: { icon: <GraduationCap size={17} />, tone: 'ok' },
+  knowledge_access_rejected: { icon: <Lock size={17} />, tone: 'info' },
+  exec_advisor_proposals: { icon: <Sparkles size={17} />, tone: 'info' },
+  capture_assigned: { icon: <NotebookPen size={17} />, tone: 'warn' },
+  capture_answered: { icon: <NotebookPen size={17} />, tone: 'ok' },
+  capture_drafted: { icon: <FileText size={17} />, tone: 'ok' },
+  knowledge_question_assigned: { icon: <MessagesSquare size={17} />, tone: 'warn' },
+  knowledge_question_answered: { icon: <MessagesSquare size={17} />, tone: 'ok' },
+  knowledge_question_closed: { icon: <MessagesSquare size={17} />, tone: 'info' },
+  item_ack_required: { icon: <BookCheck size={17} />, tone: 'warn' },
+  incident_followup: { icon: <Siren size={17} />, tone: 'warn' },
+  onboarding_assigned: { icon: <RouteIcon size={17} />, tone: 'warn' },
+  onboarding_completed: { icon: <RouteIcon size={17} />, tone: 'ok' },
 }
 const meta = (t: string) => META[t] || { icon: <Bell size={17} />, tone: 'info' as Tone }
 
+// Thông báo cho lãnh đạo: đích đều mở được với Giám đốc
+const EXEC_TARGET: Record<string, (id: number | null) => string> = {
+  exec_incident_critical: (id) => (id ? `/incidents?open=${id}` : '/incidents'),
+  exec_ai_budget: () => '/reports?tab=ai',
+  ai_provider_paused: () => '/reports?tab=ai',
+  exec_review_overdue: () => '/dieu-hanh?open=pending',
+  exec_incident_unclaimed: () => '/incidents',
+  exec_read_errors: () => '/dieu-hanh?open=read_errors',
+  exec_weekly_digest: () => '/ban-tin',
+}
+
+const DIRECTIVE_NOTICE = ['directive_assigned', 'directive_done', 'exec_directive_overdue']
+
 /** Mở một thông báo: đánh dấu đã đọc rồi đi tới bài liên quan (nếu có) */
-function useOpenNotice(after?: () => void) {
+function useOpenNotice(after?: () => void, reader?: boolean) {
   const nav = useNavigate()
+  const field = useIsField()
   const refresh = useNotices((s) => s.refresh)
   return async (x: Notice, to?: () => void) => {
     if (x.status === 'unread') { await post(`/notifications/${x.id}/read`).catch(() => undefined); void refresh(); after?.() }
-    if (x.type === 'account_pending') { to?.(); nav('/users'); return }
+    if (x.type === 'account_pending' || x.type === 'knowledge_access_request') { to?.(); nav('/users'); return }
+    // Giao diện Văn phòng và Sản xuất chuyển /connection về mục Trợ lý của tôi của mình
+    if (x.type === 'knowledge_access_approved' || x.type === 'knowledge_access_rejected') { to?.(); nav('/connection'); return }
+    if (x.type === 'exec_advisor_proposals') { to?.(); nav('/luong-tri-thuc'); return }
+    // Thông báo thứ Hai: mở đúng bản tin của tuần gửi thông báo (tuần theo giờ Việt Nam)
+    if (x.type === 'exec_weekly_digest') { to?.(); nav(`/ban-tin?tuan=${isoWeekOf(x.created_at)}`); return }
+    // Hỏi người biết: người được giao trả lời ở trang Câu hỏi chờ trả lời; người hỏi đọc câu trả lời ở danh sách của mình
+    // Việc theo dõi sau sự cố là một việc trong bảng Chỉ đạo: mở trang Chỉ đạo, nơi người được giao bấm "Đã xong" (cả ba giao diện có /chi-dao)
+    if (x.type === 'incident_followup') { to?.(); nav('/chi-dao'); return }
+    // Lộ trình nhân viên mới: người học mở Lộ trình của tôi (mọi giao diện); người giao xem tiến độ
+    if (x.type === 'onboarding_assigned') { to?.(); nav('/lo-trinh'); return }
+    if (x.type === 'onboarding_completed') { to?.(); nav('/lo-trinh-nhan-vien'); return }
+    // Rút tri thức: mở đúng phiên (cả ba giao diện có trang /rut-tri-thuc/:id; phiên đã soạn có nút "Mở tài liệu")
+    if (x.type === 'capture_assigned' || x.type === 'capture_answered' || x.type === 'capture_drafted') {
+      const sid = captureIdOf(x.content)
+      to?.(); nav(sid ? `/rut-tri-thuc/${sid}` : '/rut-tri-thuc'); return
+    }
+    if (x.type === 'knowledge_question_assigned') { to?.(); nav(reader ? '/' : '/hoi-nguoi-biet'); return }
+    if (x.type === 'knowledge_question_answered' || x.type === 'knowledge_question_closed') { to?.(); nav(!reader ? '/hoi-nguoi-biet?tab=mine' : field ? '/tro-ly' : '/me?tab=questions'); return }
+    if (DIRECTIVE_NOTICE.includes(x.type)) { to?.(); nav('/chi-dao'); return }
     const id = itemIdOf(x.content)
+    if (EXEC_TARGET[x.type]) { to?.(); nav(EXEC_TARGET[x.type](id)); return }
     if (id) { to?.(); nav(`/items/${id}`) }
   }
 }
@@ -56,7 +117,7 @@ export function NotificationBell({ reader, allPath }: { reader?: boolean; allPat
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
-  const openNotice = useOpenNotice()
+  const openNotice = useOpenNotice(undefined, reader)
   useEffect(() => {
     if (!open) return
     void n.refresh()
@@ -66,7 +127,8 @@ export function NotificationBell({ reader, allPath }: { reader?: boolean; allPat
     return () => { document.removeEventListener('mousedown', h); window.removeEventListener('keydown', k) }
   }, [open]) // eslint-disable-line
   const readAll = async () => { await post('/notifications/read-all').catch(() => undefined); void n.refresh() }
-  const badge = n.unread > 0 ? (n.unread > 99 ? '99+' : String(n.unread)) : null
+  // Huy hiệu ngắn để không lấn chuông; số đầy đủ nằm trong nhãn đọc màn hình
+  const badge = n.unread > 0 ? (n.unread > 9 ? '9+' : String(n.unread)) : null
   return (
     <div className="nt-wrap" ref={box}>
       {reader ? (
@@ -74,7 +136,7 @@ export function NotificationBell({ reader, allPath }: { reader?: boolean; allPat
           <Bell size={19} />{badge && <span className="nt-badge">{badge}</span>}
         </button>
       ) : (
-        <button className="icon-btn" title="Thông báo" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label="Thông báo">
+        <button className="icon-btn" title="Thông báo" onClick={() => setOpen(!open)} aria-haspopup="dialog" aria-expanded={open} aria-label={n.unread > 0 ? `Thông báo, ${n.unread} chưa đọc` : 'Thông báo'}>
           <Bell size={21} />{badge && <span className="dot">{badge}</span>}
         </button>)}
       {open && (
@@ -103,7 +165,7 @@ export function NotificationsPage({ reader }: { reader?: boolean }) {
   const [status, setStatus] = useState<'' | 'unread' | 'read'>('')
   const [page, setPage] = useState(1)
   const { data, loading, error, reload } = useGet<{ notifications: Notice[]; unread: number; total: number; page: number; pages: number }>('/notifications', { page, limit: 20, status: status || undefined })
-  const openNotice = useOpenNotice(reload)
+  const openNotice = useOpenNotice(reload, reader)
   const [busy, setBusy] = useState(false)
   async function readAll() {
     setBusy(true)

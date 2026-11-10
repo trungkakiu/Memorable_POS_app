@@ -1,4 +1,4 @@
-export type Role = 'reader' | 'contributor' | 'moderator' | 'admin' | 'sponsor'
+export type Role = 'reader' | 'contributor' | 'moderator' | 'admin' | 'sponsor' | 'ceo'
 export type ItemType = 'document' | 'article' | 'prompt' | 'runbook'
 export type ItemStatus = 'draft' | 'pending' | 'approved' | 'overdue' | 'archived'
 export type Risk = 'R1' | 'R2' | 'R3'
@@ -6,7 +6,7 @@ export type Risk = 'R1' | 'R2' | 'R3'
 /** Khối làm việc của người đọc: Văn phòng (hành chính, kinh doanh) hoặc Sản xuất (vườn, xưởng). */
 export type Audience = 'office' | 'field'
 export interface UserInfo { id: number; name: string; email: string; role: Role; audience?: Audience | null }
-export interface Space { id: number; name: string; description?: string | null; owner_id?: number | null; default_sensitivity_level?: 'internal' | 'restricted' }
+export interface Space { id: number; name: string; description?: string | null; owner_id?: number | null; default_sensitivity_level?: 'internal' | 'restricted'; default_knowledge_level?: number }
 export interface Tag { id: number; name: string; description?: string | null; kind?: TagKind; origin?: 'manual' | 'ai'; uses?: number; source?: 'manual' | 'ai'; confidence?: number | null }
 export interface VersionRef { id: number; number: number; edited_by: number; edited_at: string; change_note?: string | null }
 
@@ -25,8 +25,12 @@ export interface Attachment {
   ingest_status?: IngestStatus; page_count?: number | null; language?: string | null; doc_type?: string | null; text_review?: TextReview
 }
 export interface ItemDetail extends ItemRow {
+  /** null là theo lĩnh vực */
+  knowledge_level?: number | null; effective_knowledge_level?: number | null
   version?: VersionRef; content?: string | null; detail?: Record<string, any> | null; attachments?: Attachment[]
   last_rejection?: { reason: string; rejected_at: string; rejected_by: { id: number; name: string } | null; version: number | null } | null
+  /** Kiểm soát tài liệu: bắt buộc xác nhận đã đọc bản hiện hành; ack_roles null = mọi người xem được tài liệu */
+  require_ack?: boolean; ack_roles?: Role[] | null; ack?: import('./docControl').AckInfo
 }
 export interface PromptVar { name: string; type?: 'string' | 'number' | 'text' | 'boolean'; description?: string; example?: string }
 export interface RunbookStep { action: string; expected: string; dangerous?: boolean }
@@ -39,7 +43,7 @@ export interface Notice { id: number; type: string; content: string; status: 'un
 export interface TimeLog { id: number; log_date: string; work_type: string; hours: string | number; claude_supported: boolean; notes?: string | null }
 export interface Cost { id: number; cost_item: string; amount: string | number; period: string; source: string; notes?: string | null }
 export interface Benchmark { id: number; batch: string; task_code: string; performer_id: number; minutes: string | number; success: boolean; notes?: string | null; measured_at: string }
-export interface AdminUser { id: number; name: string; email: string; role: Role; status: 'active' | 'locked' | 'pending'; audience?: Audience | null; totp_enabled?: boolean; created_at: string }
+export interface AdminUser { id: number; name: string; email: string; role: Role; status: 'active' | 'locked' | 'pending'; audience?: Audience | null; totp_enabled?: boolean; knowledge_clearance?: number | null; created_at: string }
 export interface Template { id: number; name: string; content?: string | null; created_by?: number; created_at?: string }
 export interface Synonym { id: number; word: string; synonym_with: string }
 

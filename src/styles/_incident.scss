@@ -26,7 +26,7 @@
     &:hover:not(:disabled) { color: $brand-dark; }
     &.on { background: #fff; color: $brand-dark; box-shadow: $shadow-xs; }
     &:disabled { cursor: not-allowed; opacity: .55; }
-    b { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: $danger; color: #fff; font-size: 11px; display: inline-grid; place-items: center; } } }
+    b { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 7px; background: $danger; color: #fff; font-size: 11px; display: inline-grid; place-items: center; } } }
 .inc-seg button.on.open { color: #b42318; } .inc-seg button.on.investigating { color: #93370d; } .inc-seg button.on.resolved { color: #067647; }
 
 .inc-tbl td { vertical-align: middle; }
@@ -42,15 +42,15 @@
 .inc-detail { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start;
   @media (max-width: 900px) { grid-template-columns: 1fr; } }
 .inc-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-radius: $r-lg; background: $surface; border: 1px solid $line-soft; }
-.inc-h { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: $ink-2; }
+.inc-h { display: flex; align-items: center; gap: 7px; margin: 0 0 8px; font-size: 13px; font-weight: 800; letter-spacing: .04em; color: $ink-2; }
 .inc-empty { padding: 14px; border-radius: $r-lg; border: 1px dashed $line; color: $muted; font-size: 13px; }
 .inc-rb { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: $r-lg; border: 1px solid $line; background: #fff; transition: border-color .12s;
   &:hover { border-color: $brand-line; }
   &.on { border-color: $brand; background: $brand-tint; } }
-.inc-reason { display: inline-block; padding: 1px 8px; border-radius: 999px; background: $brand-soft; color: $brand-dark; font-size: 11px; font-weight: 700; }
+.inc-reason { display: inline-block; padding: 1px 8px; border-radius: 7px; background: $brand-soft; color: $brand-dark; font-size: 11px; font-weight: 700; }
 .inc-run { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: $r-lg; border: 1px solid $line; background: #fff; }
-.inc-progress { position: relative; height: 7px; border-radius: 999px; background: #eceaf3; overflow: hidden; display: flex;
-  i { display: block; height: 100%; background: $success; border-radius: 999px 0 0 999px; }
+.inc-progress { position: relative; height: 7px; border-radius: 7px; background: #eceaf3; overflow: hidden; display: flex;
+  i { display: block; height: 100%; background: $success; border-radius: 7px 0 0 7px; }
   em { display: block; height: 100%; background: $danger; } }
 .inc-close { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: $r-lg; border: 1px solid #abefc6; background: #f6fef9; }
 .inc-done { display: flex; gap: 10px; padding: 12px 14px; border-radius: $r-lg; background: #ecfdf3; border: 1px solid #abefc6; color: #05603a; }
@@ -70,7 +70,7 @@
 .rb-tpl { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; border: 1px solid $line; transition: all .15s; font: inherit; color: inherit; background: #fff;
   &:hover { border-color: var(--c); transform: translateY(-1px); box-shadow: 0 10px 22px -16px var(--c); }
   .ic { width: 42px; height: 42px; border-radius: $r-md; display: grid; place-items: center; flex-shrink: 0; color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); }
-  .dl { display: inline-flex; align-items: center; gap: 5px; align-self: center; flex-shrink: 0; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); white-space: nowrap; } }
+  .dl { display: inline-flex; align-items: center; gap: 5px; align-self: center; flex-shrink: 0; padding: 6px 12px; border-radius: 7px; font-size: 12.5px; font-weight: 800; color: var(--c); background: color-mix(in srgb, var(--c) 10%, #fff); white-space: nowrap; } }
 .rb-tip { display: flex; flex-direction: column; gap: 6px; background: $brand-tint !important; border-color: $brand-line !important; }
 .rb-drop { border: 2px dashed $brand-line; border-radius: $r-lg; background: $brand-tint; transition: all .15s; display: flex;
   &.over { border-color: $brand; background: $brand-soft; }
@@ -130,11 +130,26 @@
   .ih-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: .82em; color: $muted; font-weight: 600;
     span { display: inline-flex; align-items: center; gap: 4px; }
     .ok { color: #067647; } .warn { color: #b54708; }
-    .why { padding: 1px 9px; border-radius: 999px; background: $brand-soft; color: $brand-dark; } }
+    .why { padding: 1px 9px; border-radius: 7px; background: $brand-soft; color: $brand-dark; } }
   .ih-report { padding: 16px 18px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-style: dashed; }
   .ih-mine { padding: 16px 18px; display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
   .ih-mine > .min-w-0 { flex-basis: 240px; }
-  .ih-st { padding: 5px 12px; border-radius: 999px; font-size: .8em; font-weight: 800; white-space: nowrap; flex-shrink: 0;
+  .ih-st { padding: 5px 12px; border-radius: 7px; font-size: .8em; font-weight: 800; white-space: nowrap; flex-shrink: 0;
     &.bad { background: #fee4e2; color: #b42318; } &.warn { background: #fef0c7; color: #93370d; } &.ok { background: #dcfae6; color: #067647; } }
   .ih-concl { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px 12px; border-radius: $r-md; background: #ecfdf3; color: #05603a; font-size: .9em; line-height: 1.5; svg { flex-shrink: 0; margin-top: 2px; } }
 }
+
+// Báo lỗi theo từng bước, mỗi lúc một việc
+.rd .ih-flow { display: flex; flex-direction: column; gap: 14px; width: 100%;
+  .ih-step.sm { font-size: .95em; margin-top: 8px; }
+  .ih-next { align-self: flex-start; margin-top: 8px; }
+  .ih-h { margin: 0; font-size: 1.1em; font-weight: 800; }
+  .ih-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 0; background: none; border: 0; font: inherit; font-weight: 700; color: $brand; cursor: pointer; }
+  .ih-said { padding: 12px 14px; background: #fff; border: 1px solid $line; border-radius: 7px; color: $ink-2; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ih-done { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 20px; text-align: center;
+    h2 { margin: 0; font-size: 1.3em; font-weight: 800; } p { margin: 0 0 8px; max-width: 480px; } }
+  .ih-done-ic { color: #027a48; } }
+
+// Điện thoại: thẻ sự cố (pages/IncidentCenter.tsx, dùng .ls-card của _lists.scss)
+.inc-card-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+@media (max-width: 639px) { .search-box.inc-search { width: 100%; margin-left: 0; order: 5; } }

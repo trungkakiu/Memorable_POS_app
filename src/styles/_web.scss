@@ -21,7 +21,7 @@
     b { display: block; font-size: .9em; line-height: 1.3; } small { display: block; font-size: .75em; color: $muted; }
     &:hover { background: #fef3c7; } } }
 
-.web-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid $brand-line; border-radius: 999px; background: #fff; color: $brand-dark; font: inherit; font-size: .85em; font-weight: 700; cursor: pointer; text-align: left; line-height: 1.35;
+.web-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid $brand-line; border-radius: 7px; background: #fff; color: $brand-dark; font: inherit; font-size: .85em; font-weight: 700; cursor: pointer; text-align: left; line-height: 1.35;
   &:hover { background: $brand-soft; } }
 
 // Số trích dẫn [n] trong câu trả lời Internet
@@ -43,7 +43,7 @@
       &:hover { background: $brand-tint; } }
     .tg { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .9em; font-weight: 700; color: $brand-dark; }
     .acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px;
-      button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid $brand-line; border-radius: 999px; background: $brand-tint; color: $brand-deep; font: inherit; font-size: .8em; font-weight: 700; cursor: pointer;
+      button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid $brand-line; border-radius: 7px; background: $brand-tint; color: $brand-deep; font: inherit; font-size: .8em; font-weight: 700; cursor: pointer;
         svg { width: 14px; height: 14px; color: $brand; } &:hover:not(:disabled) { background: $brand-soft; } &:disabled { opacity: .55; cursor: wait; } } } }
 
   .rd-dock-in .rd-chat-body { padding: 14px; gap: 12px; }
@@ -56,7 +56,7 @@
       &:hover { background: rgba(255,255,255,.6); }
       &.on { background: #fff; color: $brand-deep; box-shadow: 0 1px 3px rgba(69, 23, 127, .18); } } }
   .ask-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-    .opt { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border: 1px solid $line; border-radius: 999px; background: #fff; color: $ink-2; font: inherit; font-size: .78em; font-weight: 600; cursor: pointer; white-space: nowrap;
+    .opt { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border: 1px solid $line; border-radius: 7px; background: #fff; color: $ink-2; font: inherit; font-size: .78em; font-weight: 600; cursor: pointer; white-space: nowrap;
       svg { flex-shrink: 0; color: $muted; }
       &:hover { border-color: $brand-line; }
       &.on { border-color: $brand-line; background: $brand-soft; color: $brand-deep; svg { color: $brand; } }

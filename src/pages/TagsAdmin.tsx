@@ -106,7 +106,7 @@ function TagGraphView() {
           </svg></div>
           <div className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-3"><Stat label="Nhóm kiến thức" value={data!.categories} /><Stat label="Chủ đề" value={data!.topics} /></div>
-            <div className="card !p-3"><div className="text-[11px] font-bold uppercase text-muted mb-2">Cặp thẻ liên kết mạnh nhất</div>
+            <div className="card !p-3"><div className="text-[11px] font-bold text-muted mb-2">Cặp thẻ liên kết mạnh nhất</div>
               {[...layout.edges].sort((a, b) => b.shared_items - a.shared_items).slice(0, 10).map((e, i) => { const n = (id: number) => layout.nodes.find((x) => x.id === id)?.name
                 return <div key={i} className="flex justify-between gap-2 text-sm py-1 border-b border-line-soft last:border-0"><span className="truncate">#{n(e.from)} ↔ #{n(e.to)}</span><b className="font-mono">{e.shared_items}</b></div> })}
             </div>

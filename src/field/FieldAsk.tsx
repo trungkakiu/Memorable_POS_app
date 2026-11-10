@@ -10,6 +10,8 @@ import { toast } from '../store/ui'
 import { Md } from '../components/shared'
 import { speak, stopSpeak, useCanSpeak } from './speak'
 import { useVoice } from './voice'
+import { DocSuggestions, LevelBlockedCard } from '../components/chat/LevelBlocked'
+import { AskExpertCard, canAskExpert } from '../components/chat/AskExpert'
 
 // Câu hỏi mẫu cho người chưa biết nên hỏi gì: chạm là hỏi luôn
 const EXAMPLES = ['Máy bơm nước không chạy thì làm gì?', 'Cây bị vàng lá là do đâu?', 'Cách bón phân cho rau ăn lá?']
@@ -107,11 +109,13 @@ export default function FieldAsk() {
           {last.q && <div className="fd-you"><small>Bạn hỏi</small>{last.q.text || 'Gửi một tấm ảnh'}</div>}
           {chat.busy ? <div className="fd-wait"><Loader2 size={30} className="animate-spin" />{slow ? 'Câu trả lời cần thêm thời gian. Vui lòng chờ.' : 'Đang tìm câu trả lời…'}</div> : last.ai && (
             <div className={clsx('fd-ans', last.ai.err && 'err')}>
-              <Md>{answer}</Md>
+              {ans?.level_blocked ? <LevelBlockedCard blocked={ans.level_blocked} variant="field" /> : <Md>{answer}</Md>}
+              {last.q?.text && canAskExpert(ans) && <AskExpertCard question={last.q.text} expert={ans!.expert!} variant="field" />}
               {general && <div className="fd-general"><Md>{general}</Md><small>Thông tin tham khảo thêm, không có trong tài liệu công ty.</small></div>}
               {/\b115\b/.test(`${answer} ${general}`) && <a className="fd-btn danger lg" href="tel:115"><Phone size={26} />Gọi cấp cứu 115</a>}
               {!!last.ai.err && <button className="fd-btn soft" onClick={() => nav('/huong-dan')}><BookOpenCheck size={24} />Xem cách làm việc</button>}
               {sources.length > 0 && <div className="fd-src">Theo: {sources.map((s, i) => <button key={s.id} onClick={() => nav(`/items/${s.id}`)}>{s.title}{i < sources.length - 1 ? ',' : ''}</button>)}</div>}
+              <DocSuggestions items={ans?.suggestions} variant="field" onOpen={(id) => nav(`/items/${id}`)} />
               <div className="fd-ans-act">
                 {canSpeak && !last.ai.err && <button className="fd-btn soft" onClick={() => read([answer, general].filter(Boolean).join('. '))}>{reading ? <VolumeX size={24} /> : <Volume2 size={24} />}{reading ? 'Dừng đọc' : 'Nghe đọc'}</button>}
                 <button className="fd-btn soft" onClick={again}><RotateCcw size={22} />Hỏi cái khác</button>

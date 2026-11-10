@@ -27,14 +27,22 @@ export const fromLocalInput = (v: string) => new Date(v).toISOString()
 export const bytes = (n: number) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')
 
 export const ROLE_LABEL: Record<string, string> = {
-  reader: 'Người đọc', contributor: 'Người đóng góp', moderator: 'Kiểm duyệt viên', admin: 'Quản trị', sponsor: 'Người bảo trợ',
+  reader: 'Người đọc', contributor: 'Người đóng góp', moderator: 'Kiểm duyệt viên', admin: 'Quản trị', sponsor: 'Người bảo trợ', ceo: 'Giám đốc',
 }
-export const TYPE_LABEL: Record<string, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Quy trình xử lý' }
+export const ROLE_HINT: Record<string, string> = {
+  reader: 'Đọc, tìm kiếm, hỏi AI, đề xuất tài liệu của mình.',
+  contributor: 'Thêm tạo và sửa tài liệu của mình, xử lý sự cố.',
+  moderator: 'Thêm duyệt tài liệu, quản lý thẻ và mẫu, xem báo cáo.',
+  admin: 'Toàn quyền: người dùng, lĩnh vực, cấu hình, xuất dữ liệu.',
+  sponsor: 'Chỉ xem báo cáo.',
+  ceo: 'Xem mọi tài liệu kể cả Hạn chế, báo cáo, nhật ký và màn hình Điều hành, hỏi AI, giao chỉ đạo. Không sửa, không duyệt, không quản trị.',
+}
+export const TYPE_LABEL: Record<string, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Hướng dẫn xử lý' }
 export const STATUS_LABEL: Record<string, string> = { draft: 'Nháp', pending: 'Chờ duyệt', approved: 'Đã duyệt', overdue: 'Quá hạn', archived: 'Lưu trữ' }
 export const STATUS_TONE: Record<string, 'gray' | 'warn' | 'ok' | 'bad' | 'soft'> = { draft: 'gray', pending: 'warn', approved: 'ok', overdue: 'bad', archived: 'gray' }
 export const FRESH_LABEL: Record<string, string> = { fresh: 'Còn hạn', due_soon: 'Sắp đến hạn', overdue: 'Quá hạn' }
 export const FRESH_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { fresh: 'ok', due_soon: 'warn', overdue: 'bad' }
-export const RISK_LABEL: Record<string, string> = { R1: 'R1 · Tự xuất bản', R2: 'R2 · 1 người duyệt', R3: 'R3 · 2 người duyệt' }
+export const RISK_LABEL: Record<string, string> = { R1: 'Không cần duyệt', R2: '1 người duyệt', R3: '2 người duyệt' }
 export const RISK_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { R1: 'ok', R2: 'warn', R3: 'bad' }
 export const SENS_LABEL: Record<string, string> = { internal: 'Nội bộ', restricted: 'Hạn chế' }
 export const SEVERITY_LABEL: Record<string, string> = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', critical: 'Nghiêm trọng' }
@@ -48,8 +56,13 @@ export const COST_ITEM: Record<string, string> = {
 }
 export const NOTICE_TYPE: Record<string, string> = {
   review_requested: 'Cần duyệt', item_approved: 'Đã được duyệt', item_rejected: 'Bị trả lại', item_returned: 'Bị trả lại',
-  review_due: 'Đến hạn rà soát', review_overdue: 'Quá hạn rà soát', review_escalation: 'Nhiều bài quá hạn',
+  review_due: 'Đến hạn kiểm tra lại', review_overdue: 'Quá hạn kiểm tra lại', review_escalation: 'Nhiều bài quá hạn',
   conflict_detected: 'Có thể mâu thuẫn', text_review: 'Kiểm tra chữ trong tệp', official_source: 'Bản chính thức', account_pending: 'Tài khoản chờ duyệt',
+  exec_incident_critical: 'Sự cố nghiêm trọng', exec_ai_budget: 'Chi phí AI', ai_provider_paused: 'AI tạm dừng', exec_review_overdue: 'Bài duyệt quá hạn', exec_incident_unclaimed: 'Sự cố chưa ai nhận', exec_read_errors: 'Tệp đọc lỗi', exec_weekly_digest: 'Bản tin tuần',
+  directive_assigned: 'Chỉ đạo mới', directive_done: 'Chỉ đạo đã xong', exec_directive_overdue: 'Chỉ đạo quá hạn',
+  knowledge_access_request: 'Yêu cầu xin cấp', knowledge_access_approved: 'Đã được cấp', knowledge_access_rejected: 'Yêu cầu xin cấp chưa duyệt', exec_advisor_proposals: 'Cố vấn có đề xuất',
+  capture_assigned: 'Mời chia sẻ kinh nghiệm', capture_answered: 'Đã trả lời phỏng vấn', capture_drafted: 'Tài liệu từ phỏng vấn',
+  knowledge_question_assigned: 'Có người hỏi bạn', knowledge_question_answered: 'Câu hỏi đã có trả lời', knowledge_question_closed: 'Câu hỏi đã đóng', item_ack_required: 'Cần xác nhận đã đọc', incident_followup: 'Việc sau sự cố', onboarding_assigned: 'Lộ trình người mới', onboarding_completed: 'Đã học xong lộ trình',
 }
 /** Tên tệp do máy sinh (ảnh lưu từ Zalo, Messenger: toàn số và mã) hiện thành "Ảnh đính kèm.jpg"; tên gốc để ở tooltip */
 export const niceFileName = (name: string) => {
@@ -67,7 +80,11 @@ export const plainText = (md: string | null | undefined) => (md || '')
   .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
   .replace(/(\*\*|__|\*|`)/g, '')
   .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+  .replace(/(\|\s*:?-{2,}:?\s*)+\|?/g, ' ') // dòng kẻ của bảng
+  .replace(/\s*\|\s*/g, ' · ') // ô của bảng
+  .replace(/(\s·\s)+/g, ' · ')
   .replace(/\s+/g, ' ')
+  .replace(/^(·\s*)+|(\s*·)+$/g, '')
   .trim()
 export const noticeType = (t: string) => NOTICE_TYPE[t] || 'Thông báo'
 
@@ -76,9 +93,9 @@ const NOTICE_EN: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^Item #(\d+) "(.*)" is waiting for review \((R\d)\)$/s, (m) => `Bài #${m[1]} “${m[2]}” đang chờ duyệt (mức rủi ro ${m[3]})`],
   [/^Your item #(\d+) "(.*)" was approved$/s, (m) => `Bài #${m[1]} “${m[2]}” của bạn đã được duyệt`],
   [/^Item #(\d+) "(.*)" was returned: (.*)$/s, (m) => `Bài #${m[1]} “${m[2]}” bị trả lại: ${m[3]}`],
-  [/^Item #(\d+) "(.*)" is due for review on (.*)$/s, (m) => `Bài #${m[1]} “${m[2]}” đến hạn rà soát ngày ${m[3]}`],
-  [/^Item #(\d+) "(.*)" is overdue for review$/s, (m) => `Bài #${m[1]} “${m[2]}” đã quá hạn rà soát`],
-  [/^(\d+) item\(s\) have been overdue for review for more than 30 days$/, (m) => `${m[1]} bài đã quá hạn rà soát hơn 30 ngày`],
+  [/^Item #(\d+) "(.*)" is due for review on (.*)$/s, (m) => `Bài #${m[1]} “${m[2]}” đến hạn kiểm tra lại ngày ${m[3]}`],
+  [/^Item #(\d+) "(.*)" is overdue for review$/s, (m) => `Bài #${m[1]} “${m[2]}” đã quá hạn kiểm tra lại`],
+  [/^(\d+) item\(s\) have been overdue for review for more than 30 days$/, (m) => `${m[1]} bài đã quá hạn kiểm tra lại hơn 30 ngày`],
   [/^(?:The file "(.*)"|The content) of item #(\d+) "(.*)" may contradict (\d+) existing item\(s\): (.*?)\. Open the item to review\.$/s,
     (m) => `${m[1] ? `Tệp “${m[1]}”` : 'Nội dung'} của bài #${m[2]} “${m[3]}” có thể mâu thuẫn với ${m[4]} bài đang có: ${m[5]}. Mở bài để kiểm tra.`],
   [/^The text of "(.*)" in item #(\d+) was (verified|rejected \(it will not be used by AI\))(?:: (.*))?$/s,
@@ -110,7 +127,7 @@ export const TOOL_LABEL: Record<string, string> = { search_knowledge: 'Tra cứu
 
 // ---------- Hạng tin cậy của nguồn ----------
 export const TIER_LABEL: Record<string, string> = { official: 'Nguồn chính thống', reviewed: 'Đã kiểm duyệt', unreviewed: 'Chưa kiểm duyệt', stale: 'Quá hạn' }
-export const TIER_PLAIN: Record<string, string> = { official: 'Chính thống', reviewed: 'Đã được kiểm duyệt', unreviewed: 'Chưa ai kiểm tra', stale: 'Có thể đã cũ' }
+export const TIER_PLAIN: Record<string, string> = { official: 'Chính thống', reviewed: 'Đã kiểm duyệt', unreviewed: 'Chưa được kiểm duyệt', stale: 'Có thể đã cũ' }
 export const TIER_TONE: Record<string, 'ok' | 'soft' | 'warn' | 'bad'> = { official: 'ok', reviewed: 'soft', unreviewed: 'warn', stale: 'bad' }
 export const POLICY_LABEL: Record<string, string> = { all: 'Mọi nguồn', reviewed: 'Đã kiểm duyệt trở lên', official: 'Chỉ nguồn chính thống' }
 export const INGEST_LABEL: Record<string, string> = { pending: 'Chờ đọc', processing: 'Đang đọc', done: 'Đã đọc', failed: 'Đọc lỗi', skipped: 'Bỏ qua' }
@@ -118,4 +135,4 @@ export const INGEST_TONE: Record<string, 'ok' | 'warn' | 'bad' | 'gray' | 'soft'
 export const TEXT_REVIEW_LABEL: Record<string, string> = { not_needed: 'Hệ thống tự đọc', unreviewed: 'Chữ AI chưa kiểm chứng', verified: 'Đã kiểm chứng', rejected: 'Bị từ chối' }
 export const TEXT_REVIEW_TONE: Record<string, 'ok' | 'warn' | 'bad' | 'gray'> = { not_needed: 'gray', unreviewed: 'warn', verified: 'ok', rejected: 'bad' }
 export const INGEST_METHOD: Record<string, string> = { parsed: 'Hệ thống tự đọc', ai_ocr: 'AI đọc (OCR)', ai_ocr_proofread: 'AI đọc (OCR) và soát lại lần hai', text: 'Đọc văn bản', manual: 'Người sửa tay' }
-export const TIER_FLAG: Record<string, string> = { ai_text_unverified: 'Chữ AI đọc chưa ai kiểm chứng', stale: 'Quá hạn rà soát', not_official: 'Chưa là nguồn chính thống' }
+export const TIER_FLAG: Record<string, string> = { ai_text_unverified: 'Chữ AI đọc chưa ai kiểm chứng', stale: 'Quá hạn kiểm tra lại', not_official: 'Chưa là nguồn chính thống' }

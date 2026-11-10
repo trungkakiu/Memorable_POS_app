@@ -1,0 +1,41 @@
+// Bản tin tuần (pages/ceo/Weekly.tsx, components/ceo/weekly): dựa trên .hm.ov và các lớp của _ceo.scss; chỉ thêm phần riêng.
+@use "tokens" as *;
+
+.wk .ph-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.wk-old { padding: 1px 8px; border-radius: $r-sm; background: $brand-soft; color: $brand-dark; font-size: 12px; font-weight: 700; }
+.wk-week { width: auto; min-width: 150px; height: 36px; }
+
+// Rủi ro: danh sách có chấm mức, không khung màu
+.wk-risks { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none;
+  > li { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; min-width: 0; }
+  > li + li { border-top: 1px solid $line-soft; }
+  > li:first-child { padding-top: 2px; }
+  .ov-link { flex: none; min-height: 24px; line-height: 24px; }
+}
+.wk-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: $warn;
+  .high > & { background: $danger; }
+}
+.wk-risk-t { flex: 1; min-width: 0;
+  b { display: block; font-size: 15px; line-height: 22px; font-weight: 800; color: $ink; overflow-wrap: anywhere; }
+  p { margin: 2px 0 0; font-size: 13.5px; line-height: 19px; color: $muted; overflow-wrap: anywhere; }
+}
+.wk-done { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: #0b7a3b; }
+.wk-note { margin: 0; font-size: 14px; line-height: 20px; color: $ink-2; }
+
+.wk-props { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none;
+  > li { display: flex; gap: 10px; min-width: 0; svg { flex: none; margin-top: 3px; color: $brand; } }
+  b { display: block; font-size: 14px; line-height: 20px; font-weight: 700; overflow-wrap: anywhere; }
+  p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: $muted; overflow-wrap: anywhere; }
+}
+
+// Dòng "Bản tin tuần này" trên trang chủ Giám đốc
+.wk-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 44px; padding: 8px 14px; background: $brand-tint; border: 1px solid $line; border-radius: $r-lg; color: $ink; text-decoration: none; font-size: 14px; line-height: 20px;
+  svg { flex: none; color: $brand; }
+  b { font-weight: 800; }
+  span { flex: 1 1 260px; min-width: 0; color: $ink-2; }
+  em { font-style: normal; font-size: 13px; font-weight: 700; color: $brand-dark; }
+  &:hover { border-color: $brand-line; background: $brand-soft; }
+}
+
+// Khối Hỏi người biết trên trang Luồng tri thức: ba số trên một hàng khi đủ rộng
+.fl-q { @container (min-width: 620px) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

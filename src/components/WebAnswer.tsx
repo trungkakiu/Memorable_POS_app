@@ -35,7 +35,7 @@ export function SourceCard({ c, plain }: { c: WebCitation; plain?: boolean }) {
         <span className={clsx('block font-bold leading-snug line-clamp-2', !plain && 'text-[13px]')}>{c.title || c.host}</span>
         <span className="flex flex-wrap items-center gap-1.5 mt-1 text-[0.8em]">
           <span className="text-muted">{c.host}</span>
-          <span className={clsx('inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold', t.cls)} title={c.source_name || undefined}>{t.icon}{t.label}</span>
+          <span className={clsx('inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-bold', t.cls)} title={c.source_name || undefined}>{t.icon}{t.label}</span>
           {link && <span className={clsx('inline-flex items-center gap-1', link.bad ? 'text-red-700 font-bold' : 'text-muted')}>{link.bad && <Link2Off size={12} />}{link.t}{!plain && c.http_status ? ` (${c.http_status})` : ''}</span>}
         </span>
         {!plain && c.source_name && <span className="block text-[11.5px] text-muted mt-0.5">{c.source_name}{c.rule === 'suffix' ? ' · theo đuôi tên miền' : ''}</span>}
@@ -53,7 +53,7 @@ export function VerifyMeter({ v, plain }: { v: WebInfo['verification']; plain?: 
         <b>Độ tin cậy của nguồn: <span style={{ color: lv.c }}>{lv.t}</span></b>
         {!plain && <span className="text-muted text-xs">{v.score}/100</span>}
       </div>
-      <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><i className="block h-full rounded-full" style={{ width: `${Math.max(4, v.score)}%`, background: lv.c }} /></div>
+      <div className="h-2 rounded-md bg-slate-100 overflow-hidden"><i className="block h-full rounded-md" style={{ width: `${Math.max(4, v.score)}%`, background: lv.c }} /></div>
       {v.notes?.length > 0 && <ul className="m-0 pl-5 text-[0.88em] text-ink-2 leading-relaxed">{v.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
       {!plain && v.coverage !== undefined && <div className="text-[11.5px] text-muted font-mono">chính thống {v.official ?? 0} · đáng tin {v.trusted ?? 0} · chưa xác minh {v.unverified ?? 0} · trang độc lập {v.sites ?? 0} · liên kết tốt {v.links_ok ?? 0}/hỏng {v.links_bad ?? 0} · độ phủ trích dẫn {Math.round((v.coverage || 0) * 100)}%</div>}
     </div>)

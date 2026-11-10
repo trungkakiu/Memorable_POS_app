@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   AlertTriangle, ArrowRight, Bot, CheckCircle2, ClipboardPaste, Copy, ExternalLink, Eye, FileStack, FileText, FileUp, Files, ImagePlus, Layers, Loader2, Lock,
-  PencilLine, Plus, RotateCcw, ScanSearch, ShieldAlert, Siren, Sparkles, Trash2, UploadCloud, Wand2, X, XCircle,
+  PencilLine, Plus, RotateCcw, ScanSearch, ShieldAlert, Siren, Sparkles, Trash2, Upload, UploadCloud, Wand2, X, XCircle,
 } from 'lucide-react'
 import { ApiError, LocalFile, checkFile, fromBrowserFile, pickLocalFiles, AUDIO_MB, UPLOAD_MB } from '../lib/api'
 import { can } from '../lib/permissions'
@@ -19,7 +19,7 @@ import { useChat } from '../store/chat'
 import { toast } from '../store/ui'
 
 const TYPES: ItemType[] = ['document', 'article', 'runbook', 'prompt']
-const RISK_HINT: Record<Risk, string> = { R1: 'R1 · tự xuất bản', R2: 'R2 · 1 người duyệt', R3: 'R3 · 2 người duyệt' }
+const RISK_HINT: Record<Risk, string> = { R1: 'không cần duyệt', R2: '1 người duyệt', R3: '2 người duyệt' }
 const METHOD: Record<string, string> = { native: 'Đọc trực tiếp', ai_ocr: 'AI đọc chữ', ai_ocr_proofread: 'AI đọc 2 lượt', ai_transcribe: 'AI chép lời ghi âm' }
 const STAGES = ['Đang đọc tệp…', 'AI đang phân loại và hiểu nội dung…', 'AI đang điền các trường…', 'Đang kiểm tra trùng với kho…']
 const MAX_AI_FILES = 5
@@ -35,7 +35,7 @@ function ConfBadge({ c, touched }: { c: Conf; touched?: boolean }) {
 function L({ label, field, f, children, hint, className }: { label: string; field?: string; f: DraftForm; children: ReactNode; hint?: string; className?: string }) {
   return (
     <label className={clsx('flex flex-col gap-1.5 min-w-0', className)}>
-      <span className="flex items-center gap-2 text-[11.5px] font-bold uppercase tracking-wide text-muted">{label}{field && <ConfBadge c={f.origin.confidence[field]} touched={f.touched.includes(field)} />}</span>
+      <span className="flex items-center gap-2 text-[11.5px] font-bold tracking-wide text-muted">{label}{field && <ConfBadge c={f.origin.confidence[field]} touched={f.touched.includes(field)} />}</span>
       {children}
       {hint && <span className="text-[11px] text-muted leading-snug">{hint}</span>}
     </label>)
@@ -79,7 +79,7 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
       <div className="card !p-5 flex flex-col gap-5 min-w-0">
         <div className="flex items-start gap-3 flex-wrap">
           <div className="flex-1 min-w-[240px]">
-            <div className="text-[11px] font-bold uppercase text-muted mb-1.5 flex items-center gap-2">Loại nội dung<ConfBadge c={d.confidence.type} touched={f.touched.includes('type')} /></div>
+            <div className="text-[11px] font-bold text-muted mb-1.5 flex items-center gap-2">Loại nội dung<ConfBadge c={d.confidence.type} touched={f.touched.includes('type')} /></div>
             <Seg value={f.type} onChange={(v) => set({ type: v }, 'type')} options={TYPES.map((t) => ({ value: t, label: TYPE_LABEL[t] }))} />
             {d.type_reason && <div className="text-[11px] text-muted mt-1.5">AI chọn {TYPE_LABEL[d.type]}: {d.type_reason}</div>}
           </div>
@@ -89,12 +89,12 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
         <L label={`Tóm tắt${f.type === 'document' || f.type === 'article' ? ' *' : ''}`} field="summary" f={f}><textarea className="textarea" rows={2} maxLength={2000} value={f.summary} onChange={(e) => set({ summary: e.target.value }, 'summary')} /></L>
 
         <div className="grid md:grid-cols-2 gap-4">
-          <L label="Mảng nội dung *" field="space_id" f={f}><select className="select" value={f.space_id} onChange={(e) => set({ space_id: e.target.value }, 'space_id')}><option value="">— Chọn mảng —</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>
+          <L label="Lĩnh vực *" field="space_id" f={f}><select className="select" value={f.space_id} onChange={(e) => set({ space_id: e.target.value }, 'space_id')}><option value="">— Chọn lĩnh vực —</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>
           <L label="Mức rủi ro" field="risk_level" f={f} hint={d.risk_reason || undefined}><select className="select" value={f.risk_level} onChange={(e) => set({ risk_level: e.target.value as Risk }, 'risk_level')}>{(['R1', 'R2', 'R3'] as Risk[]).map((r) => <option key={r} value={r}>{RISK_HINT[r]}</option>)}</select></L>
           <L label="Độ nhạy cảm" field="sensitivity_level" f={f} hint={d.sensitivity_reason || undefined}><select className="select" value={f.sensitivity_level} onChange={(e) => set({ sensitivity_level: e.target.value as 'internal' | 'restricted' }, 'sensitivity_level')}><option value="internal">Nội bộ</option>{role !== 'reader' && <option value="restricted">Hạn chế (không gửi AI, ít người xem)</option>}</select></L>
           <div className="grid grid-cols-2 gap-3">
             <L label="Hiệu lực từ" field="effective_date" f={f}><input type="date" className="input" value={f.effective_date} onChange={(e) => set({ effective_date: e.target.value }, 'effective_date')} /></L>
-            <L label="Rà soát lại" field="next_review_date" f={f}><input type="date" className="input" value={f.next_review_date} onChange={(e) => set({ next_review_date: e.target.value }, 'next_review_date')} /></L>
+            <L label="Kiểm tra lại lại" field="next_review_date" f={f}><input type="date" className="input" value={f.next_review_date} onChange={(e) => set({ next_review_date: e.target.value }, 'next_review_date')} /></L>
           </div>
         </div>
 
@@ -173,7 +173,7 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
       {/* ---- Bảng kiểm tra trước khi tạo ---- */}
       <div className="flex flex-col gap-3 xl:sticky xl:top-2">
         <div className="card !p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between"><div className="font-extrabold">Sẵn sàng tạo mục</div><Pill sm tone={block.length ? 'warn' : 'ok'}>{block.length ? `${block.length} việc cần làm` : 'Đủ điều kiện'}</Pill></div>
+          <div className="flex items-center justify-between"><div className="font-extrabold">Sẵn sàng tạo tài liệu</div><Pill sm tone={block.length ? 'warn' : 'ok'}>{block.length ? `${block.length} việc cần làm` : 'Đủ điều kiện'}</Pill></div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="kv"><span className="k">Tin cậy TB</span><span className="v">{Math.round(avgConfidence(d) * 100)}%</span></div>
             <div className="kv"><span className="k">Trường yếu</span><span className={clsx('v', low.length && 'text-red-600')}>{low.length}</span></div>
@@ -184,11 +184,11 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
           {d.secret_warning && <label className="check text-[12.5px] text-red-800 bg-red-50 border border-red-200 rounded-md p-2"><input type="checkbox" checked={f.confirmMasked} onChange={(e) => set({ confirmMasked: e.target.checked })} />Nội dung có thể chứa mật khẩu/khóa. Tôi đã che hoặc xác nhận an toàn.</label>}
           <div className="flex flex-col gap-1.5 text-[12.5px] border-t border-line-soft pt-2.5">
             {f.sourceFiles.length > 0 && <label className="check"><input type="checkbox" checked={f.attachSources} onChange={(e) => set({ attachSources: e.target.checked })} />Đính kèm {f.sourceFiles.length} tệp gốc làm bằng chứng nguồn</label>}
-            <label className="check"><input type="checkbox" checked={f.submitAfter} onChange={(e) => set({ submitAfter: e.target.checked })} />Gửi duyệt ngay sau khi tạo{role === 'reader' ? ' (kiểm duyệt viên sẽ xem trước khi mọi người thấy)' : f.risk_level === 'R1' ? ' (R1 sẽ tự xuất bản)' : ''}</label>
+            <label className="check"><input type="checkbox" checked={f.submitAfter} onChange={(e) => set({ submitAfter: e.target.checked })} />Gửi duyệt ngay sau khi tạo{role === 'reader' ? ' (kiểm duyệt viên sẽ xem trước khi mọi người thấy)' : f.risk_level === 'R1' ? ' (tài liệu sẽ được xuất bản ngay)' : ''}</label>
           </div>
           {f.error && <div className="rounded-md bg-red-50 border border-red-200 text-red-800 text-[12.5px] p-2 flex gap-1.5"><XCircle size={14} className="shrink-0 mt-0.5" />{f.error}</div>}
           <div className="flex gap-2">
-            <button className="btn flex-1" disabled={busy || block.length > 0} onClick={onCreate}>{busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}Tạo mục</button>
+            <button className="btn flex-1" disabled={busy || block.length > 0} onClick={onCreate}>{busy ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}Tạo tài liệu</button>
             <button className="btn outline" disabled={busy} onClick={onDiscard} title="Bỏ bản nháp này"><Trash2 size={15} /></button>
           </div>
         </div>
@@ -235,7 +235,7 @@ function BulkImport({ onReview }: { onReview: (r: SmartImportResult, files: Loca
     setRows((x) => [...x, ...ok.map((file, i) => ({ key: `${Date.now()}-${i}-${file.name}`, file, state: 'wait' as const }))].slice(0, MAX_BULK))
   }
   async function run() {
-    if (!space) return toast.warn('Chọn mảng mặc định cho các mục')
+    if (!space) return toast.warn('Chọn lĩnh vực mặc định cho các mục')
     setRunning(true); stop.current = false
     for (const r of rows.filter((x) => x.state === 'wait' || x.state === 'error')) {
       if (stop.current) break
@@ -266,9 +266,9 @@ function BulkImport({ onReview }: { onReview: (r: SmartImportResult, files: Loca
   return (
     <div className="flex flex-col gap-4">
       <div className="card !p-4 grid md:grid-cols-[1fr_1fr_auto] gap-3 items-end">
-        <Field label="Mảng mặc định *" hint="Dùng khi AI không chọn được mảng phù hợp"><select className="select" value={space} onChange={(e) => setSpace(e.target.value)}><option value="">— Chọn mảng —</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+        <Field label="Lĩnh vực mặc định *" hint="Dùng khi AI không chọn được lĩnh vực phù hợp"><select className="select" value={space} onChange={(e) => setSpace(e.target.value)}><option value="">— Chọn lĩnh vực —</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
         <Field label="Loại nội dung"><select className="select" value={type} onChange={(e) => setType(e.target.value)}><option value="">AI tự nhận diện từng tệp</option>{TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select></Field>
-        <label className="check text-sm pb-2.5" title="Tự tạo mục nháp khi đủ điều kiện, không trùng mạnh, không có bí mật. Còn lại chờ bạn xem lại."><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Tự tạo nháp khi đủ điều kiện</label>
+        <label className="check text-sm pb-2.5" title="Tự tạo tài liệu nháp khi đủ điều kiện, không trùng mạnh, không có bí mật. Còn lại chờ bạn xem lại."><input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} />Tự tạo nháp khi đủ điều kiện</label>
       </div>
       <Drop onFiles={add} disabled={running} label={`Kéo thả tối đa ${MAX_BULK} tệp — mỗi tệp thành một bản nháp`} />
       {rows.length > 0 && (
@@ -303,7 +303,7 @@ function Drop({ onFiles, disabled, label, small }: { onFiles: (f: LocalFile[]) =
   async function onDrop(e: DragEvent) { e.preventDefault(); setOver(false); if (disabled) return; onFiles(await Promise.all(Array.from(e.dataTransfer.files).map(fromBrowserFile))) }
   async function pick(images = false) { try { onFiles(await pickLocalFiles(images)) } catch (e) { toast.error(e) } }
   return (
-    <div className={clsx('rounded-[10px] border-2 border-dashed transition flex flex-col items-center justify-center text-center gap-2', small ? 'p-4' : 'p-8', over ? 'border-brand-500 bg-brand-50' : 'border-brand-200 bg-brand-50/40', disabled && 'opacity-60')}
+    <div className={clsx('rounded-lg border-2 border-dashed transition flex flex-col items-center justify-center text-center gap-2', small ? 'p-4' : 'p-8', over ? 'border-brand-500 bg-brand-50' : 'border-brand-200 bg-brand-50/40', disabled && 'opacity-60')}
       onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
       <UploadCloud size={small ? 26 : 36} className="text-brand-500" />
       <div className="font-bold">{label}</div>
@@ -323,7 +323,9 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
   const status = useChat((s) => s.status)
   const aiOn = !status || (status.ready !== false && status.features.includes('smart_import'))
   const [mode, setMode] = useState<'ai' | 'bulk'>('ai')
-  const [src, setSrc] = useState<'files' | 'text'>('files')
+  const [src, setSrc] = useState<'files' | 'text'>('text')
+  // Mức nhạy cảm phải được quyết định trước khi gửi cho AI: mặc định chưa đồng ý
+  const [notSecret, setNotSecret] = useState(false)
   const [files, setFiles] = useState<LocalFile[]>([])
   const [text, setText] = useState('')
   const [hType, setHType] = useState('')
@@ -341,13 +343,13 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
   const [created, setCreated] = useState<{ form: DraftForm; out: CreateOutcome }[]>([])
   const resultRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { void useChat.getState().loadStatus(); const q = takeImportFiles(); if (q?.length) { setFiles(q.slice(0, MAX_AI_FILES)); if (q.length > MAX_AI_FILES) { setMode('bulk') } } }, [])
+  useEffect(() => { void useChat.getState().loadStatus(); const q = takeImportFiles(); if (q?.length) { setFiles(q.slice(0, MAX_AI_FILES)); setSrc('files') } }, [])
   useEffect(() => { if (!busy) return; setSecs(0); setStage(0); const t = setInterval(() => setSecs((s) => s + 1), 1000); const s = setInterval(() => setStage((x) => Math.min(STAGES.length - 1, x + 1)), 6000); return () => { clearInterval(t); clearInterval(s) } }, [busy])
   useEffect(() => { const h = (e: globalThis.ClipboardEvent) => { if ((e.target as HTMLElement)?.tagName === 'TEXTAREA' || (e.target as HTMLElement)?.tagName === 'INPUT') return; void onPaste(e) }; document.addEventListener('paste', h); return () => document.removeEventListener('paste', h) }, []) // eslint-disable-line
 
   function addFiles(list: LocalFile[]) {
     const ok = list.filter((f) => { const b = checkFile(f); if (b) toast.warn(`${f.name}: ${b}`); return !b })
-    setFiles((cur) => { const all = [...cur, ...ok]; if (all.length > MAX_AI_FILES) toast.warn(`AI đọc tối đa ${MAX_AI_FILES} tệp một lần — dùng “Nhập hàng loạt” cho nhiều tệp.`); return all.slice(0, MAX_AI_FILES) })
+    setFiles((cur) => { const all = [...cur, ...ok]; if (all.length > MAX_AI_FILES) toast.warn(`AI đọc tối đa ${MAX_AI_FILES} tệp một lần. Nhiều tệp hơn hãy tải lên ở trang chủ.`); return all.slice(0, MAX_AI_FILES) })
     setSrc('files')
   }
   async function onPaste(e: ClipboardEvent | globalThis.ClipboardEvent) {
@@ -378,23 +380,23 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
       setForms((x) => x.map((y) => (y.key === f.key ? { ...y, status: 'done', createdId: out.id } : y)))
       setCreated((c) => [...c, { form: f, out }])
       if (out.tagsCreated.length) void loadCatalog()
-      toast.ok(`Đã tạo mục #${out.id}${out.submitted ? ' và gửi duyệt' : ''}`)
+      toast.ok(`Đã tạo tài liệu #${out.id}${out.submitted ? ' và gửi duyệt' : ''}`)
       const next = forms.find((y) => y.key !== f.key && y.status === 'edit'); if (next) setActive(next.key)
     } catch (e) {
       const er = e as ApiError
-      const msg = er.status === 409 ? 'Máy chủ báo đã có mục tiêu đề tương tự trong mảng này. Xem mục “Có thể đã có”, đổi tiêu đề hoặc xác nhận vẫn tạo.' : er.status === 422 ? `Dữ liệu chưa hợp lệ: ${er.full}` : er.full || String(e)
+      const msg = er.status === 409 ? 'Máy chủ báo đã có mục tiêu đề tương tự trong lĩnh vực này. Xem mục “Có thể đã có”, đổi tiêu đề hoặc xác nhận vẫn tạo.' : er.status === 422 ? `Dữ liệu chưa hợp lệ: ${er.full}` : er.full || String(e)
       setForms((x) => x.map((y) => (y.key === f.key ? { ...y, status: 'edit', error: msg, ackSimilar: er.status === 409 ? false : y.ackSimilar } : y)))
     }
   }
   const remaining = forms.filter((f) => f.status === 'edit' || f.status === 'saving' || f.status === 'error')
   const cur = forms.find((f) => f.key === active)
-  const canAnalyze = !busy && aiOn && (src === 'files' ? files.length > 0 : text.trim().length >= 20)
+  const canAnalyze = !busy && aiOn && notSecret && (src === 'files' ? files.length > 0 : text.trim().length >= 20)
   const totalLow = useMemo(() => forms.reduce((a, f) => a + lowFields(f).length, 0), [forms])
 
   const allMethods: { k: 'ai' | 'manual' | 'bulk' | 'runbook'; icon: ReactNode; t: string; d: string; tag?: string }[] = [
     { k: 'ai', icon: <Wand2 size={22} />, t: 'AI đọc và tự điền', d: 'Đưa tệp hoặc dán văn bản. AI phân loại, điền mọi trường, gắn thẻ, kiểm tra trùng. Bạn xem lại rồi tạo.', tag: 'Nên dùng' },
     { k: 'bulk', icon: <FileStack size={22} />, t: 'Nhập hàng loạt', d: `Tối đa ${MAX_BULK} tệp, mỗi tệp thành một bản nháp; tự tạo khi đủ điều kiện, còn lại chờ bạn xem lại.` },
-    { k: 'runbook', icon: <Siren size={22} />, t: 'Quy trình xử lý sự cố', d: 'Tải mẫu Word hoặc CSV, điền từng bước rồi nhập hàng loạt. Đọc theo mẫu, không tốn AI.' },
+    { k: 'runbook', icon: <Siren size={22} />, t: 'Hướng dẫn xử lý sự cố', d: 'Tải mẫu Word hoặc CSV, điền từng bước rồi nhập hàng loạt. Đọc theo mẫu, không tốn AI.' },
     { k: 'manual', icon: <PencilLine size={22} />, t: 'Nhập thủ công', d: 'Tự điền biểu mẫu từ đầu (có AI gợi ý tóm tắt, thẻ, rủi ro trong biểu mẫu).' },
   ]
   // Người đọc chỉ dùng cách AI đọc và tự điền; mục tạo ra luôn chờ kiểm duyệt viên duyệt.
@@ -402,23 +404,12 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title={reader ? 'Thêm tài liệu' : 'Nhập tri thức'} subtitle="Đưa tri thức mới vào kho nhanh và chuẩn: AI đọc tài liệu, điền sẵn toàn bộ trường kèm độ tin cậy, phát hiện trùng; bạn chỉ cần xem lại và xác nhận."
-        actions={reader ? undefined : <><button className="btn outline" onClick={() => nav('/data')}><Files size={15} />Nhập từ CSV/JSON</button><button className="btn outline" onClick={() => nav('/items?status=draft')}><Layers size={15} />Bản nháp hiện có</button></>} />
-
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-3">
-        {methods.map((m) => (
-          <button key={m.k} className={clsx('text-left rounded-[10px] border p-4 flex gap-3 items-start cursor-pointer transition', (m.k === mode) ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300')}
-            onClick={() => (m.k === 'manual' ? nav('/items/new') : m.k === 'runbook' ? nav('/runbooks/import') : setMode(m.k))}>
-            <span className={clsx('w-11 h-11 rounded-lg grid place-items-center shrink-0', m.k === mode ? 'bg-gradient-to-br from-brand-500 to-brand-700 text-white' : 'bg-brand-50 text-brand-600')}>{m.icon}</span>
-            <span className="min-w-0"><span className="flex items-center gap-2 font-extrabold">{m.t}{m.tag && <Pill sm tone="ok">{m.tag}</Pill>}{(m.k === 'manual' || m.k === 'runbook') && <ArrowRight size={14} className="text-muted" />}</span><span className="block text-xs text-muted mt-1 leading-relaxed">{m.d}</span></span>
-          </button>))}
-      </div>
+      <PageHeader title="Dán văn bản để AI soạn" subtitle="AI đọc nội dung và soạn sẵn bản nháp, bạn xem lại rồi tạo. Muốn lưu tệp vào kho, hãy tải lên ở trang chủ."
+        actions={<button className="btn outline" onClick={() => nav('/')}><Upload size={15} />Tải tệp lên</button>} />
 
       {!aiOn && <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 p-3 text-sm flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" />AI chưa bật hoặc tính năng nhập thông minh (<code>ai_feature_smart_import</code>) đang tắt — vẫn nhập thủ công hoặc CSV được.</div>}
 
-      {/* Giữ danh sách hàng loạt khi chuyển sang xem lại một bản nháp */}
-      <div className={mode === 'bulk' ? '' : 'hidden'}><BulkImport onReview={(r, fs) => loadResult(r, fs)} /></div>
-      {mode === 'bulk' ? null : (
+      {(
         <div className="card !p-5 flex flex-col gap-4">
           <div className="flex items-center gap-3 flex-wrap">
             <div className="font-extrabold text-[15px] flex items-center gap-2"><span className="w-6 h-6 rounded-md bg-brand-600 text-white text-xs grid place-items-center">1</span>Nguồn tri thức</div>
@@ -438,12 +429,12 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
           <div className="font-extrabold text-[15px] flex items-center gap-2 mt-1"><span className="w-6 h-6 rounded-md bg-brand-600 text-white text-xs grid place-items-center">2</span>Gợi ý cho AI <span className="text-xs font-normal text-muted">(không bắt buộc)</span></div>
           <div className="grid md:grid-cols-4 gap-3 items-end">
             <Field label="Loại nội dung"><select className="select" value={hType} onChange={(e) => setHType(e.target.value)}><option value="">AI tự nhận diện</option>{TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}</select></Field>
-            <Field label="Mảng ưu tiên"><select className="select" value={hSpace} onChange={(e) => setHSpace(e.target.value)}><option value="">AI tự chọn</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
+            <Field label="Lĩnh vực ưu tiên"><select className="select" value={hSpace} onChange={(e) => setHSpace(e.target.value)}><option value="">AI tự chọn</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
             <Field label="Dặn thêm AI" className="md:col-span-2"><input className="input" maxLength={src === 'files' ? 300 : 500} value={instr} onChange={(e) => setInstr(e.target.value)} placeholder="Ví dụ: chỉ lấy phần quy trình, bỏ phụ lục" /></Field>
           </div>
           <div className="flex items-center gap-4 flex-wrap">
             <label className="check text-sm" title="Nếu tài liệu chứa nhiều chủ đề độc lập, AI tách thành nhiều bản nháp (tối đa 5)"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />Tách thành nhiều bản nháp khi có nhiều chủ đề</label>
-            <span className="text-xs text-muted flex items-center gap-1"><Lock size={12} />Nguồn chỉ dùng để soạn nháp, chưa lưu vào kho cho đến khi bạn bấm Tạo mục.</span>
+            <label className="check text-sm font-semibold" title="Tài liệu mật hãy tải lên ở trang chủ và chọn mức Hạn chế: hệ thống không gửi cho AI"><input type="checkbox" checked={notSecret} onChange={(e) => setNotSecret(e.target.checked)} /><Lock size={13} />Nội dung này không mật, được gửi cho AI đọc</label>
             <button className="btn ml-auto !h-11 !px-5" disabled={!canAnalyze} onClick={() => void analyze()}>{busy ? <Loader2 size={17} className="animate-spin" /> : <Sparkles size={17} />}{busy ? 'AI đang xử lý…' : 'AI đọc và soạn bản nháp'}</button>
           </div>
           {busy && (
@@ -458,13 +449,12 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
       {res && (
         <div ref={resultRef} className="flex flex-col gap-3">
           <div className="card !p-4 flex flex-col gap-3">
-            <div className="flex items-center gap-2 font-extrabold text-[15px]"><span className="w-6 h-6 rounded-md bg-brand-600 text-white text-xs grid place-items-center">3</span>Xem lại và tạo mục</div>
+            <div className="flex items-center gap-2 font-extrabold text-[15px]"><span className="w-6 h-6 rounded-md bg-brand-600 text-white text-xs grid place-items-center">3</span>Xem lại và tạo tài liệu</div>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Stat label="Bản nháp" value={forms.length} hint={res.split_reason ? 'AI đã tách chủ đề' : undefined} />
               <Stat label="Đã tạo" value={created.length} />
               <Stat label="Trường cần kiểm tra" value={totalLow} hintTone={totalLow ? 'down' : undefined} hint={totalLow ? 'độ tin cậy < 60%' : 'đều khá chắc'} />
               <Stat label="Tệp đã đọc" value={res.files.length} hint={res.skipped.length ? `${res.skipped.length} tệp bỏ qua` : undefined} hintTone={res.skipped.length ? 'down' : undefined} />
-              <Stat label="Chi phí AI" value={`$${res.cost_usd.toFixed(3)}`} hint={res.model} />
             </div>
             {res.split_reason && <div className="text-[12.5px] text-ink-2 bg-brand-50 border border-brand-200 rounded-md px-3 py-2"><b>Lý do tách:</b> {res.split_reason}</div>}
             {(res.files.length > 0 || res.skipped.length > 0) && (

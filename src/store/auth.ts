@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import {
   api,
+  ApiError,
   deskApi,
   get,
   setToken,
@@ -8,6 +9,7 @@ import {
 } from "../lib/api";
 import type { Audience, Space, Tag, UserInfo } from "../lib/types";
 import { toast } from "./ui";
+import { reportOnboarding } from "../lib/onboardingNotice";
 
 interface AuthState {
   user: UserInfo | null;
@@ -63,7 +65,8 @@ export const useAuth = create<AuthState>((set, get_) => ({
     set({ spaces: spaces || [], tags: tags || [] });
   },
   setAudience: async (audience) => {
-    await api("PUT", "/user/audience", { body: { audience } });
+    const res = await api("PUT", "/user/audience", { body: { audience } });
+    reportOnboarding(res, { self: true });
     const user = get_().user;
     if (!user) return;
     const next = { ...user, audience };
@@ -95,6 +98,7 @@ function sessionAlive(token: string, savedAt: number) {
 
 /** Khôi phục phiên (token còn hạn 1 giờ) khi mở lại ứng dụng. */
 export async function bootstrapAuth() {
+  let saved: UserInfo | null = null;
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
@@ -104,15 +108,21 @@ export async function bootstrapAuth() {
         at: number;
       };
       if (sessionAlive(s.token, s.at)) {
+        saved = s.user;
         setToken(s.token);
         const me = await get<UserInfo>("/user/profile"); // xác thực token thật sự còn dùng được
         useAuth.setState({ user: me });
         await useAuth.getState().loadCatalog();
       } else localStorage.removeItem(KEY);
     }
-  } catch {
-    setToken(null);
-    localStorage.removeItem(KEY);
+  } catch (e) {
+    // Mất mạng, quá giới hạn hoặc máy chủ lỗi không có nghĩa là phiên hết hạn: giữ đăng nhập
+    const transient = e instanceof ApiError && (e.status === 0 || e.status === 429 || e.status >= 500);
+    if (transient && saved) useAuth.setState({ user: useAuth.getState().user ?? saved });
+    else {
+      setToken(null);
+      localStorage.removeItem(KEY);
+    }
   } finally {
     useAuth.setState({ ready: true });
   }

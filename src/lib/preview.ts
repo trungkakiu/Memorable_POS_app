@@ -38,7 +38,7 @@ export type Preview =
   | { type: 'md'; text: string }
   | { type: 'table'; sheets: Sheet[] }
   | { type: 'html'; html: string; notes?: string[] }
-  | { type: 'slides'; slides: string[] }
+  | { type: 'slides'; slides: string[]; bytes: Uint8Array }
   | { type: 'none'; reason: string }
 
 const MAX_ROWS = 300
@@ -116,7 +116,7 @@ export async function buildPreview(name: string, bytes: Uint8Array): Promise<Pre
       return { type: 'table', sheets: [{ name: 'CSV', rows: rows.slice(0, MAX_ROWS).map((r) => r.slice(0, MAX_COLS)), truncated }] }
     }
     case 'xlsx': { const sheets = await parseXlsx(bytes); return sheets.length ? { type: 'table', sheets } : { type: 'none', reason: 'Bảng tính không có dữ liệu để hiển thị' } }
-    case 'pptx': { const slides = await parsePptx(bytes); return slides.length ? { type: 'slides', slides } : { type: 'none', reason: 'Không đọc được nội dung các slide' } }
+    case 'pptx': { const slides = await parsePptx(bytes); return slides.length ? { type: 'slides', slides, bytes } : { type: 'none', reason: 'Không đọc được nội dung các slide' } }
     case 'docx': {
       const mammoth = await import('mammoth')
       const res = await mammoth.convertToHtml({ arrayBuffer: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer })

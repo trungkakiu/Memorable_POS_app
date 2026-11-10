@@ -3,7 +3,7 @@ import { FormEvent, ReactNode, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { BadgeCheck, EyeOff, Eye, Loader2, Plus, RotateCcw, Search, ShieldAlert, ShieldCheck, Timer, Trash2, CircleHelp } from 'lucide-react'
 import { ApiError, del, get, patch, post, useGet } from '../lib/api'
-import { Field, Modal, PageHeader, Pill, Seg } from '../components/ui'
+import { Field, Modal, MoreMenu, PageHeader, Pill, Seg } from '../components/ui'
 import { Md, Pager } from '../components/shared'
 import { SourceCard, VerifyMeter, linkWebCites } from '../components/WebAnswer'
 import { confirmDialog, toast } from '../store/ui'
@@ -78,9 +78,11 @@ function SourcesTab() {
                 <td className="num">{r.cited_count}</td>
                 <td className="text-[12.5px] text-muted">{d(r.last_cited_at)}</td>
                 <td className="whitespace-nowrap text-right">
-                  <button className="btn ghost sm" onClick={() => setEdit(r)}>Sửa</button>
-                  <button className="btn ghost sm icon" title={r.active ? 'Tạm tắt' : 'Bật lại'} onClick={() => void toggle(r)}>{r.active ? <EyeOff size={14} /> : <Eye size={14} />}</button>
-                  <button className="btn ghost sm icon" title="Xóa" onClick={() => void remove(r)}><Trash2 size={14} /></button>
+                  <MoreMenu label="" triggerClass="btn ghost sm icon" items={[
+                    { label: 'Sửa', onClick: () => setEdit(r) },
+                    { label: r.active ? 'Tạm tắt' : 'Bật lại', icon: r.active ? <EyeOff size={15} /> : <Eye size={15} />, onClick: () => void toggle(r) },
+                    { label: 'Xóa', icon: <Trash2 size={15} />, danger: true, onClick: () => void remove(r) },
+                  ]} />
                 </td>
               </tr>))}
           </tbody></table></div>

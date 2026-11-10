@@ -8,7 +8,7 @@ import App from './App'
 import { bootstrapAuth } from './store/auth'
 import { installWebShim } from './lib/webShim'
 
-if (import.meta.env.DEV) installWebShim()
+installWebShim()
 
 bootstrapAuth().finally(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(

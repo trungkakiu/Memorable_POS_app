@@ -5,7 +5,7 @@ import { can } from '../lib/permissions'
 import { useAuth } from '../store/auth'
 import { ExportFull, ImportItems } from './Admin'
 
-/** Nhập và xuất dữ liệu hàng loạt (CSV/JSON, sao lưu toàn bộ): công cụ cho quản trị, gộp một chỗ. */
+/** Nhập và xuất dữ liệu hàng loạt (CSV/JSON, xuất dữ liệu mục không kèm nội dung tệp): công cụ cho quản trị, gộp một chỗ. */
 export default function DataTransfer() {
   const role = useAuth((s) => s.user?.role)
   const [sp] = useSearchParams()
@@ -16,7 +16,7 @@ export default function DataTransfer() {
     <div className="flex flex-col gap-4">
       <PageTabs tabs={[
         { to: '/data', label: 'Nhập hàng loạt (CSV/JSON)', icon: <Upload size={15} />, hidden: !canImport, on: tab === 'import' },
-        { to: '/data?tab=export', label: 'Sao lưu toàn bộ dữ liệu', icon: <Download size={15} />, hidden: !canExport, on: tab === 'export' },
+        { to: '/data?tab=export', label: 'Xuất dữ liệu mục (không kèm tệp)', icon: <Download size={15} />, hidden: !canExport, on: tab === 'export' },
       ]} />
       {tab === 'export' ? <ExportFull /> : <ImportItems />}
     </div>)

@@ -57,7 +57,7 @@ export default function Search() {
         </div>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <select className="select" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="">Mọi loại</option>{Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-          <select className="select" value={f.space_id} onChange={(e) => setF({ ...f, space_id: e.target.value })}><option value="">Mọi mảng</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <select className="select" value={f.space_id} onChange={(e) => setF({ ...f, space_id: e.target.value })}><option value="">Mọi lĩnh vực</option>{spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
           <select className="select" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="">Mọi trạng thái</option>{Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <select className="select" value={f.freshness} onChange={(e) => setF({ ...f, freshness: e.target.value })}><option value="">Mọi độ tươi</option>{Object.entries(FRESH_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <select className="select" value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })}><option value="">Mọi thẻ</option>{tags.map((t) => <option key={t.id} value={t.id}>#{t.name}</option>)}</select>
@@ -80,7 +80,7 @@ export default function Search() {
                   <Pill sm tone="gray">{TRUST_LABEL[r.trust_label || ''] || r.trust_label}</Pill><span className="text-xs text-muted ml-auto">Điểm {r.score?.toFixed(1)}</span></div>
                 <div className="font-extrabold text-lg mt-2 text-brand-800">{r.title}</div>
                 {r.snippet && <div className="text-sm text-ink/80 mt-1">{plainText(r.snippet)}</div>}
-                <div className="text-xs text-muted mt-2">{r.space?.name} · Hạn rà soát {dt(r.next_review_date, false)}</div>
+                <div className="text-xs text-muted mt-2">{r.space?.name} · Hạn kiểm tra lại {dt(r.next_review_date, false)}</div>
                 <div className="mt-2" onClick={(e) => e.stopPropagation()}><AttachStrip itemId={r.id} size={52} max={6} /></div>
               </div>))}</div>)}
           <Pager page={page} pages={data.pages} onPage={(p) => search(p)} />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Eye, Headset, ListChecks, Loader2, LifeBuoy, ShieldAlert, Siren, Sparkles, UserRound } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, Clock, Eye, Headset, ListChecks, Loader2, LifeBuoy, ShieldAlert, Siren, Sparkles, UserRound, ArrowLeft } from 'lucide-react'
 import { ApiError, get, patch, post } from '../lib/api'
 import { SEVERITY_TEXT, STATUS_TEXT, STATUS_TONE, ago, type IncidentDetail, type IncidentRow, type KnownIncident as KnownData, type RunbookSuggestion, type Severity } from '../lib/incident'
 import { toast } from '../store/ui'
@@ -51,6 +51,8 @@ function ReportTab({ onReported }: { onReported: () => void }) {
   const [looking, setLooking] = useState(false)
   const [known, setKnown] = useState<KnownData | null>(null)
   const [busy, setBusy] = useState<number | 'report' | null>(null)
+  const [sent, setSent] = useState<number | null>(null)
+  const [step, setStep] = useState<'write' | 'fix'>('write')
   const ready = text.trim().length >= 5
 
   // Gợi ý hướng dẫn ngay khi gõ (tìm theo nội dung, ưu tiên cách đã từng xử lý được lỗi tương tự)
@@ -80,35 +82,49 @@ function ReportTab({ onReported }: { onReported: () => void }) {
   }
   async function report() {
     setBusy('report')
-    try { await create(); toast.ok('Đã gửi tới bộ phận kỹ thuật'); setText(''); setSystem(''); setSev('medium'); onReported() } catch (e) { toast.error(e instanceof ApiError ? e.full : e) } finally { setBusy(null) }
+    try { const inc = await create(); setSent(inc.id); setText(''); setSystem(''); setSev('medium') } catch (e) { toast.error(e instanceof ApiError ? e.full : e) } finally { setBusy(null) }
   }
 
-  return (
-    <div className="ih-grid">
+  if (sent != null) return (
+    <div className="ih-flow">
+      <div className="rd-card ih-done" role="status">
+        <span className="ih-done-ic"><CheckCircle2 size={34} /></span>
+        <h2>Đã gửi báo lỗi</h2>
+        <p>Mã số <b>#{sent}</b>. Bộ phận kỹ thuật đã nhận được và sẽ cập nhật kết quả tại mục “Lỗi tôi đã báo”.</p>
+        <div className="flex gap-3 flex-wrap justify-center">
+          <button className="rd-btn" onClick={onReported}>Xem lỗi tôi đã báo</button>
+          <button className="rd-btn secondary" onClick={() => { setSent(null); setStep('write') }}>Báo lỗi khác</button>
+        </div>
+      </div>
+    </div>)
+
+  if (step === 'write') return (
+    <div className="ih-flow">
       <div className="rd-card ih-form">
-        <div className="ih-step"><b>1</b>Chuyện gì đang xảy ra?</div>
-        <textarea className="input ih-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} autoFocus
+        <label className="ih-step" htmlFor="ih-text">Bạn đang gặp lỗi gì?</label>
+        <textarea id="ih-text" className="input ih-text" value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} autoFocus
           placeholder="Ví dụ: Máy in tầng 2 báo kẹt giấy, đã lấy giấy ra nhưng vẫn không in được." />
-        <div className="ih-step"><b>2</b>Lỗi ở đâu? <span className="text-muted font-semibold text-[0.85em]">(không bắt buộc)</span></div>
-        <input className="input !h-[50px] !text-[1em]" value={system} onChange={(e) => setSystem(e.target.value)} maxLength={100} placeholder="Gõ hoặc chọn bên dưới" />
+        <div className="ih-step sm">Lỗi ở đâu? <span className="text-muted font-semibold text-[0.85em]">(không bắt buộc)</span></div>
         <div className="flex gap-2 flex-wrap">{SYSTEMS.map((s) => <button key={s} className={clsx('rd-chip ih-pick', system === s && 'on')} onClick={() => setSystem(system === s ? '' : s)}>{s}</button>)}</div>
-        <div className="ih-step"><b>3</b>Ảnh hưởng thế nào?</div>
+        <button className="rd-btn lg ih-next" disabled={!ready} onClick={() => setStep('fix')}>Tiếp tục<ArrowRight size={20} /></button>
+      </div>
+    </div>)
+
+  return (
+    <div className="ih-flow">
+      <button className="ih-back" onClick={() => setStep('write')}><ArrowLeft size={18} />Sửa mô tả</button>
+      <div className="ih-said">{text.trim()}</div>
+      {known && <KnownIncident data={known} variant="reader" />}
+      {looking && !sugg && <div className="rd-card ih-empty"><Loader2 size={28} className="animate-spin text-brand-500" />Đang tìm cách xử lý…</div>}
+      {sugg && sugg.length > 0 && <h2 className="ih-h">Bạn có thể thử các cách sau</h2>}
+      {sugg?.map((s) => <Suggestion key={s.id} s={s} busy={busy === s.id} onFollow={() => void follow(s)} />)}
+      <div className="rd-card ih-form">
+        <h2 className="ih-h">{sugg && sugg.length > 0 ? 'Vẫn chưa hết lỗi?' : 'Chưa có hướng dẫn cho lỗi này'}</h2>
+        <div className="ih-step sm">Lỗi ảnh hưởng thế nào?</div>
         <div className="ih-impact">{IMPACT.map((i) => (
           <button key={i.v} className={clsx('ih-imp', `s-${i.v}`, sev === i.v && 'on')} onClick={() => setSev(i.v)} aria-pressed={sev === i.v}>
             <b>{i.t}</b><span>{i.d}</span></button>))}</div>
-      </div>
-
-      <div className="flex flex-col gap-3.5 min-w-0">
-        <div className="ih-side-h"><Sparkles size={18} />Cách xử lý gợi ý cho bạn</div>
-        {ready && known && <KnownIncident data={known} variant="reader" />}
-        {!ready && <div className="rd-card ih-empty"><LifeBuoy size={36} className="text-brand-300" /><b>Mô tả lỗi để nhận gợi ý</b><span>Hệ thống tìm các hướng dẫn phù hợp, ưu tiên cách đã từng xử lý được lỗi tương tự.</span></div>}
-        {ready && looking && !sugg && <div className="rd-card ih-empty"><Loader2 size={30} className="animate-spin text-brand-500" />Đang tìm hướng dẫn phù hợp…</div>}
-        {ready && sugg && sugg.length === 0 && <div className="rd-card ih-empty"><Headset size={36} className="text-brand-300" /><b>Chưa có hướng dẫn khớp</b><span>Hãy báo bộ phận kỹ thuật, họ sẽ liên hệ bạn.</span></div>}
-        {ready && sugg?.map((s) => <Suggestion key={s.id} s={s} busy={busy === s.id} onFollow={() => void follow(s)} />)}
-        <div className="rd-card ih-report">
-          <div className="min-w-0 flex-1"><b className="block">Không tự xử lý được?</b><span className="text-muted text-[0.9em]">Gửi mô tả này cho bộ phận kỹ thuật. Bạn theo dõi kết quả ở “Sự cố của tôi”.</span></div>
-          <button className="rd-btn secondary" disabled={!ready || busy != null} onClick={() => void report()}>{busy === 'report' ? <Loader2 size={18} className="animate-spin" /> : <Headset size={18} />}Báo bộ phận kỹ thuật</button>
-        </div>
+        <button className="rd-btn lg ih-next" disabled={busy != null} onClick={() => void report()}>{busy === 'report' ? <Loader2 size={18} className="animate-spin" /> : <Headset size={18} />}Gửi cho bộ phận kỹ thuật</button>
       </div>
     </div>)
 }
@@ -118,6 +134,7 @@ function MineTab() {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState<number | null>(null)
   const [open, setOpen] = useState<number | null>(null)
+  const [confirm, setConfirm] = useState<IncidentRow | null>(null)
   const load = () => get<{ incidents: IncidentRow[] }>('/incidents', { mine: true, limit: 50 }).then((r) => setRows(r.incidents)).catch((e) => setErr((e as ApiError).full))
   useEffect(() => { void load() }, [])
   async function fixed(r: IncidentRow) {
@@ -141,9 +158,15 @@ function MineTab() {
           {r.status === 'resolved' && r.conclusion && <div className="ih-concl"><CheckCircle2 size={16} />{r.conclusion}</div>}
           {r.status === 'declined' && <div className="ih-concl"><AlertTriangle size={16} />Bộ phận kỹ thuật không xử lý sự cố này{r.conclusion ? `. Lý do: ${r.conclusion}` : '.'}</div>}
         </div>
-        {r.status !== 'resolved' && r.status !== 'declined' && <button className="rd-btn secondary sm" disabled={busy === r.id} onClick={(e) => { e.stopPropagation(); void fixed(r) }}>{busy === r.id ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}Lỗi đã hết</button>}
+        {r.status !== 'resolved' && r.status !== 'declined' && <button className="rd-btn secondary sm" disabled={busy === r.id} onClick={(e) => { e.stopPropagation(); setConfirm(r) }}>{busy === r.id ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}Lỗi đã hết</button>}
       </div>))}
-      {open && <MineDetail id={open} busy={busy === open} onClose={() => setOpen(null)} onFixed={(r) => { void fixed(r).then(() => setOpen(null)) }} />}
+      {open && <MineDetail id={open} busy={busy === open} onClose={() => setOpen(null)} onFixed={(r) => setConfirm(r)} />}
+      {confirm && (
+        <Modal title="Đóng báo cáo sự cố" onClose={() => setConfirm(null)}
+          footer={<><button className="btn outline" onClick={() => setConfirm(null)}>Chưa, quay lại</button>
+            <button className="btn" disabled={busy === confirm.id} onClick={() => { const r = confirm; setConfirm(null); void fixed(r).then(() => setOpen(null)) }}>Đã hết lỗi, đóng báo cáo</button></>}>
+          <p className="m-0">Lỗi đã hết thật chưa? Sau khi đóng báo cáo “{confirm.title}”, bộ phận kỹ thuật sẽ không xử lý tiếp và thao tác này không hoàn tác được.</p>
+        </Modal>)}
     </div>)
 }
 
@@ -220,14 +243,11 @@ export default function IncidentHelp() {
   const tab = sp.get('tab') === 'mine' ? 'mine' : 'report'
   const go = (t: string) => setSp(t === 'report' ? {} : { tab: t }, { replace: true })
   return (
-    <div className="flex flex-col gap-6">
-      <div className="ih-hero">
-        <span className="ih-hero-ic"><Siren size={28} /></span>
-        <div className="min-w-0 flex-1"><h1 className="rd-h2 !text-[1.8em] !mb-1">Gặp sự cố?</h1><p className="rd-sub !mb-0">Mô tả lỗi, làm theo hướng dẫn từng bước. Nếu không được, bộ phận kỹ thuật sẽ hỗ trợ bạn.</p></div>
-      </div>
+    <div className="flex flex-col gap-5 max-w-[860px] mx-auto w-full">
+      <h1 className="rd-h2 !text-[1.6em] !mb-0">Báo lỗi</h1>
       <div className="flex gap-2.5 flex-wrap">
-        <button className={clsx('rd-btn sm', tab !== 'report' && 'secondary')} onClick={() => go('report')}><LifeBuoy size={17} />Báo sự cố</button>
-        <button className={clsx('rd-btn sm', tab !== 'mine' && 'secondary')} onClick={() => go('mine')}><ListChecks size={17} />Sự cố của tôi</button>
+        <button className={clsx('rd-btn sm', tab !== 'report' && 'secondary')} onClick={() => go('report')}><LifeBuoy size={17} />Báo lỗi mới</button>
+        <button className={clsx('rd-btn sm', tab !== 'mine' && 'secondary')} onClick={() => go('mine')}><ListChecks size={17} />Lỗi tôi đã báo</button>
       </div>
       {tab === 'report' ? <ReportTab onReported={() => go('mine')} /> : <MineTab />}
     </div>)

@@ -1,5 +1,5 @@
 import { ReactElement, useEffect } from 'react'
-import { usePersona } from './lib/persona'
+import { useAdminOffice, usePersona } from './lib/persona'
 import { toast } from './store/ui'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/layout/Layout'
@@ -27,6 +27,16 @@ import { AdminSettings, Audit, Connection, Users } from './pages/Admin'
 import DataHealth from './pages/DataHealth'
 import DataTransfer from './pages/DataTransfer'
 import Devices from './pages/Devices'
+import Executive from './pages/Executive'
+import HealthPage from './pages/ceo/Health'
+import KeyPeoplePage from './pages/ceo/KeyPeople'
+import ValuePage from './pages/ceo/ValuePage'
+import BlindSpotsPage from './pages/ceo/BlindSpots'
+import DirectivesPage from './pages/ceo/Directives'
+import KnowledgeFlowPage from './pages/ceo/KnowledgeFlow'
+import WeeklyPage from './pages/ceo/Weekly'
+import FlowNotice from './components/FlowNotice'
+import MyAssistant from './components/MyAssistant'
 // Giao diện Người đọc (thư viện tri thức đơn giản)
 import ReaderLayout from './reader/ReaderLayout'
 import { ReaderBrowse, ReaderHome, ReaderList, ReaderMe, ReaderSearch } from './reader/Pages'
@@ -38,6 +48,8 @@ import ReaderMemory from './reader/Memory'
 import { AdminTranscribePage, ReaderTranscribePage } from './components/Transcribe'
 import { CompareDocs } from './pages/KnowledgePages'
 import ImportHub from './pages/ImportHub'
+import Drive from './pages/Drive'
+import AdminHub from './pages/AdminHub'
 import WebSources from './pages/WebSources'
 import { AdminAutofillPage, ReaderAutofillPage } from './components/Autofill'
 import { useUiMode } from './reader/common'
@@ -49,6 +61,13 @@ import FieldAsk from './field/FieldAsk'
 import FieldReport from './field/FieldReport'
 import FieldGuides from './field/FieldGuides'
 import FieldFarm from './field/FieldFarm'
+import AskExperts from './pages/AskExperts'
+import CaptureList from './pages/capture/CaptureList'
+import CaptureSession from './pages/capture/CaptureSession'
+import MyPath from './pages/onboarding/MyPath'
+import OnboardingPaths from './pages/onboarding/Paths'
+import ControlledDocs from './pages/ControlledDocs'
+import { MyQuestions } from './components/chat/AskExpert'
 
 function Guard({ cap, children }: { cap: Cap; children: ReactElement }) {
   const user = useAuth((s) => s.user)
@@ -70,7 +89,11 @@ function useApplyPersona() {
         toast.info(persona === 'manager' ? 'Tài khoản này là tài khoản người dùng, không phải quản lý.' : `Tài khoản này thuộc khối ${user.audience === 'field' ? 'Sản xuất' : 'Văn phòng'}. Muốn đổi hãy nhờ quản trị viên.`)
         usePersona.getState().setPersona(user.audience)
       }
-    } else useUiMode.getState().setSimple(persona === 'office')
+    } else if (user.role === 'admin') {
+      // Admin luôn vào giao diện Quản lý; lựa chọn cũ còn lưu trên máy không còn tác dụng
+      useAdminOffice.getState().set(false)
+      useUiMode.getState().setSimple(false)
+    } else useUiMode.getState().setSimple(user.role !== 'ceo' && persona === 'office')
   }, [user?.id]) // eslint-disable-line
 }
 
@@ -78,15 +101,20 @@ export default function App() {
   const user = useAuth((s) => s.user)
   const simpleMode = useUiMode((s) => s.simple)
   const persona = usePersona((s) => s.persona)
+  const adminOffice = useAdminOffice((s) => s.on)
   const isReader = user?.role === 'reader'
   // Khối làm việc: tài khoản Người đọc theo khối lưu trên máy chủ (chưa có thì lấy lựa chọn "Bạn là ai?" lúc mở ứng dụng);
   // tài khoản quản lý chọn "Sản xuất" / "Văn phòng" thì vào giao diện tương ứng, chọn "Quản lý" thì vào giao diện quản lý.
   const pick = persona === 'office' || persona === 'field' ? persona : null
   const audience = isReader ? user?.audience || pick : null
   const needAudience = !!user && isReader && !audience
-  const field = !!user && (isReader ? audience === 'field' : persona === 'field')
+  // Giám đốc luôn dùng giao diện quản lý: các giao diện kia có nút tải lên và báo sự cố mà vai trò này không có
+  const isCeo = user?.role === 'ceo'
+  // Admin luôn dùng giao diện Quản lý, chỉ xem thử Văn phòng trong phiên (useAdminOffice), không vào Sản xuất theo lựa chọn trên máy
+  const isAdmin = user?.role === 'admin'
+  const field = !!user && !isCeo && !isAdmin && (isReader ? audience === 'field' : persona === 'field')
   // Người đọc luôn dùng giao diện đơn giản; vai trò khác có thể bật từ menu.
-  const simple = !!user && (isReader || simpleMode)
+  const simple = !!user && !isCeo && (isReader || (isAdmin ? adminOffice : simpleMode))
   useApplyPersona()
   const g = (cap: Cap, el: ReactElement) => <Guard cap={cap}>{el}</Guard>
   return (
@@ -106,7 +134,13 @@ export default function App() {
               <Route path="items/:id" element={<ReaderRead />} />
               <Route path="read/:id" element={<ReaderRead />} />
               <Route path="thong-bao" element={<NotificationsPage reader />} />
+              <Route path="lo-trinh" element={<MyPath variant="field" />} />
               <Route path="su-co" element={<Navigate to="/bao-hong" replace />} />
+              <Route path="rut-tri-thuc" element={<CaptureList />} />
+              <Route path="rut-tri-thuc/:id" element={<CaptureSession />} />
+              <Route path="chi-dao" element={<DirectivesPage />} />
+              <Route path="tro-ly" element={<div className="flex flex-col gap-5"><h1 className="fd-title">Trợ lý của tôi</h1><MyAssistant variant="field" /><section className="flex flex-col gap-3"><h2 className="fd-cap">Câu hỏi của tôi</h2><MyQuestions variant="field" /></section></div>} />
+              <Route path="connection" element={<Navigate to="/tro-ly" replace />} />
             </Route>
           ) : simple ? (
             <Route element={<ReaderLayout />}>
@@ -125,10 +159,16 @@ export default function App() {
               <Route path="transcribe" element={<ReaderTranscribePage />} />
               <Route path="autofill" element={<ReaderAutofillPage />} />
               <Route path="compare" element={<ReaderCompare />} />
-              <Route path="them-tai-lieu" element={<ImportHub reader />} />
+              <Route path="them-tai-lieu" element={<Navigate to="/" replace />} />
+              <Route path="kho-tep" element={g('admin', <Drive />)} />
               <Route path="memory" element={<ReaderMemory />} />
               <Route path="su-co" element={<IncidentHelp />} />
+              <Route path="rut-tri-thuc" element={<CaptureList />} />
+              <Route path="rut-tri-thuc/:id" element={<CaptureSession />} />
+              <Route path="chi-dao" element={<DirectivesPage />} />
               <Route path="thong-bao" element={<NotificationsPage reader />} />
+              <Route path="lo-trinh" element={<MyPath variant="reader" />} />
+              <Route path="connection" element={<Navigate to="/me?tab=ai" replace />} />
             </Route>
           ) : (
             <Route element={user ? <Layout /> : <Navigate to="/login" replace />}>
@@ -136,7 +176,9 @@ export default function App() {
               <Route path="notifications" element={<NotificationsPage />} />
               <Route path="items" element={<Items />} />
               <Route path="items/new" element={g('write', <ItemForm />)} />
+              <Route path="quan-tri" element={<AdminHub />} />
               <Route path="import-knowledge" element={g('write', <ImportHub />)} />
+              <Route path="kho-tep" element={g('admin', <Drive />)} />
               <Route path="transcribe" element={g('ask', <AdminTranscribePage />)} />
               <Route path="autofill" element={g('ask', <AdminAutofillPage />)} />
               <Route path="web-sources" element={g('moderate', <WebSources />)} />
@@ -156,6 +198,12 @@ export default function App() {
               <Route path="agents/:id/chat" element={g('ask', <AgentChat />)} />
               <Route path="agents/:id/edit" element={g('ask', <AgentForm />)} />
               <Route path="reviews" element={g('moderate', <ReviewQueue />)} />
+              <Route path="hoi-nguoi-biet" element={g('ask', <AskExperts />)} />
+              <Route path="rut-tri-thuc" element={g('ask', <CaptureList />)} />
+              <Route path="rut-tri-thuc/:id" element={g('ask', <CaptureSession />)} />
+              <Route path="tai-lieu-kiem-soat" element={g('audit', <ControlledDocs />)} />
+              <Route path="lo-trinh" element={g('learn', <MyPath />)} />
+              <Route path="lo-trinh-nhan-vien" element={g('moderate', <OnboardingPaths />)} />
               <Route path="tasks" element={<Tasks />} />
               <Route path="incidents" element={<IncidentCenter />} />
               <Route path="runbooks/import" element={g('write', <RunbookImport />)} />
@@ -163,7 +211,15 @@ export default function App() {
               <Route path="costs" element={<Navigate to="/reports?tab=cost" replace />} />
               <Route path="benchmarks" element={<Navigate to="/reports?tab=bench" replace />} />
               <Route path="reports" element={g('report', <Reports />)} />
-              <Route path="audit" element={g('moderate', <Audit />)} />
+              <Route path="audit" element={g('audit', <Audit />)} />
+              <Route path="dieu-hanh" element={g('executive', <Executive />)} />
+              <Route path="ban-tin" element={g('executive', <WeeklyPage />)} />
+              <Route path="luong-tri-thuc" element={g('command', <KnowledgeFlowPage />)} />
+              <Route path="suc-khoe" element={g('command', <HealthPage />)} />
+              <Route path="nguoi-chu-chot" element={g('command', <KeyPeoplePage />)} />
+              <Route path="gia-tri" element={g('command', <ValuePage />)} />
+              <Route path="diem-mu" element={g('command', <BlindSpotsPage />)} />
+              <Route path="chi-dao" element={<DirectivesPage />} />
               <Route path="tags" element={<Tags />} />
               <Route path="synonyms" element={<Synonyms />} />
               <Route path="spaces" element={<Spaces />} />
@@ -180,6 +236,7 @@ export default function App() {
         </Routes>
       </HashRouter>
       <OfflineBanner /><Toasts />
+      <FlowNotice />
       <ConfirmHost />
     </>
   )

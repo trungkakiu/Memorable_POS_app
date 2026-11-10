@@ -164,7 +164,7 @@ export default function Login() {
             <h1 className="text-5xl font-black leading-tight m-0">Quản lý tri thức<br />của công ty.</h1>
             <p className="text-white/80 text-lg mt-5 max-w-lg">Duyệt tài liệu, quản lý người dùng và khối làm việc, theo dõi sự cố, xem báo cáo sử dụng và chi phí AI.</p>
           </>) : (<>
-            <h1 className="text-5xl font-black leading-tight m-0">Tài liệu công ty.<br />Hỏi là có.<br />Đúng bản đã duyệt.</h1>
+            <h1 className="text-5xl font-black leading-tight m-0">Tài liệu công ty.<br />Tra cứu nhanh.<br />Đúng bản đã duyệt.</h1>
             <p className="text-white/80 text-lg mt-5 max-w-lg">Điền giấy tờ, tra quy định, ghi âm cuộc họp thành chữ. Hỏi trợ lý bằng tiếng Việt, gửi ảnh hay tệp để hỏi.</p>
           </>)}
         </div>
@@ -175,8 +175,7 @@ export default function Login() {
           <div className="login-who"><PIco size={18} /><span className="flex-1 min-w-0 truncate">Nhóm công việc: <b>{PERSONA_LABEL[persona]}</b></span>
             <button type="button" className="btn ghost sm" onClick={() => setPersona(null)}>Đổi nhóm</button></div>
           <div>
-            {persona !== 'manager' && <Seg sm value={mode} onChange={(m) => { setMode(m); setErr('') }} options={[{ value: 'in', label: 'Đăng nhập' }, { value: 'up', label: 'Đăng ký' }]} />}
-            <h2 className="mt-4 mb-0 text-3xl font-black text-brand-700">{mode === 'in' ? 'Đăng nhập' : 'Tạo tài khoản'}</h2>
+            <h2 className="m-0 text-3xl font-black text-brand-700">{mode === 'in' ? 'Đăng nhập' : 'Tạo tài khoản'}</h2>
             <p className="text-muted mt-1 mb-0">{mode === 'in' ? (persona === 'manager' ? 'Dùng tài khoản quản lý được cấp' : 'Nhập email và mật khẩu được cấp') : 'Sau khi gửi, quản trị viên duyệt thì bạn mới đăng nhập được'}</p>
           </div>
           {mode === 'up' && (
@@ -193,8 +192,10 @@ export default function Login() {
           </div>
           {err && <div className="bg-red-50 text-red-700 border border-red-200 rounded-lg px-3 py-2 text-sm font-semibold">{err}</div>}
           <button className="btn lg block" disabled={!canGo}>{busy ? 'Đang xử lý…' : mode === 'in' ? 'Đăng nhập' : 'Gửi đăng ký'}</button>
-          {mode === 'in' && <p className="m-0 text-center text-sm text-muted">Quên mật khẩu? Hãy nhờ quản trị viên đặt lại.</p>}
-          {srvBlock}
+          {mode === 'in' && <p className="m-0 text-center text-sm text-muted">Quên mật khẩu? Vui lòng liên hệ quản trị viên.</p>}
+          {persona !== 'manager' && <p className="m-0 text-center text-sm text-muted">{mode === 'in' ? 'Chưa có tài khoản? ' : 'Đã có tài khoản? '}
+            <button type="button" className="bg-transparent border-0 p-0 font-bold text-brand-700 cursor-pointer" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr('') }}>{mode === 'in' ? 'Đăng ký' : 'Đăng nhập'}</button></p>}
+          {(persona === 'manager' || err) && srvBlock}
         </form>
       </div>
     </div>

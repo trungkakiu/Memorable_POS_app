@@ -5,7 +5,7 @@ import { Download, MessageSquareWarning, FilePlus2 } from 'lucide-react'
 import { fmtMinutes } from '../lib/incident'
 import { download, useGet } from '../lib/api'
 import { COST_ITEM, dt, money, num, pct, todayStr, WORK_TYPE } from '../lib/format'
-import { DateRange, Empty, PageHeader, Pill, Seg, Stat } from '../components/ui'
+import { DateRange, Empty, PageHeader, Pill, Seg, Stat, TabBar } from '../components/ui'
 import { ErrorBox, Loading, Section } from '../components/shared'
 import { toast } from '../store/ui'
 import { Pager } from '../components/shared'
@@ -17,7 +17,7 @@ const TABS: Tab[] = ['kpi', 'time', 'cost', 'bench', 'ai', 'fresh', 'gaps']
 // Tên chỉ số bằng lời thường (mã K1–K6 chỉ dùng nội bộ trong API)
 export const KPI_NAME = {
   K1: 'Thời gian làm xong tác vụ mẫu', K2: 'Tìm kiếm có ích', K3: 'Thời gian khắc phục sự cố: có và không có quy trình',
-  K4: 'Câu lệnh AI đã kiểm thử đạt', K5: 'Người dùng hoạt động hằng tuần', K6: 'Bài còn trong hạn rà soát',
+  K4: 'Câu lệnh AI đã kiểm thử đạt', K5: 'Người dùng hoạt động hằng tuần', K6: 'Bài còn trong hạn kiểm tra lại',
 }
 type K3Row = { error_group: string; median_minutes_with_runbook: number | null; median_minutes_without_runbook: number | null; incidents_with_runbook: number; incidents_without_runbook: number; reduction: number | null }
 type FeedbackRow = { reason: string | null; created_at: string; session_id?: string | null }
@@ -55,9 +55,9 @@ export default function Reports() {
   const ranged = tab === 'kpi' || tab === 'time' || tab === 'cost' || tab === 'gaps'
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Báo cáo & chỉ số" subtitle="Dành cho kiểm duyệt viên, quản trị và người bảo trợ" />
+      <PageHeader title="Báo cáo & chỉ số" subtitle="Dành cho kiểm duyệt viên, quản trị, người bảo trợ và giám đốc" />
       <div className="card !p-3 flex items-center justify-between gap-3 flex-wrap">
-        <Seg value={tab} onChange={setTab} options={[{ value: 'kpi', label: 'Chỉ số' }, { value: 'time', label: 'Giờ công' }, { value: 'cost', label: 'Sổ chi phí' }, { value: 'bench', label: 'Đo tác vụ mẫu' }, { value: 'ai', label: 'Chi phí AI' }, { value: 'fresh', label: 'Hạn rà soát' }, { value: 'gaps', label: 'Khoảng trống tìm kiếm' }]} />
+        <TabBar value={tab} onChange={setTab} options={[{ value: 'kpi', label: 'Chỉ số' }, { value: 'fresh', label: 'Hạn kiểm tra lại' }, { value: 'gaps', label: 'Câu hỏi chưa có tài liệu' }, { value: 'time', label: 'Giờ công' }, { value: 'ai', label: 'Chi phí AI' }, { value: 'cost', label: 'Sổ chi phí' }, { value: 'bench', label: 'Đo tác vụ mẫu' }]} />
         {ranged && <div className="flex gap-3 items-center flex-wrap"><DateRange value={range} onChange={setRange} />{tab === 'kpi' && <input className="input !w-36 !py-1.5" placeholder="Lọc theo đợt đo" title="Tên đợt đo thời gian làm tác vụ mẫu, VD: truoc-khi-dung" value={batch} onChange={(e) => setBatch(e.target.value)} />}</div>}
       </div>
       {tab === 'kpi' && <Kpi q={q} />}{tab === 'time' && <TimeReport q={q} />}{tab === 'cost' && <><CostReport q={q} /><Costs embedded /></>}{tab === 'bench' && <Benchmarks embedded />}{tab === 'ai' && <AiUsage />}{tab === 'fresh' && <Fresh />}{tab === 'gaps' && <Gaps q={q} />}
@@ -90,7 +90,7 @@ function Kpi({ q }: { q: Record<string, unknown> }) {
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard label={KPI_NAME.K2} k={data.K2_search_helpful} hint="lượt tìm được đánh giá có ích" />
         <KpiCard label={KPI_NAME.K5} k={data.K5_weekly_active_users} hint="người dùng có hoạt động trong tuần" />
-        <KpiCard label={KPI_NAME.K6} k={data.K6_fresh_owned_items} hint="bài còn trong hạn rà soát" />
+        <KpiCard label={KPI_NAME.K6} k={data.K6_fresh_owned_items} hint="bài còn trong hạn kiểm tra lại" />
         <KpiCard label={KPI_NAME.K4} k={data.K4_prompts_with_passing_tests} hint="câu lệnh AI có kiểm thử đạt" />
       </div>
       <div className="grid xl:grid-cols-2 gap-5">
@@ -145,7 +145,7 @@ function Fresh() {
   if (loading && !data) return <Loading />
   if (error) return <ErrorBox error={error} onRetry={reload} />
   if (!data) return null
-  const groups: [string, string, FreshRow[], 'bad' | 'warn' | 'gray'][] = [['Quá hạn rà soát', 'overdue', data.overdue, 'bad'], ['Sắp đến hạn', 'due_soon', data.due_soon, 'warn'], ['Mục mồ côi (không có người sở hữu hoạt động)', 'orphaned', data.orphaned, 'gray'], ['Chờ duyệt quá 5 ngày', 'q', data.review_queue_older_than_5_days, 'bad']]
+  const groups: [string, string, FreshRow[], 'bad' | 'warn' | 'gray'][] = [['Quá hạn kiểm tra lại', 'overdue', data.overdue, 'bad'], ['Sắp đến hạn', 'due_soon', data.due_soon, 'warn'], ['Mục mồ côi (không có người sở hữu hoạt động)', 'orphaned', data.orphaned, 'gray'], ['Chờ duyệt quá 5 ngày', 'q', data.review_queue_older_than_5_days, 'bad']]
   return (<>
     <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">{groups.map(([l, k, rows]) => <Stat key={k} label={l.split(' (')[0]} value={rows.length} />)}</div>
     <div className="grid xl:grid-cols-2 gap-5">{groups.map(([l, k, rows, tone]) => (

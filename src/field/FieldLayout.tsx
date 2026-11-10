@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { Bell, Home, LayoutDashboard, LogOut, Mic, Siren, Sprout } from 'lucide-react'
+import { ArrowLeft, Bell, Bot, Home, LayoutDashboard, LogOut, Mic, Route as RouteIcon, Siren, Sprout } from 'lucide-react'
 import { Sheet, SheetRow } from '../components/Sheet'
 import { useAuth } from '../store/auth'
 import { useNotices } from '../store/notices'
@@ -11,13 +11,14 @@ import { useReaderUi, useUiMode } from '../reader/common'
 import { usePersona } from '../lib/persona'
 import { useWorkspace } from '../reader/workspace'
 import { stopSpeak } from './speak'
+import { useMyOnboarding } from '../components/onboarding/MyPathBlock'
 
 // Ba cỡ chữ để chọn, mặc định "Vừa"
 const SIZES = [{ l: 'Nhỏ', v: 1.06 }, { l: 'Vừa', v: 1.2 }, { l: 'Lớn', v: 1.36 }]
 
-function Tab({ to, icon, label, badge }: { to: string; icon: ReactNode; label: string; badge?: number }) {
+function Tab({ to, icon, label, badge, also }: { to: string; icon: ReactNode; label: string; badge?: number; also?: boolean }) {
   const nav = useNavigate(); const loc = useLocation()
-  const on = to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to)
+  const on = also || (to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(to))
   return (
     <button className={clsx(on && 'on')} onClick={() => nav(to)} aria-current={on ? 'page' : undefined}>
       <span className="ico">{icon}{!!badge && <i className="bdg">{badge > 99 ? '99+' : badge}</i>}</span>{label}
@@ -33,6 +34,10 @@ export default function FieldLayout() {
   const unread = useNotices((s) => s.unread)
   const refresh = useNotices((s) => s.refresh)
   const [menu, setMenu] = useState(false)
+  // Lộ trình: tab dưới chỉ hiện khi có lộ trình được giao; menu tài khoản luôn có lối vào
+  const [paths] = useMyOnboarding()
+  const hasPath = (paths?.length ?? 0) > 0
+  const onPath = loc.pathname === '/lo-trinh' || new URLSearchParams(loc.search).get('from') === 'lo-trinh'
   useEffect(() => { init(user.id) }, [user.id]) // eslint-disable-line
   // Lần đầu dùng khối Sản xuất trên máy này: chữ mặc định "Vừa" (lớn hơn giao diện văn phòng)
   useEffect(() => { try { if (localStorage.getItem('memorable.reader.scale') === null) setScale(1.2) } catch { /* bỏ qua */ } }, []) // eslint-disable-line
@@ -47,11 +52,16 @@ export default function FieldLayout() {
         <button className="fd-brand" onClick={() => nav('/')} aria-label="Về trang chủ"><span className="mark"><Sprout size={22} /></span><span>Memorable</span></button>
         <button className="fd-me" onClick={() => setMenu(true)} aria-label="Tài khoản và cỡ chữ"><span className="av">{user.name.trim().charAt(0).toUpperCase()}</span></button>
       </header>
-      <main className="fd-main"><div className="fd-wrap"><Outlet /></div></main>
+      <main className="fd-main"><div className="fd-wrap">
+        {/* Trang Lộ trình (pages/onboarding không có nút quay lại): thêm hàng quay lại ở khung */}
+        {loc.pathname === '/lo-trinh' && <button type="button" className="fd-back" onClick={() => (loc.key === 'default' ? nav('/') : nav(-1))}><ArrowLeft size={22} />Quay lại</button>}
+        <Outlet />
+      </div></main>
       <nav className="fd-tabbar" aria-label="Việc chính">
-        <Tab to="/" icon={<Home size={26} />} label="Trang chủ" />
+        <Tab to="/" icon={<Home size={26} />} label="Trang chủ" also={onPath && !hasPath} />
         <Tab to="/hoi" icon={<Mic size={26} />} label="Hỏi" />
         <Tab to="/bao-hong" icon={<Siren size={26} />} label="Báo hỏng" />
+        {hasPath && <Tab to="/lo-trinh" icon={<RouteIcon size={26} />} label="Lộ trình" also={onPath} />}
         <Tab to="/thong-bao" icon={<Bell size={26} />} label="Tin mới" badge={unread} />
       </nav>
       {menu && (
@@ -60,6 +70,8 @@ export default function FieldLayout() {
             <span className="cap">Cỡ chữ</span>
             {SIZES.map((s) => <button key={s.l} role="radio" aria-checked={current.l === s.l} className={clsx(current.l === s.l && 'on')} onClick={() => setScale(s.v)} style={{ fontSize: `${s.v}em` }}>{s.l}</button>)}
           </div>
+          <SheetRow icon={<RouteIcon size={24} />} label="Lộ trình của tôi" hint="Tài liệu cần đọc khi mới vào làm" onClick={() => { setMenu(false); nav('/lo-trinh') }} />
+          <SheetRow icon={<Bot size={24} />} label="Trợ lý của tôi" hint="Cách trả lời, cấp kiến thức" onClick={() => { setMenu(false); nav('/tro-ly') }} />
           {user.role !== 'reader' && <SheetRow icon={<LayoutDashboard size={24} />} label="Giao diện quản lý" hint="Chuyển về màn hình dành cho quản lý" onClick={() => { usePersona.getState().setPersona('manager'); useUiMode.getState().setSimple(false) }} />}
           <SheetRow tone="danger" icon={<LogOut size={24} />} label="Đăng xuất" onClick={() => { logout(); nav('/login') }} />
         </Sheet>)}

@@ -1,0 +1,42 @@
+// Giao diện quản trị: phóng to đồng đều cả chữ, nút và khoảng cách (Layout gắn lớp ui-admin lên thẻ html).
+// Đổi độ phóng to ở biến $zoom. Chỉ áp dụng từ 1280px trở lên: màn hình hẹp hơn cần giữ chỗ cho nội dung.
+// CSS zoom cũng nhân cả đơn vị vh, nên các chiều cao tính theo màn hình phải chia lại để không tràn.
+$zoom: 1.15;
+
+// Menu "Thêm" dùng chung (components/ui MoreMenu)
+.more-menu { position: fixed; z-index: 90; width: 230px; padding: 5px; background: #fff; border: 1px solid #e6e0f2; border-radius: 7px; box-shadow: 0 18px 44px -14px rgba(50, 20, 110, .45);
+  button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; background: none; border-radius: 4px; text-align: left; font-size: 14px; font-family: inherit; color: #1c2030; cursor: pointer;
+    &:hover:not(:disabled) { background: #f4effe; }
+    &:disabled { opacity: .45; cursor: not-allowed; }
+    &.on { background: #f4effe; font-weight: 700; }
+    &.danger { color: #d92d20; }
+  }
+  // Điện thoại: vùng bấm tối thiểu 44px
+  @media (max-width: 640px) { button { min-height: 44px; } }
+}
+
+@media (min-width: 1280px) {
+  html.ui-admin {
+    zoom: $zoom;
+
+    // Thanh bên: chia lại để sau khi phóng to rộng khoảng 240px, thu gọn 64px, ô bấm 39px, chữ 15px (xem _overview.scss)
+    .sidebar { width: 209px; }
+    .sidebar.sb-collapsed { width: 56px; }
+    .sb-nav { padding: 9px 8px; }
+    .sb-group + .sb-group { margin-top: 12px; }
+    .sb-group-name { padding: 0 8px 4px; font-size: 10.5px; }
+    .sb-item { min-height: 34px; padding: 0 9px; gap: 10px; font-size: 13px; border-radius: 7px; }
+    .sb-ico { width: 20px; height: 20px;
+      svg { width: 17px; height: 17px; } }
+    .sb-bdg { min-width: 19px; height: 19px; padding: 0 6px; font-size: 11px; line-height: 19px; }
+    .sb-foot { padding: 5px 8px; }
+    .sb-item.on::before { left: -8px; }
+    .sidebar.sb-collapsed { .sb-nav, .sb-foot { padding-inline: 7px; } .sb-item.on::before { left: -7px; } }
+
+    .modal { max-height: calc(100vh / #{$zoom} - 48px); }
+    .chat-panel { height: min(620px, calc(100vh / #{$zoom} - 120px)); }
+    .chat-page { height: calc(100dvh / #{$zoom} - 64px - 40px); }
+    .af-lib { max-height: calc(100vh / #{$zoom} - 140px); }
+    .dv { height: calc(100vh / #{$zoom} - 110px); }
+  }
+}

@@ -5,7 +5,7 @@
 // =====================================================================
 
 // Nút "Xem thêm N … / Thu gọn" dùng cho mọi danh sách dài
-.more-toggle { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 3px 10px; border: 1px dashed $brand-line; border-radius: 999px;
+.more-toggle { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 3px 10px; border: 1px dashed $brand-line; border-radius: 7px;
   background: #fff; color: $brand-dark; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
   &:hover { background: $brand-soft; border-style: solid; } }
 .rd .more-toggle { font-size: .82em; padding: 5px 12px; }

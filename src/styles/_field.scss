@@ -309,3 +309,7 @@ html.kb-open .fd-tabbar { display: none; }
 // Màn đăng nhập của nhóm Văn phòng và Quản lý (bố cục máy tính): dòng "Nhóm công việc" và cài đặt kết nối
 .login-who { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 7px; background: $brand-tint; border: 1px solid $brand-line; color: $brand-dark; font-size: .92em; }
 .login-srv { border-top: 1px solid $line; padding-top: 12px; }
+
+// Hàng "Quay lại" ở khung Sản xuất cho trang không tự có (VD Lộ trình của tôi) — field/FieldLayout.tsx
+.fd-shell .fd-back { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 48px; margin: -6px 0 4px -10px; padding: 0 12px; border: 0; border-radius: 7px; background: none; font: inherit; font-size: .95em; font-weight: 700; color: var(--fd-green-d, #14532d); cursor: pointer;
+  &:active { background: rgba(0, 0, 0, .05); } }

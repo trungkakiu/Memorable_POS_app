@@ -67,7 +67,7 @@ export function ServerFileAsk() {
     for (const f of list) { const bad = checkFile(f); if (bad) toast.warn(`${f.name}: ${bad}`); else ok.push(f) }
     setFiles((cur) => {
       const merged = [...cur, ...ok.filter((f) => !cur.some((c) => c.name === f.name && c.size === f.size))]
-      if (merged.length > MAX) toast.warn(`Mỗi lần chỉ gửi được ${MAX} tệp — mình giữ ${MAX} tệp đầu.`)
+      if (merged.length > MAX) toast.warn(`Mỗi lần chỉ gửi được ${MAX} tệp — hệ thống giữ ${MAX} tệp đầu.`)
       return merged.slice(0, MAX)
     })
   }

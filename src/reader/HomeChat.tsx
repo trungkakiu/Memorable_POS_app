@@ -19,17 +19,18 @@ import { TYPE_ICON } from './common'
 import { queueTemplate, takeQueued } from './fileQueue'
 import { isTemplateName } from '../components/Autofill'
 
+type ItemType = keyof typeof TYPE_ICON
 type Where = 'documents' | 'hybrid' | 'web'
 const MODES: { k: Where; icon: ReactNode; t: string; d: string; feature: string }[] = [
   { k: 'documents', icon: <BookOpen size={16} />, t: 'Tài liệu công ty', d: 'Chỉ trả lời từ tài liệu công ty đã duyệt, luôn kèm bài gốc', feature: 'ask' },
-  { k: 'hybrid', icon: <Lightbulb size={16} />, t: 'Hỏi rộng', d: 'Tài liệu công ty trước; thiếu thì thêm hiểu biết chung, có ghi rõ phần nào là hiểu biết chung', feature: 'ask_hybrid' },
-  { k: 'web', icon: <Globe2 size={16} />, t: 'Trên mạng', d: 'Tìm trên Internet, ưu tiên trang của cơ quan nhà nước, luôn ghi nguồn', feature: 'web_search' },
+  { k: 'hybrid', icon: <Lightbulb size={16} />, t: 'Kèm kiến thức chung', d: 'Tài liệu công ty trước; thiếu thì thêm hiểu biết chung, có ghi rõ phần nào là hiểu biết chung', feature: 'ask_hybrid' },
+  { k: 'web', icon: <Globe2 size={16} />, t: 'Tìm trên Internet', d: 'Tìm trên Internet, ưu tiên trang của cơ quan nhà nước, luôn ghi nguồn', feature: 'web_search' },
 ]
 const STARTERS: Record<'text' | 'web' | 'file', { icon: ReactNode; t: string }[]> = {
   text: [
-    { icon: <Wrench size={17} />, t: 'Máy in không in được thì làm thế nào?' },
-    { icon: <ListChecks size={17} />, t: 'Quy trình xử lý khi hệ thống báo lỗi timeout?' },
-    { icon: <FileText size={17} />, t: 'Hướng dẫn sao lưu dữ liệu hằng ngày' },
+    { icon: <Wrench size={17} />, t: 'Máy sấy báo lỗi thì xử lý thế nào?' },
+    { icon: <ListChecks size={17} />, t: 'Quy trình sấy gồm những bước nào?' },
+    { icon: <FileText size={17} />, t: 'Tiêu chuẩn đóng gói sản phẩm là gì?' },
     { icon: <ScanText size={17} />, t: 'Gửi ảnh chụp lỗi hoặc giấy tờ để hỏi' },
   ],
   web: [
@@ -45,7 +46,8 @@ const STARTERS: Record<'text' | 'web' | 'file', { icon: ReactNode; t: string }[]
   ],
 }
 
-export default function HomeChat() {
+/** manager: đặt trong giao diện Quản lý, nơi không có trang /browse và /my-file của giao diện Văn phòng */
+export default function HomeChat({ manager = false }: { manager?: boolean }) {
   const nav = useNavigate()
   const chat = useChat()
   const { msgs, busy, mode, setMode, status, policy, setPolicy, deep, setDeep, webScope, setWebScope, fileCtx, removeFileCtx, clearFileCtx, newConversation, clear, openLearned } = chat
@@ -58,6 +60,7 @@ export default function HomeChat() {
   // Câu hỏi mẫu lấy từ các bài mới cập nhật trong kho (không gợi ý chuyện kho không có)
   const [recent, setRecent] = useState<{ title: string; type: string }[]>([])
   useEffect(() => { get<{ items: { title: string; type: string }[] }>('/items', { limit: 3, sort: 'updated' }).then((r) => setRecent(r.items)).catch(() => undefined) }, [])
+  const [docs, setDocs] = useState<{ id: number; title: string; type: ItemType }[]>([])
   const [menu, setMenu] = useState(false)
   const [showOpts, setShowOpts] = useState(false)
   const [view, setView] = useState<LocalFile | null>(null)
@@ -72,6 +75,8 @@ export default function HomeChat() {
   const withFiles = att.files.length > 0 || (fileCtx.length > 0 && !isWeb)
 
   useEffect(() => { void chat.loadStatus(); if (chat.agentId) chat.selectAgent(null); if (chat.open) chat.setOpen(false) }, []) // eslint-disable-line
+  // Mặc định tự chọn nguồn: tài liệu công ty trước, thiếu thì thêm hiểu biết chung có ghi rõ. Đổi nguồn nằm trong Tùy chọn.
+  useEffect(() => { if (mode === 'documents' || mode === 'general') setMode('hybrid') }, []) // eslint-disable-line
   useEffect(() => { if (mode === 'general') setMode('documents') }, [mode, setMode])
   useEffect(() => { if (status && !modes.some((x) => x.k === cur)) setMode('documents') }, [status]) // eslint-disable-line
   useEffect(() => { if (!empty) end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length, busy, empty])
@@ -87,8 +92,20 @@ export default function HomeChat() {
   useEffect(() => { const q0 = takeQueued(); if (q0?.files.length) { att.add(q0.files); pending.current = q0.question || '' } }, []) // eslint-disable-line
   useEffect(() => { if (pending.current !== null && att.files.length) { const t = pending.current; pending.current = null; void send(t) } }, [att.files.length]) // eslint-disable-line
 
+  // Gõ tên tài liệu là thấy bài để mở thẳng, không cần hỏi AI
+  useEffect(() => {
+    const s = q.trim()
+    if (s.length < 2 || att.files.length || isWeb) { setDocs([]); return }
+    const h = setTimeout(() => { get<{ results: { id: number; title: string; type: ItemType }[] }>('/search', { q: s, limit: 4 }).then((r) => setDocs(r.results || [])).catch(() => setDocs([])) }, 300)
+    return () => clearTimeout(h)
+  }, [q, att.files.length, isWeb])
+  const aiDown = !!status && !status.ready
+  const findDocs = (s: string) => nav(`/search?q=${encodeURIComponent(s)}`)
+
   async function send(textArg?: string, as: AskMode = cur) {
     if (busy || mic !== 'off') return
+    // AI không dùng được: chuyển sang tìm trong tài liệu thay vì để người dùng gặp lỗi
+    if (aiDown && !att.files.length && (textArg ?? q).trim().length >= 2) { findDocs((textArg ?? q).trim()); return }
     const t = (textArg ?? q).trim()
     const files = att.files
     const useFiles = files.length > 0 || (fileCtx.length > 0 && as !== 'web')
@@ -116,28 +133,30 @@ export default function HomeChat() {
     try { const f = await r.stop(); if (f) { const said = (await transcribeFile(f)).text.replace(/\s+/g, ' ').trim(); if (said) setQ((c) => (c ? `${c} ${said}` : said)); else toast.warn('Không nghe rõ lời nói. Hãy thử lại.') } } catch (e) { toast.error(sttError(e)) } finally { setMic('off'); ta.current?.focus() }
   }
 
+  const lastAsked = [...visible].reverse().find((m) => m.role === 'user')?.text?.trim() || ''
   const clip = (t: string) => (t.length > 58 ? `${t.slice(0, 57)}…` : t)
   const textStarters = recent.length
-    ? [...recent.map((i) => (i.type === 'runbook' ? { icon: <Wrench size={17} />, t: `Làm thế nào khi gặp: ${clip(i.title)}?` } : { icon: <FileText size={17} />, t: `Tóm tắt giúp mình: ${clip(i.title)}` })), STARTERS.text[3]]
+    ? [...recent.map((i) => (i.type === 'runbook' ? { icon: <Wrench size={17} />, t: `Làm thế nào khi gặp: ${clip(i.title)}?` } : { icon: <FileText size={17} />, t: `Tóm tắt nội dung bài: ${clip(i.title)}` })), STARTERS.text[3]]
     : STARTERS.text
   const starters = att.files.length || (fileCtx.length && !isWeb) ? STARTERS.file : isWeb ? STARTERS.web : textStarters
-  const placeholder = mic === 'on' ? 'Đang nghe… bấm ✓ khi nói xong' : mic === 'busy' ? 'AI đang chép lời…' : withFiles ? 'Hỏi về tệp…' : isWeb ? 'Hỏi điều cần tra cứu trên Internet…' : 'Hỏi trợ lý bất cứ điều gì, hoặc kéo thả ảnh, tệp vào đây…'
+  const placeholder = mic === 'on' ? 'Đang nghe… bấm ✓ khi nói xong' : mic === 'busy' ? 'AI đang chép lời…' : withFiles ? 'Hỏi về tệp…' : isWeb ? 'Hỏi điều cần tra cứu trên Internet…' : 'Nhập câu hỏi hoặc tên tài liệu'
   const tuned = policy !== 'auto' || deep || webScope !== 'balanced'
   const busyText = withFiles ? 'AI đang xem tệp của bạn…' : isWeb ? 'Đang tìm trên mạng và kiểm tra nguồn… (10–30 giây)' : 'Mình đang đọc tài liệu…'
 
   return (
     <section className={clsx('hc', !empty && 'active', att.over && 'over')} {...att.dropProps} aria-label="Trợ lý AI">
-      <div className="hc-top">
+      {!empty && <div className="hc-top">
         <span className="hc-badge"><Sparkles size={18} /></span>
-        <div className="min-w-0 flex-1"><b>Trợ lý AI</b><small>{withFiles ? 'Đang hỏi về tệp của bạn' : MODES.find((x) => x.k === cur)!.d}</small></div>
-        {!empty && <button className="hc-hb" onClick={newConversation} title="Bắt đầu hỏi chuyện khác (trợ lý quên các câu trước)"><RotateCcw size={15} /><span>Hỏi chuyện mới</span></button>}
-        {!empty && <button className="hc-hb icon" onClick={clear} title="Xóa cuộc trò chuyện" aria-label="Xóa cuộc trò chuyện"><Trash2 size={15} /></button>}
-      </div>
+        <div className="min-w-0 flex-1"><b>Trợ lý</b>{withFiles && <small>Đang hỏi về tệp của bạn</small>}</div>
+        <button className="hc-hb" onClick={newConversation} title="Bắt đầu hỏi chuyện khác (trợ lý quên các câu trước)"><RotateCcw size={15} /><span>Hỏi chuyện mới</span></button>
+        <button className="hc-hb icon" onClick={clear} title="Xóa cuộc trò chuyện" aria-label="Xóa cuộc trò chuyện"><Trash2 size={15} /></button>
+      </div>}
 
       {!empty && (
         <div className="hc-msgs">
           {visible.map((m) => <Bubble key={m.id} m={m} onOpen={(id) => nav(`/items/${id}`)} onSearch={(t) => nav(`/search?q=${encodeURIComponent(t)}`)} onAsk={(t, md) => void send(t, md)} />)}
           {busy && <div className="rd-bubble bot flex items-center gap-3 text-muted"><Loader2 size={20} className="animate-spin text-brand-500" />{busyText}</div>}
+          {!busy && visible[visible.length - 1]?.err && lastAsked && <button className="rd-btn secondary sm self-start" onClick={() => findDocs(lastAsked)}><Search size={16} />Tìm câu này trong tài liệu</button>}
           <div ref={end} />
         </div>)}
 
@@ -175,14 +194,11 @@ export default function HomeChat() {
                   <button role="menuitem" onClick={() => { setMenu(false); nav('/autofill') }}><Wand2 size={18} /><span><b>Điền giấy tờ</b><small>Đơn, hợp đồng, bảng kê: trợ lý điền giúp từ thông tin bạn đưa</small></span></button>
                   <button role="menuitem" onClick={() => { setMenu(false); nav('/transcribe') }}><AudioLines size={18} /><span><b>Ghi âm thành chữ</b><small>Biến ghi âm cuộc họp, cuộc gọi thành văn bản</small></span></button>
                   <button role="menuitem" onClick={() => { setMenu(false); nav('/compare') }}><GitCompare size={18} /><span><b>So sánh các bài</b><small>Bài nào đúng hơn?</small></span></button>
-                  <button role="menuitem" onClick={() => { setMenu(false); nav('/browse/type/prompt') }}><TYPE_ICON.prompt size={18} /><span><b>Câu lệnh AI mẫu</b><small>Điền thông tin rồi sao chép</small></span></button>
-                  <button role="menuitem" onClick={() => { setMenu(false); nav('/my-file/private') }}><Lock size={18} /><span><b>Đọc tệp riêng tư trên máy</b><small>Giấy tờ nhạy cảm: tệp không gửi đi nguyên vẹn</small></span></button>
+                  <button role="menuitem" onClick={() => { setMenu(false); nav(manager ? '/items?type=prompt' : '/browse/type/prompt') }}><TYPE_ICON.prompt size={18} /><span><b>Câu lệnh AI mẫu</b><small>Điền thông tin rồi sao chép</small></span></button>
+                  {!manager && <button role="menuitem" onClick={() => { setMenu(false); nav('/my-file/private') }}><Lock size={18} /><span><b>Đọc tệp riêng tư trên máy</b><small>Giấy tờ nhạy cảm: tệp không gửi đi nguyên vẹn</small></span></button>}
                 </div>)}
             </div>
-            {modes.length > 1 && (
-              <div className="hc-modes" role="radiogroup" aria-label="Trợ lý tìm câu trả lời ở đâu">
-                {modes.map((x) => <button key={x.k} role="radio" aria-checked={cur === x.k} className={clsx(cur === x.k && 'on')} onClick={() => setMode(x.k)} title={x.d}>{x.icon}<span>{x.t}</span></button>)}
-              </div>)}
+            <button className={clsx('fc-ico', (showOpts || tuned) && 'on')} aria-expanded={showOpts} onClick={() => setShowOpts(!showOpts)} aria-label="Tùy chọn nguồn trả lời" title="Tùy chọn nguồn trả lời"><SlidersHorizontal size={18} /></button>
             <div className="ml-auto flex items-center gap-2">
               {mic === 'off' ? <button className="fc-ico" onClick={() => void startMic()} title="Nói để nhập câu hỏi (AI chép lời)" aria-label="Nói thành chữ"><Mic size={19} /></button>
                 : <>{mic === 'on' && <button className="fc-ico" onClick={() => { rec.current?.cancel(); rec.current = null; setMic('off') }} aria-label="Hủy ghi âm"><X size={18} /></button>}
@@ -192,21 +208,27 @@ export default function HomeChat() {
           </div>
         </div>
 
-        <div className="ask-opts hc-opts">
-          {/* Tùy chọn nâng cao để sau một nút, người dùng thường không cần đụng tới */}
-          <button className={clsx('opt', (showOpts || tuned) && 'on')} aria-expanded={showOpts} onClick={() => setShowOpts(!showOpts)} title="Chọn nguồn trợ lý được dùng"><SlidersHorizontal size={14} />Tùy chọn{tuned && !showOpts ? ' (đã đổi)' : ''}</button>
+        {q.trim().length >= 2 && !withFiles && (
+          <div className="hc-docs">
+            {docs.map((d) => { const Ico = TYPE_ICON[d.type]; return <button key={d.id} onClick={() => nav(`/items/${d.id}`)}><Ico size={17} /><span>{d.title}</span></button> })}
+            <div className="hc-docs-foot">
+              <span>{aiDown ? 'Nhấn Enter để tìm trong tài liệu' : 'Nhấn Enter để hỏi trợ lý'}</span>
+              {!aiDown && <button onClick={() => findDocs(q.trim())}>Xem tất cả tài liệu phù hợp</button>}
+            </div>
+          </div>)}
+        {(showOpts || withFiles) && <div className="ask-opts hc-opts">
+          {showOpts && modes.length > 1 && <label className="opt sel" title="Trợ lý tìm câu trả lời ở đâu"><BookOpen size={14} />Nguồn:<select value={cur} onChange={(e) => setMode(e.target.value as Where)} aria-label="Nguồn trả lời">{modes.map((x) => <option key={x.k} value={x.k}>{x.t}</option>)}</select></label>}
           {showOpts && (isWeb && !withFiles ? (<>
             <label className="opt sel" title="Trang nào được dùng làm nguồn"><Globe2 size={14} />Tìm ở:<select value={webScope} onChange={(e) => setWebScope(e.target.value as WebScope)}>{(Object.keys(WEB_SCOPE_LABEL) as WebScope[]).map((s) => <option key={s} value={s}>{WEB_SCOPE_LABEL[s]}</option>)}</select></label>
           </>) : (<>
             <label className="opt sel" title="Trợ lý được dùng tài liệu nào của công ty"><ShieldCheck size={14} />Dùng:<select value={policy} onChange={(e) => setPolicy(e.target.value as never)}><option value="auto">Tất cả tài liệu</option><option value="reviewed">Chỉ bài đã duyệt</option><option value="official">Chỉ bản chính thức</option></select></label>
             {!withFiles && <button className={clsx('opt', deep && 'on')} aria-pressed={deep} onClick={() => setDeep(!deep)} title="Đọc thêm các bài cùng chủ đề trước khi trả lời: kỹ hơn nhưng chậm hơn">{deep ? <CheckCircle2 size={14} /> : <Search size={14} />}Đọc kỹ hơn</button>}
           </>))}
-          {isWeb && !withFiles && <span className="opt note"><Lock size={13} />Chỉ gửi câu hỏi, không gửi tài liệu công ty</span>}
-          {withFiles && <span className="opt note" title="Ở chế độ Trên mạng thì chỉ trả lời theo tệp">{cur === 'web' ? 'Chỉ trả lời theo tệp' : 'Trợ lý xem tệp và đối chiếu tài liệu công ty'}</span>}
-          <span className="hc-hint"><b>Enter</b> gửi · <b>Shift+Enter</b> xuống dòng · kéo thả hoặc dán ảnh để hỏi về tệp</span>
-        </div>
+          {showOpts && isWeb && !withFiles && <span className="opt note"><Lock size={13} />Chỉ gửi câu hỏi, không gửi tài liệu công ty</span>}
+          {withFiles && <span className="opt note" title="Ở chế độ Tìm trên Internet thì chỉ trả lời theo tệp">{cur === 'web' ? 'Chỉ trả lời theo tệp' : 'Trợ lý xem tệp và đối chiếu tài liệu công ty'}</span>}
+        </div>}
 
-        {empty && (
+        {empty && withFiles && (
           <div className="hc-starters">
             {starters.map((s) => <button key={s.t} onClick={() => void starter(s.t)}>{s.icon}<span>{s.t}</span></button>)}
           </div>)}

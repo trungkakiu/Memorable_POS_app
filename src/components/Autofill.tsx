@@ -17,7 +17,7 @@ import { useChat } from '../store/chat'
 import { confirmDialog, toast } from '../store/ui'
 import { AttachTray, useAttachments } from './FileKit'
 import { takeTemplate } from '../reader/fileQueue'
-import { ProfileCard, SaveToProfile, useProfile } from './AutofillProfile'
+import { ProfileCard, ProfileDialogs, SaveToProfile, useProfile } from './AutofillProfile'
 import { PreviewModal, openExternally } from './FileViewer'
 import { Modal, PageHeader } from './ui'
 
@@ -75,9 +75,11 @@ export default function AutofillWorkbench({ variant = 'reader' }: { variant?: Va
   const [sel, setSel] = useState<number | null>(null)
   const [uploading, setUploading] = useState(false)
   const [over, setOver] = useState(false)
+  const [showProfile, setShowProfile] = useState(false)
   const seq = useRef(0)
 
   useEffect(() => { void loadStatus() }, [loadStatus])
+  useEffect(() => { void useProfile.getState().load() }, [])
   // Tệp mẫu chuyển từ khung trò chuyện: lưu vào thư viện ngay
   useEffect(() => { const f = takeTemplate(); if (f) void upload(f) }, []) // eslint-disable-line
   async function reload(query = q, sc = scope) {
@@ -109,19 +111,20 @@ export default function AutofillWorkbench({ variant = 'reader' }: { variant?: Va
 
   return (
     <div className={clsx('af', admin && 'af-admin')}>
-      <ProfileCard admin={admin} scanOff={scanOff} />
+      {admin || showProfile ? <ProfileCard admin={admin} scanOff={scanOff} /> : <ProfileDialogs scanOff={scanOff} />}
       {aiOff && <div className={c.warn}><AlertTriangle size={20} className="shrink-0 mt-0.5" /><div>Tính năng <b>AI điền giúp</b> đang tắt: vẫn điền được từ hồ sơ và điền tay. {admin ? 'Bật lại ở Quản trị › Cài đặt AI (ai_feature_fill_extract).' : 'Hãy báo quản trị viên để bật.'}</div></div>}
-      <div className="af-grid">
+      <div className={clsx('af-grid', !admin && 'af-single')}>
         {/* ---- Thư viện mẫu ---- */}
-        <aside className={clsx(c.card, 'af-lib', sel && 'has-sel')} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }} onDrop={(e) => void onDrop(e)}>
+        {(admin || !sel) && <aside className={clsx(c.card, 'af-lib', sel && 'has-sel')} onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }} onDrop={(e) => void onDrop(e)}>
           <div className="flex items-center gap-2">
-            <div className={clsx(c.h, 'mr-auto')}>Thư viện mẫu</div>
+            <div className={clsx(c.h, 'mr-auto')}>{admin ? 'Thư viện mẫu' : 'Chọn mẫu giấy tờ'}</div>
+            {!admin && <button className={c.btn2} aria-expanded={showProfile} onClick={() => setShowProfile(!showProfile)}><UserRound size={16} />Hồ sơ của tôi</button>}
             <button className={c.btn2} disabled={uploading} onClick={() => void pickTemplate()}>{uploading ? <Loader2 size={16} className="animate-spin" /> : <FilePlus2 size={16} />}Thêm mẫu</button>
           </div>
           <label className="af-search"><Search size={17} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Bạn cần làm giấy tờ gì? VD: giấy đề nghị tạm ứng" aria-label="Tìm mẫu" />{q && <button onClick={() => setQ('')} aria-label="Xóa tìm kiếm"><X size={15} /></button>}</label>
-          <div className="af-tabs" role="tablist">
+          {(admin || !!list?.length || scope !== 'all') && <div className="af-tabs" role="tablist">
             {([['all', 'Tất cả'], ['mine', 'Của tôi'], ['team', 'Dùng chung']] as const).map(([k, t]) => <button key={k} role="tab" aria-selected={scope === k} className={clsx(scope === k && 'on')} onClick={() => setScope(k)}>{t}</button>)}
-          </div>
+          </div>}
           {uploading && <div className="af-uploading"><Loader2 size={18} className="animate-spin" />AI đang đọc mẫu và tìm các chỗ cần điền…</div>}
           {listErr && <div className={c.bad}><AlertTriangle size={18} className="shrink-0" /><div>{listErr}</div></div>}
           {!list && !listErr && <div className="af-empty"><Loader2 size={22} className="animate-spin" /></div>}
@@ -129,7 +132,7 @@ export default function AutofillWorkbench({ variant = 'reader' }: { variant?: Va
             <div className="af-empty">
               <UploadCloud size={30} />
               <b>{q.trim() ? 'Chưa có mẫu nào hợp' : 'Thư viện còn trống'}</b>
-              <span>{q.trim() ? 'Thử cách gọi khác, hoặc thêm mẫu mới.' : 'Kéo tệp Word, Excel hoặc CSV vào đây để lưu làm mẫu. Lần sau chỉ cần chọn mẫu và dán thông tin.'}</span>
+              <span>{q.trim() ? 'Thử cách gọi khác, hoặc thêm mẫu mới.' : 'Thêm tệp Word, Excel hoặc CSV để dùng làm mẫu. Lần sau chỉ cần chọn mẫu và nhập thông tin.'}</span>
               <button className={c.btn2} onClick={() => void pickTemplate()}><FilePlus2 size={16} />Chọn tệp mẫu</button>
             </div>)}
           {list && list.length > 0 && (
@@ -143,14 +146,15 @@ export default function AutofillWorkbench({ variant = 'reader' }: { variant?: Va
                 </div>))}
             </div>)}
           {over && <div className="af-drop"><UploadCloud size={30} />Thả tệp để lưu làm mẫu</div>}
-          <div className="af-tip"><Info size={14} className="shrink-0 mt-0.5" /><span>Mẫu Word: đánh dấu chỗ cần điền bằng <code>{'{{ten}}'}</code> hoặc để trống dạng <code>……</code>, <code>____</code>. Excel/CSV: dòng đầu là tên cột.</span></div>
-        </aside>
+          {admin ? <div className="af-tip"><Info size={14} className="shrink-0 mt-0.5" /><span>Mẫu Word: đánh dấu chỗ cần điền bằng <code>{'{{ten}}'}</code> hoặc để trống dạng <code>……</code>, <code>____</code>. Excel/CSV: dòng đầu là tên cột.</span></div>
+            : <details className="af-howto"><summary>Cách chuẩn bị mẫu</summary><p>Trong tệp Word, để trống chỗ cần điền bằng dấu chấm hoặc gạch dưới. Trong tệp Excel hoặc CSV, dòng đầu tiên là tên cột.</p></details>}
+        </aside>}
 
         {/* ---- Bàn làm việc ---- */}
-        <section className="min-w-0">
+        {(admin || sel) && <section className="min-w-0">
           {sel ? <FillDesk key={sel} id={sel} c={c} admin={admin} aiOff={aiOff} canShare={can(role, 'write')} onBack={() => setSel(null)} onChanged={() => void reload()} onDeleted={() => { setSel(null); void reload() }} />
             : <Welcome c={c} hasTemplates={!!list?.length} onPick={() => void pickTemplate()} />}
-        </section>
+        </section>}
       </div>
     </div>)
 }
@@ -636,9 +640,8 @@ function Hint({ children }: { children: ReactNode }) { return <p className="rd-s
 /** Trang người đọc */
 export function ReaderAutofillPage() {
   return (
-    <div className="flex flex-col gap-5 max-w-[1240px] mx-auto w-full">
-      <div><h1 className="rd-h2 !text-[1.6em] !mb-0"><Wand2 size={26} className="text-brand-600" />Điền giấy tờ</h1>
-        <Hint>Lưu mẫu giấy tờ một lần. Thông tin của bạn tự điền từ hồ sơ; phần còn lại dán thông tin hoặc gửi ảnh để AI điền, xem lại rồi tải về.</Hint></div>
+    <div className="flex flex-col gap-5 max-w-[860px] mx-auto w-full">
+      <h1 className="rd-h2 !text-[1.6em] !mb-0">Điền giấy tờ</h1>
       <AutofillWorkbench variant="reader" />
     </div>)
 }
@@ -647,7 +650,7 @@ export function ReaderAutofillPage() {
 export function AdminAutofillPage() {
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Điền mẫu tự động (AI)" subtitle="/fill · mẫu Word/Excel/CSV · AI hiểu mẫu và trích giá trị · dữ liệu cá nhân được che trước khi gửi AI · tệp xuất giữ định dạng" />
+      <PageHeader title="Điền giấy tờ" subtitle="AI điền mẫu Word, Excel, CSV. Thông tin cá nhân được che trước khi gửi AI, tệp xuất ra giữ nguyên định dạng." />
       <AutofillWorkbench variant="admin" />
     </div>)
 }
