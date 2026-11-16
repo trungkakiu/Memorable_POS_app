@@ -101,7 +101,7 @@ export default function Advisor({ limit, more, ask: canAsk = true }: { limit?: n
         <span className="ad-mark" aria-hidden><Sparkles size={18} /></span>
         <div className="ad-t"><h2>Cố vấn</h2><span className="ceo-sub">Chỉ đề xuất, bạn quyết định</span></div>
         <div className="ad-run">
-          {more && rows.length > 0 && <Link className="ov-link" to="/luong-tri-thuc">Xem tất cả{rows.length > shown.length ? ` (${rows.length})` : ''}</Link>}
+          {more && rows.length > 0 && <Link className="ov-link" to="/tri-thuc?tab=luong">Xem tất cả{rows.length > shown.length ? ` (${rows.length})` : ''}</Link>}
           <button type="button" className="btn outline sm" disabled={running || !!reason} onClick={() => void run()} title="Mỗi lần phân tích dùng AI và tính vào ngân sách AI">{running ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}Phân tích ngay</button>
         </div>
       </header>

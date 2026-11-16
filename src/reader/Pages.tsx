@@ -1,14 +1,16 @@
+import { SubmissionList, useSubmissions } from '../components/Submissions'
 import { FormEvent, ReactNode, useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { plainText } from '../lib/format'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Layers, Clock, Compass, FileSearch, ShieldCheck, TextSearch, FolderOpen, Frown, Loader2, MessageCircleQuestion, Mic, Plus, Search, SearchX, Smile, ThumbsDown, ThumbsUp, Star, History, PlayCircle, LifeBuoy } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Layers, Clock, Compass, FileSearch, ShieldCheck, TextSearch, FolderOpen, Frown, Loader2, MessageCircleQuestion, Mic, Plus, Search, SearchX, Smile, ThumbsDown, ThumbsUp, Star, History, PlayCircle, LifeBuoy, Send } from 'lucide-react'
 import { ApiError, get, post } from '../lib/api'
 import type { ItemRow, ItemType, KSearchResult, Space } from '../lib/types'
 import { PassageCard, PolicySelect, useIsOfficial } from '../components/Knowledge'
 import { AttachStrip } from '../components/Attachments'
 import UploadButtons from '../components/drive/UploadButtons'
 import MyPendingFiles from '../components/drive/MyPendingFiles'
+import SearchChips from '../components/SearchChips'
 import type { IncidentRow } from '../lib/incident'
 import { useAuth } from '../store/auth'
 import { useChat } from '../store/chat'
@@ -16,11 +18,13 @@ import { toast } from '../store/ui'
 import { useWorkspace } from './workspace'
 import HomeChat from './HomeChat'
 import MyAssistant from '../components/MyAssistant'
-import { AcksPendingBlock } from '../components/AckBanner'
 import { MyPathBlock } from '../components/onboarding/MyPathBlock'
 import CaptureTasksBlock from '../components/capture/CaptureTasksBlock'
 import { MyQuestions } from '../components/chat/AskExpert'
-import { TOPIC_COLORS, TYPE_DESC, TYPE_ICON, TYPE_PLAIN, TYPE_SHORT, friendlyDate } from './common'
+import { CatalogRetry } from '../components/CatalogRetry'
+import { greetName } from '../lib/greet'
+import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
+import { TOPIC_COLORS, TYPE_DESC, TYPE_ICON, TYPE_PLAIN, TYPE_SHORT, friendlyDate, typePlain } from './common'
 
 const TYPES: ItemType[] = ['runbook', 'article', 'document', 'prompt']
 
@@ -37,7 +41,7 @@ export function FavStar({ it, className }: { it: { id: number; title: string; ty
       onClick={(e) => { e.stopPropagation(); const added = useWorkspace.getState().toggleFav(it); toast.ok(added ? 'Đã đánh dấu sao' : 'Đã bỏ đánh dấu sao') }}><Star size={22} /></button>)
 }
 
-export function ItemRowCard({ it, snippet, isNew, hideType }: { it: Pick<ItemRow, 'id' | 'type' | 'title' | 'summary' | 'updated_at' | 'next_review_date' | 'freshness' | 'status'> & { space?: { name: string } }; snippet?: string; isNew?: boolean; hideType?: boolean }) {
+export function ItemRowCard({ it, snippet, isNew, hideType }: { it: Pick<ItemRow, 'id' | 'type' | 'data_kind' | 'title' | 'summary' | 'updated_at' | 'next_review_date' | 'freshness' | 'status'> & { space?: { name: string } }; snippet?: string; isNew?: boolean; hideType?: boolean }) {
   const nav = useNavigate()
   const Ico = TYPE_ICON[it.type]
   const old = it.freshness === 'overdue' || it.status === 'overdue'
@@ -50,7 +54,7 @@ export function ItemRowCard({ it, snippet, isNew, hideType }: { it: Pick<ItemRow
           <span className="ttl block">{it.title}{isNew && <span className="rd-new ml-2">Mới</span>}</span>
           {(snippet || it.summary) && <span className="snip block">{plainText(snippet || it.summary).replace(/^(\.\.\.|…)\S*\s/, '…')}</span>}
           <span className="meta">
-            {!hideType && <span className="rd-chip">{TYPE_PLAIN[it.type]}</span>}
+            {!hideType && <span className="rd-chip">{typePlain(it.type, it.data_kind)}</span>}
             {official && <span className="rd-chip ok"><ShieldCheck size={13} />Chính thống</span>}
             {it.space?.name && <span className="flex items-center gap-1.5"><FolderOpen size={14} />{it.space.name}</span>}
             {it.updated_at && <span className="flex items-center gap-1.5"><Clock size={14} />Cập nhật {friendlyDate(it.updated_at)}</span>}
@@ -85,31 +89,48 @@ export function MiniRow({ id, title, type, at }: { id: number; title: string; ty
 export function ReaderHome() {
   const nav = useNavigate()
   const user = useAuth((s) => s.user)!
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', user.role, stage, adminPreview)
+  const incAllowed = isPathReleased('/su-co', user.role, stage, adminPreview)
+  const learnAllowed = isPathReleased('/lo-trinh', user.role, stage, adminPreview)
+  const captureAllowed = isPathReleased('/rut-tri-thuc', user.role, stage, adminPreview)
   const { recent, runs } = useWorkspace()
-  const [news, setNews] = useState<ItemRow[]>([])
   const [reported, setReported] = useState<IncidentRow[]>([])
-  const first = user.name.trim().split(/\s+/).slice(-1)[0] || user.name
+  const first = greetName(user.name)
   const runList = Object.values(runs).sort((a, b) => b.at - a.at).slice(0, 3)
-  const openReports = reported.filter((r) => r.status !== 'resolved' && r.status !== 'declined').slice(0, 3)
-  const seen = recent.slice(0, Math.max(0, 5 - runList.length - openReports.length))
+  const openReports = incAllowed ? reported.filter((r) => r.status !== 'resolved' && r.status !== 'declined').slice(0, 3) : []
+  const seen = recent.slice(0, 5)
 
   // Trang chủ không hiện lỗi tải của hai danh sách phụ: thiếu thì ẩn, việc chính vẫn dùng được
   useEffect(() => {
-    get<{ items: ItemRow[] }>('/items', { limit: 3, sort: 'updated' }).then((r) => setNews(r.items)).catch(() => undefined)
-    get<{ incidents: IncidentRow[] }>('/incidents', { mine: true, limit: 20 }).then((r) => setReported(r.incidents)).catch(() => undefined)
-  }, [])
+    if (incAllowed) get<{ incidents: IncidentRow[] }>('/incidents', { mine: true, limit: 20 }).then((r) => setReported(r.incidents)).catch(() => undefined)
+  }, [incAllowed])
 
   return (
     <div className="rd-home">
-      <h1 className="rd-home-title">Chào {first}, bạn cần gì?</h1>
-      <HomeChat />
+      <h1 className="rd-home-title">{first ? `Chào ${first}, bạn` : 'Bạn'} cần gì?</h1>
+      {aiAllowed ? (
+        <HomeChat />
+      ) : (
+        <div className="rd-card p-5 flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <b className="block text-[1.08em]">Tra cứu & Đóng góp Tài liệu Chuẩn (Cấp độ 1)</b>
+            <span className="text-muted text-[0.92em]">Duyệt tài liệu chính thống theo từng lĩnh vực hoặc tải tài liệu mới lên kho chờ kiểm duyệt.</span>
+          </div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button type="button" className="rd-btn sm" onClick={() => nav('/browse')}><Compass size={18} />Khám phá theo Lĩnh vực</button>
+            <button type="button" className="rd-btn secondary sm" onClick={() => nav('/search')}><Search size={18} />Tìm kiếm nâng cao</button>
+          </div>
+        </div>
+      )}
+      <SearchChips className="rd-home-chips" />
       <UploadButtons compact />
       <MyPendingFiles />
-      <MyPathBlock variant="reader" />
-      <AcksPendingBlock variant="reader" />
-      <CaptureTasksBlock variant="reader" />
+      {learnAllowed && <MyPathBlock variant="reader" />}
+      {captureAllowed && <CaptureTasksBlock variant="reader" />}
 
-      {(runList.length > 0 || openReports.length > 0 || seen.length > 0) && (
+      {(runList.length > 0 || openReports.length > 0) && (
         <section>
           <h2 className="rd-home-h">Việc của tôi</h2>
           <div className="rd-worklist">
@@ -121,21 +142,17 @@ export function ReaderHome() {
               <button key={`inc-${r.id}`} onClick={() => nav('/su-co?tab=mine')}>
                 <LifeBuoy size={18} /><span className="t">{r.title}</span><span className="s warn">{r.status_label}</span>
               </button>))}
-            {seen.map((r) => (
-              <button key={`seen-${r.id}`} onClick={() => nav(`/items/${r.id}`)}>
-                <History size={18} /><span className="t">{r.title}</span><span className="s">Đã xem {friendlyDate(new Date(r.at).toISOString())}</span>
-              </button>))}
           </div>
         </section>)}
 
-      {news.length > 0 && (
+      {seen.length > 0 && (
         <section>
-          <h2 className="rd-home-h">Mới cập nhật</h2>
+          <h2 className="rd-home-h">Đã đọc gần đây</h2>
           <div className="rd-worklist">
-            {news.map((it) => {
-              const Ico = TYPE_ICON[it.type]
-              return <button key={it.id} onClick={() => nav(`/items/${it.id}`)}><Ico size={18} /><span className="t">{it.title}</span><span className="s">{TYPE_SHORT[it.type]}</span></button>
-            })}
+            {seen.map((r) => (
+              <button key={`seen-${r.id}`} onClick={() => nav(`/items/${r.id}`)}>
+                <History size={18} /><span className="t">{r.title}</span><span className="s">{friendlyDate(new Date(r.at).toISOString())}</span>
+              </button>))}
           </div>
         </section>)}
     </div>)
@@ -146,25 +163,35 @@ export function ReaderHome() {
 // ====================================================================
 export function ReaderMe() {
   const nav = useNavigate()
+  const meRoleNow = useAuth((s) => s.user?.role)
+  const stageNow = useReleaseStage((s) => s.stage)
+  const previewNow = useReleaseStage((s) => s.adminPreview)
+  const open = (to: string) => isPathReleased(to, meRoleNow, stageNow, previewNow) // lối tắt tới trang chưa phát hành thì ẩn, không để người dùng vào ngõ cụt
   const [sp, setSp] = useSearchParams()
-  const tab = (sp.get('tab') || 'runs') as 'runs' | 'saved' | 'recent' | 'questions' | 'ai'
+  const subs = useSubmissions()
+  const nSent = subs.data?.counts?.returned ?? 0
+  const tab = (sp.get('tab') || (nSent > 0 ? 'sent' : 'runs')) as 'runs' | 'saved' | 'recent' | 'questions' | 'ai' | 'sent'
   const { favs, recent, runs, clearRun, clearRecent } = useWorkspace()
   const runList = Object.values(runs).sort((a, b) => b.at - a.at)
   const go = (t: string) => setSp({ tab: t }, { replace: true })
-  const tabs = [{ v: 'runs', l: `Đang làm dở (${runList.length})` }, { v: 'saved', l: `Đã lưu (${favs.length})` }, { v: 'recent', l: 'Đã xem' }, { v: 'questions', l: 'Câu hỏi của tôi' }, { v: 'ai', l: 'Trợ lý của tôi' }]
+  const sentAll = subs.data?.items.length ?? 0
+  const tabs = [{ v: 'sent', l: nSent > 0 ? `Bài tôi gửi (${nSent} cần sửa)` : `Bài tôi gửi (${sentAll})` }, { v: 'runs', l: `Đang làm dở (${runList.length})` }, { v: 'saved', l: `Đã lưu (${favs.length})` }, { v: 'recent', l: 'Đã xem' }, { v: 'questions', l: 'Câu hỏi của tôi' }, { v: 'ai', l: 'Trợ lý của tôi' }]
   const empty = (icon: ReactNode, t: string, d: string) => <div className="rd-card p-12 text-center flex flex-col items-center gap-3 text-muted">{icon}<b className="text-ink text-[1.15em]">{t}</b><span className="max-w-[420px] leading-relaxed">{d}</span></div>
   return (
     <div className="flex flex-col gap-6">
       <div><h1 className="rd-h2 !text-[1.8em]">Của tôi</h1><p className="rd-sub !mb-0">Mọi thứ bạn đang làm, đã lưu và đã xem, để quay lại nhanh.</p></div>
       {/* Lối tắt: liên kết chữ nhỏ (không tranh chỗ với tab); "Lộ trình của tôi" luôn có ở đây */}
       <nav className="rd-me-links" aria-label="Lối tắt">
-        <button type="button" onClick={() => nav('/lo-trinh')}>Lộ trình của tôi</button>
+        {open('/lo-trinh') && <button type="button" onClick={() => nav('/lo-trinh')}>Lộ trình của tôi</button>}
         <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('rd:time'))}>Ghi giờ làm</button>
-        <button type="button" onClick={() => nav('/su-co?tab=mine')}>Lỗi tôi đã báo</button>
-        <button type="button" onClick={() => nav('/memory')}>Trợ lý ghi nhớ</button>
+        {open('/su-co') && <button type="button" onClick={() => nav('/su-co?tab=mine')}>Lỗi tôi đã báo</button>}
+        {open('/memory') && <button type="button" onClick={() => nav('/memory')}>Sổ tay của tôi</button>}
       </nav>
       {/* Tab dạng gạch chân, khác hẳn nút bấm */}
       <div className="rd-utabs" role="tablist" aria-label="Mục của tôi">{tabs.map((t) => <button key={t.v} type="button" role="tab" aria-selected={tab === t.v} className={clsx(tab === t.v && 'on')} onClick={() => go(t.v)}>{t.l}</button>)}</div>
+      {tab === 'sent' && (!subs.data ? <div className="text-muted flex items-center gap-2"><Loader2 size={18} className="animate-spin" />Đang tải…</div>
+        : subs.data.items.length === 0 ? empty(<Send size={40} className="text-brand-300" />, 'Bạn chưa gửi bài nào', 'Tài liệu bạn gửi để kiểm duyệt sẽ hiện ở đây, kèm trạng thái: đang chờ kiểm duyệt, bị trả lại cần sửa hay đã duyệt.')
+          : <SubmissionList items={subs.data.items} reader />)}
       {tab === 'ai' && <MyAssistant variant="reader" />}
       {tab === 'questions' && <MyQuestions variant="reader" />}
       {tab === 'runs' && (runList.length === 0 ? empty(<PlayCircle size={40} className="text-brand-300" />, 'Không có việc nào đang dở', 'Khi bạn bắt đầu “làm theo từng bước” ở một hướng dẫn rồi thoát giữa chừng, việc đó sẽ hiện ở đây để làm tiếp.')
@@ -219,6 +246,10 @@ function PassagesBlock({ q }: { q: string }) {
 export function ReaderSearch() {
   const nav = useNavigate()
   const chat = useChat()
+  const meRole = useAuth((s) => s.user)!.role
+  const stageNow = useReleaseStage((s) => s.stage)
+  const previewNow = useReleaseStage((s) => s.adminPreview)
+  const aiOn = isPathReleased('/ai', meRole, stageNow, previewNow)
   const [sp, setSp] = useSearchParams()
   const q = sp.get('q') || ''; const type = (sp.get('type') || '') as ItemType | ''
   const [data, setData] = useState<SResp | null>(null)
@@ -248,7 +279,7 @@ export function ReaderSearch() {
   const results = [...(data?.results || []), ...more]
   const setType = (t: string) => { const n = new URLSearchParams(sp); if (t) n.set('type', t); else n.delete('type'); setSp(n, { replace: true }) }
 
-  if (!q.trim()) return <div className="rd-card p-10 text-center flex flex-col gap-3 items-center"><SearchX size={40} className="text-brand-400" /><b className="text-[1.2em]">Hãy gõ điều bạn muốn tìm ở ô phía trên</b><span className="text-muted">Gõ có dấu hay không dấu đều được.</span></div>
+  if (!q.trim()) return <div className="rd-card p-10 text-center flex flex-col gap-3 items-center"><SearchX size={40} className="text-brand-400" /><b className="text-[1.2em]">Hãy gõ điều bạn muốn tìm ở ô phía trên</b><span className="text-muted">Gõ có dấu hay không dấu đều được, rồi bấm Tìm hoặc nhấn Enter.</span><SearchChips className="justify-center mt-2" /></div>
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -265,8 +296,8 @@ export function ReaderSearch() {
       {data && results.length === 0 && (
         <div className="rd-card p-10 text-center flex flex-col gap-4 items-center">
           <SearchX size={44} className="text-brand-400" /><div className="text-[1.25em] font-black">Chưa tìm thấy bài phù hợp</div>
-          <div className="text-muted max-w-[480px]">Thử gõ ngắn hơn, đổi từ khác, hoặc nhờ trợ lý — trợ lý hiểu cả câu hỏi dài.</div>
-          <div className="flex gap-3 flex-wrap justify-center"><button className="rd-btn" onClick={() => { chat.setOpen(true); void chat.ask(q, 'documents') }}><MessageCircleQuestion size={20} />Hỏi trợ lý câu này</button>
+          <div className="text-muted max-w-[480px]">{aiOn ? 'Thử gõ ngắn hơn, đổi từ khác, hoặc nhờ trợ lý — trợ lý hiểu cả câu hỏi dài.' : 'Thử gõ ngắn hơn, đổi từ khác, hoặc duyệt theo chủ đề bên dưới.'}</div>
+          <div className="flex gap-3 flex-wrap justify-center">{aiOn && <button className="rd-btn" onClick={() => { chat.setOpen(true); void chat.ask(q, 'documents') }}><MessageCircleQuestion size={20} />Hỏi trợ lý câu này</button>}
             <button className="rd-btn secondary" onClick={() => nav('/browse')}><Compass size={20} />Duyệt theo chủ đề</button></div>
         </div>)}
       <div className="flex flex-col gap-3.5">
@@ -299,18 +330,21 @@ export function ReaderSearch() {
 export function ReaderBrowse() {
   const nav = useNavigate()
   const spaces = useAuth((s) => s.spaces)
+  const catalogState = useAuth((s) => s.catalogState)
   return (
     <div className="flex flex-col gap-10">
       <div><h1 className="rd-h2 !text-[1.8em]"><Compass size={30} className="text-brand-600" />Duyệt thư viện</h1><p className="rd-sub !mb-0">Chọn chủ đề bạn quan tâm, hoặc xem theo loại nội dung.</p></div>
       <section>
         <h2 className="rd-h2">Theo chủ đề</h2>
+        <CatalogRetry what="các chủ đề" className="mt-3" />
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5 mt-3">
           {spaces.map((s, i) => (
             <button key={s.id} className="rd-card click p-5 flex items-center gap-4" onClick={() => nav(`/browse/space/${s.id}`)}>
               <span className="rd-ico lg" style={{ background: TOPIC_COLORS[i % TOPIC_COLORS.length] + '1f', color: TOPIC_COLORS[i % TOPIC_COLORS.length] }}><FolderOpen size={28} /></span>
               <span className="min-w-0 flex-1"><span className="block text-[1.1em] font-black">{s.name}</span><span className="block text-muted text-[0.9em] line-clamp-2">{s.description || 'Xem các bài trong chủ đề này'}</span></span>
               <ArrowRight size={20} className="text-brand-600" /></button>))}
-          {spaces.length === 0 && <div className="rd-card p-8 text-muted">Chưa có chủ đề nào.</div>}
+          {spaces.length === 0 && catalogState === 'loading' && <div className="rd-card p-8 text-muted">Đang tải các chủ đề…</div>}
+          {spaces.length === 0 && catalogState === 'ok' && <div className="rd-card p-8 text-muted">Chưa có chủ đề nào.</div>}
         </div>
       </section>
       <section>

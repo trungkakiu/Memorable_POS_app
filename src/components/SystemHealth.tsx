@@ -47,7 +47,7 @@ function backlogTile(b: Overview['backlog']): Pick<Tile, 'level' | 'text' | 'to'
     { n: b.incidents_unclaimed, level: 'bad', text: 'sự cố chưa ai nhận', to: '/incidents' },
     { n: b.review_overdue, level: 'bad', text: 'bài duyệt quá hạn', to: '/reviews' },
     { n: b.users_pending, level: 'warn', text: 'tài khoản chờ duyệt', to: '/users' },
-    { n: b.items_overdue, level: 'warn', text: 'tài liệu quá hạn kiểm tra lại', to: '/items?freshness=overdue' },
+    { n: b.items_overdue, level: 'warn', text: 'tài liệu quá hạn kiểm tra lại', to: '/kho-tri-thuc?kho=all&xem=ds&freshness=overdue' },
     { n: Math.max(0, b.review_pending - b.review_overdue), level: 'warn', text: 'bài chờ duyệt', to: '/reviews' },
   ].filter((x) => x.n > 0) as { n: number; level: Level; text: string; to: string }[]
   if (!issues.length) return { level: 'ok', text: 'Không có việc tồn', to: '/reviews' }

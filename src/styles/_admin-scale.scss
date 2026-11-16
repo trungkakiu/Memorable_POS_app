@@ -30,8 +30,25 @@ $zoom: 1.15;
       svg { width: 17px; height: 17px; } }
     .sb-bdg { min-width: 19px; height: 19px; padding: 0 6px; font-size: 11px; line-height: 19px; }
     .sb-foot { padding: 5px 8px; }
+    .sb-pin { padding: 4px 8px 0; }
+    .sb-pin + .sb-foot { padding-top: 1px; padding-bottom: 4px; }
+    // Màn hình vừa (1440x900): nới nhẹ để đủ 15 mục không cuộn
+    @media (min-height: 801px) and (max-height: 960px) {
+      .sb-group + .sb-group { margin-top: 7px; }
+      .sb-item { min-height: 31px; }
+    }
+    // Màn hình thấp (1280x720): gọn khoảng cách để 15 mục không phải cuộn
+    @media (max-height: 800px) {
+      .sb-nav { padding: 4px 8px; }
+      .sb-group + .sb-group { margin-top: 3px; }
+      .sb-group-name { padding: 0 8px 1px; font-size: 10px; line-height: 14px; }
+      .sb-group-btn { min-height: 20px; }
+      .sb-group { gap: 0; }
+      .sb-item { min-height: 26px; }
+      .sb-foot .sb-item, .sb-pin .sb-item { min-height: 28px; }
+    }
     .sb-item.on::before { left: -8px; }
-    .sidebar.sb-collapsed { .sb-nav, .sb-foot { padding-inline: 7px; } .sb-item.on::before { left: -7px; } }
+    .sidebar.sb-collapsed { .sb-nav, .sb-foot, .sb-pin { padding-inline: 7px; } .sb-item.on::before { left: -7px; } }
 
     .modal { max-height: calc(100vh / #{$zoom} - 48px); }
     .chat-panel { height: min(620px, calc(100vh / #{$zoom} - 120px)); }

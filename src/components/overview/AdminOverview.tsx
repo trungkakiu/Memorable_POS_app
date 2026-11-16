@@ -4,9 +4,11 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, BookCheck, CalendarClock, ChevronDown, ClipboardCheck, Clock, FileEdit, FileWarning, MessageCircleQuestion, NotebookPen, RefreshCw, Repeat, Send, Siren, UserPlus } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, BookCheck, CalendarClock, ChevronDown, ClipboardCheck, Clock, FileEdit, FileWarning, MessageCircleQuestion, MessagesSquare, NotebookPen, RefreshCw, Repeat, Search, Send, Siren, UserPlus } from 'lucide-react'
 import { ApiError, get, useGet } from '../../lib/api'
 import { num, STATUS_LABEL } from '../../lib/format'
+import { isPathReleased, useReleaseStage } from '../../lib/releaseStage'
+import { useAuth } from '../../store/auth'
 import { useChat } from '../../store/chat'
 import { SystemStatusLine, useSystemOverview, type Overview } from '../SystemHealth'
 import PageHead from '../layout/PageHead'
@@ -15,6 +17,9 @@ import MyPendingFiles from '../drive/MyPendingFiles'
 import TodoList, { type Todo } from './TodoList'
 import { ACK_CHANGED, myPendingAcks } from '../../lib/docControl'
 import { CAPTURE_CHANGED, myCaptureInvites } from '../capture/api'
+import { AgentLine, AiPauseBanner, KnowledgeStoreCard } from './HomeBlocks'
+import { NewUsersCard, QueueCard } from './AdminQueue'
+import ReleaseStageBar from './ReleaseStageBar'
 import { Card, ChartSkeleton, DayRow, DayTable, EmptyNote, FailNote, Legend, MiniBar, SegmentBar, SERIES_COLOR, TimeChart } from './charts'
 
 interface Stats {
@@ -77,31 +82,36 @@ function Tile({ to, label, value, loading, tone, note }: { to: string; label: st
     </Link>)
 }
 
-/** Bốn số của kỳ. Chờ duyệt và sự cố đã nằm trong "Việc cần xử lý", dung lượng nằm trong phần số liệu khác: không lặp ở đây. */
+/** Ba số của kỳ (chi phí AI xem ở Báo cáo). Chờ duyệt và sự cố đã nằm trong "Việc cần xử lý", dung lượng nằm trong phần số liệu khác: không lặp ở đây. */
 function Tiles({ s, loading }: { s: Stats | null; loading: boolean }) {
   const k = s?.kpis
   const n = (v: number | null | undefined) => (v == null ? null : num(v))
-  const budget = s?.ai_budget_usd ?? 0
-  const ratio = budget > 0 ? (s?.ai_month_spent_usd ?? 0) / budget : 0
   return (
     <div className="ov-tiles">
       <Tile to="/users" label="Người dùng hoạt động" value={n(k?.active_users)} loading={loading} note={<Delta cur={k?.active_users} prev={k?.prev.active_users} upGood />} />
-      <Tile to="/items?status=approved" label="Tài liệu đang dùng" value={n(k?.documents_live)} loading={loading} note={k?.new_documents ? `${num(k.new_documents)} mới trong kỳ` : null} />
+      <Tile to="/kho-tri-thuc?kho=all&xem=ds&status=approved" label="Tài liệu đang dùng" value={n(k?.documents_live)} loading={loading} note={k?.new_documents ? `${num(k.new_documents)} mới trong kỳ` : null} />
       <Tile to="/reports" label="Câu hỏi đã hỏi" value={n(k?.questions)} loading={loading} note={<Delta cur={k?.questions} prev={k?.prev.questions} upGood />} />
-      <Tile to="/reports?tab=ai" label="Chi phí AI" value={k?.ai_cost_usd == null ? null : usd(k.ai_cost_usd)} loading={loading} tone={ratio >= 1 ? 'bad' : ratio >= 0.8 ? 'warn' : undefined}
-        note={budget > 0 ? <span className={clsx(ratio >= 0.8 && 'ov-warn-t')}>Tháng này đã dùng {Math.round(ratio * 100)}% ngân sách</span> : <Delta cur={k?.ai_cost_usd} prev={k?.prev.ai_cost_usd} upGood={null} />} />
     </div>)
 }
 
 // ------------------------------------------------------------------- Thanh hỏi và tải lên
-/** Ô hỏi và một hàng nút tải lên thấp. Dùng chung với trang chủ Giám đốc. */
+/** Ô hỏi (hoặc tìm kiếm tài liệu khi ở Cấp độ 1) và một hàng nút tải lên thấp. Dùng chung với trang chủ Giám đốc và Quản lý. */
 export function QuickBar() {
   const nav = useNavigate()
   const chat = useChat()
+  const role = useAuth((s) => s.user?.role)
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', role, stage, adminPreview)
   const [q, setQ] = useState('')
   const submit = (e: FormEvent) => {
     e.preventDefault()
     const text = q.trim()
+    if (!aiAllowed) {
+      nav(text ? `/search?q=${encodeURIComponent(text)}` : '/kho-tri-thuc?kho=all&xem=ds')
+      setQ('')
+      return
+    }
     nav('/ai')
     if (text) void chat.ask(text) // trang Hỏi đáp dùng chung hội thoại với ô này; câu quá ngắn thì chỉ mở trang
     setQ('')
@@ -109,9 +119,15 @@ export function QuickBar() {
   return (
     <div className="ov-quick">
       <form className="ov-ask" onSubmit={submit} role="search">
-        <MessageCircleQuestion size={18} aria-hidden />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Hỏi về tài liệu của công ty" aria-label="Đặt câu hỏi" autoComplete="off" />
-        <button type="submit" aria-label="Gửi câu hỏi"><Send size={16} /></button>
+        {aiAllowed ? <MessageCircleQuestion size={18} aria-hidden /> : <Search size={18} aria-hidden />}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={aiAllowed ? 'Hỏi về tài liệu của công ty' : 'Tìm tài liệu trong kho (tiêu đề, nội dung, thẻ…)'}
+          aria-label={aiAllowed ? 'Đặt câu hỏi' : 'Tìm kiếm tài liệu'}
+          autoComplete="off"
+        />
+        <button type="submit" aria-label={aiAllowed ? 'Gửi câu hỏi' : 'Tìm kiếm'}><Send size={16} /></button>
       </form>
       <div className="ov-upload"><UploadButtons compact /></div>
     </div>)
@@ -120,20 +136,23 @@ export function QuickBar() {
 // ------------------------------------------------------------------- Biểu đồ
 function ActivityCard({ s, loading }: { s: Stats | null; loading: boolean }) {
   const rows = s?.activity_daily
+  // Tải lên thường đến theo đợt (nhập cả thư mục một lúc) nên không vẽ chung: nó làm dẹt đường câu hỏi, tìm kiếm.
+  // Vẽ hoạt động của người dùng trên thang thường, số tệp tải lên ghi ở góc thẻ.
   const series = [
     { key: 'questions', name: 'Câu hỏi', color: SERIES_COLOR[0] },
-    { key: 'uploads', name: 'Tải lên', color: SERIES_COLOR[1] },
     { key: 'searches', name: 'Tìm kiếm', color: SERIES_COLOR[2] },
+    { key: 'logins', name: 'Người đăng nhập', color: SERIES_COLOR[1] },
   ]
-  const total = (k: 'questions' | 'uploads' | 'searches') => (rows || []).reduce((sum, r) => sum + r[k], 0)
+  const total = (k: 'questions' | 'uploads' | 'searches' | 'logins') => (rows || []).reduce((sum, r) => sum + r[k], 0)
   const empty = rows && !series.some((x) => total(x.key as 'questions'))
+  const uploads = rows ? total('uploads') : 0
   return (
-    <Card title="Hoạt động theo ngày" className="ov-activity">
-      {!s && loading ? <ChartSkeleton /> : !rows ? <FailNote /> : empty ? <EmptyNote>Chưa có câu hỏi, tệp tải lên hay lượt tìm nào trong kỳ này.</EmptyNote> : (
+    <Card title="Hoạt động theo ngày" className="ov-activity" aside={uploads > 0 ? <Link className="ov-total" to="/kho-tri-thuc?kho=all&xem=ds">{num(uploads)} tệp tải lên trong kỳ</Link> : null}>
+      {!s && loading ? <ChartSkeleton /> : !rows ? <FailNote /> : empty ? <EmptyNote>Chưa có câu hỏi, lượt tìm hay lượt đăng nhập nào trong kỳ này.</EmptyNote> : (
         <>
           <Legend items={series.map((x) => ({ ...x, value: num(total(x.key as 'questions')) }))} />
-          <TimeChart rows={rows as unknown as DayRow[]} series={series} kind="line" scale="auto" extra={[{ key: 'logins', name: 'Người đăng nhập' }]} label={`Hoạt động theo ngày trong ${s?.days} ngày`} />
-          <DayTable rows={rows as unknown as DayRow[]} cols={[...series, { key: 'logins', name: 'Người đăng nhập' }]} />
+          <TimeChart rows={rows as unknown as DayRow[]} series={series} kind="line" extra={[{ key: 'uploads', name: 'Tệp tải lên' }]} label={`Hoạt động theo ngày trong ${s?.days} ngày`} />
+          <DayTable rows={rows as unknown as DayRow[]} cols={[...series, { key: 'uploads', name: 'Tệp tải lên' }]} />
         </>)}
     </Card>)
 }
@@ -150,7 +169,7 @@ function StatusCard({ s, loading }: { s: Stats | null; loading: boolean }) {
           <ul className="ov-rows">
             {parts.map((p) => (
               <li key={p.key}>
-                <Link to={p.key === 'overdue' ? '/items?freshness=overdue' : `/items?status=${p.key}`}>
+                <Link to={p.key === 'overdue' ? '/kho-tri-thuc?kho=all&xem=ds&freshness=overdue' : `/kho-tri-thuc?kho=all&xem=ds&status=${p.key}`}>
                   <i style={{ background: p.color }} /><span>{p.name}</span><b>{num(p.value)}</b><em>{p.value > 0 && p.value / total < 0.005 ? 'Dưới 1%' : `${Math.round((p.value / total) * 100)}%`}</em>
                 </Link>
               </li>))}
@@ -217,8 +236,12 @@ function CostCard({ s, loading }: { s: Stats | null; loading: boolean }) {
 }
 
 // ------------------------------------------------------------------- Danh sách
+/** Từ tìm có nghĩa với người đọc: bỏ chuỗi mã (VD "fa61ef65", mã băm, số dài) và từ một ký tự. */
+const meaningfulGap = (q: string) => { const t = q.trim(); return t.length > 1 && !/^[0-9a-f]{6,}$/i.test(t) && !/^[\d\s\p{P}\p{S}]+$/u.test(t) }
+const gapsOf = (s: Stats | null) => s?.top_gaps ? s.top_gaps.filter((r) => meaningfulGap(r.query)) : s?.top_gaps
+
 function GapsCard({ s, loading }: { s: Stats | null; loading: boolean }) {
-  const rows = s?.top_gaps
+  const rows = gapsOf(s)
   return (
     <Card title="Người dùng tìm mà chưa có" className="ov-gaps-card">
       {!s && loading ? <ChartSkeleton height={120} /> : !rows ? <FailNote /> : !rows.length ? <div className="ov-empty-line">Kỳ này mọi lượt tìm đều có kết quả.</div> : (
@@ -300,24 +323,26 @@ function useTodos(sys: Overview | null, sysDone: boolean, reloadKey: number) {
   }, [reloadKey])
   // Máy chủ trả về nhưng thiếu phần đọc tệp: coi như 0 để danh sách vẫn hiện; dòng tình trạng hệ thống sẽ báo thiếu số liệu
   const ingestFailed = sys ? sys.ingest?.failed ?? 0 : sysDone ? 0 : null
+  const gaps = useGet<{ new: number; asks_7d: number }>('/knowledge-gaps/summary')
   const todos: Todo[] = [
     { key: 'inc', icon: <Siren size={18} />, label: 'Sự cố đang mở', value: b?.incidents_open ?? null, urgent: !!b?.incidents_unclaimed, note: b?.incidents_unclaimed ? `${num(b.incidents_unclaimed)} chưa ai nhận` : null, to: '/incidents' },
     { key: 'queue', icon: <ClipboardCheck size={18} />, label: 'Bài chờ duyệt', value: b?.review_pending ?? null, urgent: !!b?.review_overdue, note: b?.review_overdue ? `${num(b.review_overdue)} quá hạn` : null, to: '/reviews' },
     { key: 'ingest', icon: <FileWarning size={18} />, label: 'Tệp đọc lỗi', value: ingestFailed, urgent: true, to: '/knowledge' },
-    { key: 'overdue', icon: <AlertTriangle size={18} />, label: 'Tài liệu quá hạn kiểm tra lại', value: b?.items_overdue ?? null, urgent: true, to: '/items?freshness=overdue' },
+    { key: 'overdue', icon: <AlertTriangle size={18} />, label: 'Tài liệu quá hạn kiểm tra lại', value: b?.items_overdue ?? null, urgent: true, to: '/kho-tri-thuc?kho=all&xem=ds&freshness=overdue' },
+    { key: 'gaps', icon: <MessagesSquare size={18} />, label: 'Câu hỏi chưa có đáp án', value: gaps.data ? gaps.data.new : gaps.error ? 0 : null, urgent: false, to: '/cau-hoi-chua-co-dap-an', note: gaps.data?.asks_7d ? `${num(gaps.data.asks_7d)} lượt hỏi 7 ngày` : null },
     { key: 'users', icon: <UserPlus size={18} />, label: 'Tài khoản chờ duyệt', value: b?.users_pending ?? null, urgent: false, to: '/users' },
     { key: 'repeat', icon: <Repeat size={18} />, label: 'Sự cố lặp lại 90 ngày', value: b ? b.repeat_incidents_90d ?? 0 : sysDone ? 0 : null, urgent: false, to: '/incidents?tab=bai-hoc' },
     { key: 'capture', icon: <NotebookPen size={18} />, label: 'Mời chia sẻ kinh nghiệm', value: invites, urgent: false, to: '/rut-tri-thuc' },
-    { key: 'acks', icon: <BookCheck size={18} />, label: 'Cần xác nhận đã đọc', value: acks, urgent: false, to: '/tasks' },
     { key: 'tasks', icon: <CalendarClock size={18} />, label: 'Việc kiểm tra lại của tôi', value: tasks, urgent: false, to: '/tasks' },
-    { key: 'rb', icon: <FileEdit size={18} />, label: 'Quy trình chưa gửi duyệt', value: rbDrafts, urgent: false, to: '/items?type=runbook&status=draft' },
-    { key: 'soon', icon: <Clock size={18} />, label: 'Sắp đến hạn kiểm tra lại', value: dueSoon, urgent: false, to: '/items?freshness=due_soon' },
+    { key: 'rb', icon: <FileEdit size={18} />, label: 'Quy trình chưa gửi duyệt', value: rbDrafts, urgent: false, to: '/kho-tri-thuc?kho=all&xem=ds&type=runbook&status=draft' },
+    { key: 'soon', icon: <Clock size={18} />, label: 'Sắp đến hạn kiểm tra lại', value: dueSoon, urgent: false, to: '/kho-tri-thuc?kho=all&xem=ds&freshness=due_soon' },
   ]
   return { todos, failed }
 }
 
 const MORE_KEY = 'memorable.overview.more'
-const readMore = () => { try { return localStorage.getItem(MORE_KEY) === '1' } catch { return false } }
+// Mặc định mở: người dùng thấy trang "hơi ít thông tin"; ai đã gập lại thì nhớ lựa chọn
+const readMore = () => { try { return localStorage.getItem(MORE_KEY) !== '0' } catch { return true } }
 const saveMore = (v: boolean) => { try { localStorage.setItem(MORE_KEY, v ? '1' : '0') } catch { /* bỏ qua */ } }
 
 export default function AdminOverview() {
@@ -345,6 +370,8 @@ export default function AdminOverview() {
           </button>
         </>}
       />
+      <AiPauseBanner />
+      <ReleaseStageBar />
       <QuickBar />
       {error && <div className="ov-error" role="alert">{(error as ApiError).status === 403 ? 'Tài khoản này không xem được số liệu tổng quan.' : 'Chưa tải được số liệu thống kê. Các phần khác vẫn dùng được, bấm Làm mới để thử lại.'}</div>}
       <div className="ov-act">
@@ -355,23 +382,30 @@ export default function AdminOverview() {
       </div>
       <div className={clsx('ov-body', loading && stats && 'stale')} aria-busy={loading}>
         <Tiles s={stats} loading={loading} />
-        <div className="ov-pair">
-          <ActivityCard s={stats} loading={loading} />
-          <GapsCard s={stats} loading={loading} />
+        {stats && !gapsOf(stats)?.length ? <ActivityCard s={stats} loading={loading} /> : (
+          <div className="ov-pair">
+            <ActivityCard s={stats} loading={loading} />
+            <GapsCard s={stats} loading={loading} />
+          </div>)}
+        <div className="hb-pair">
+          <KnowledgeStoreCard role="admin" />
+          <QueueCard sys={sys.data} sysLoading={sys.loading} />
         </div>
-        <RecentCard s={stats} loading={loading} />
+        <NewUsersCard />
         <section className="ov-extra">
           <button type="button" className="ov-extra-t" aria-expanded={more} aria-controls="ov-extra-body" onClick={toggleMore}>
             <ChevronDown size={18} className={clsx('ov-extra-c', more && 'on')} aria-hidden />
-            <span><b>Số liệu khác</b><small>Tài liệu theo trạng thái, chi phí AI theo ngày, tài liệu theo lĩnh vực</small></span>
+            <span><b>Số liệu khác</b><small>Hoạt động gần đây, tài liệu theo trạng thái, chi phí AI theo ngày, tài liệu theo lĩnh vực</small></span>
           </button>
           {more && (
             <div id="ov-extra-body" className="ov-extra-b">
+              <RecentCard s={stats} loading={loading} />
               <StatusCard s={stats} loading={loading} />
               <CostCard s={stats} loading={loading} />
               <SpaceCard s={stats} loading={loading} />
             </div>)}
         </section>
+        <AgentLine />
       </div>
     </div>)
 }

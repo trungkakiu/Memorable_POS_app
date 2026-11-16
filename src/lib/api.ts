@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { create } from 'zustand'
 import { APP_CONFIG } from './appConfig'
 import { cacheGet, cacheKey, cachePut, clearOfflineCache, isCacheable, isQueueable, queueAdd, queueList, queueSet, useOffline } from './offline'
 
@@ -12,8 +13,8 @@ interface Desk {
   aiChat?: (a: { mode: 'general' | 'web'; messages: { role: 'user' | 'assistant'; content: string }[]; files?: { name: string; bytes: Uint8Array | null }[]; webScope?: string }) => Promise<Reply<{ fallback?: string; answer?: string; model?: string; citations?: { n: number; url: string; title: string; host: string }[]; searches?: number }>>
   /** Đọc CCCD bằng Claude ngay trong Electron (cần ANTHROPIC_API_KEY trong .env); có fallback thì giao diện dùng máy chủ. */
   scanId?: (a: { files: { name: string; bytes: Uint8Array | null }[]; fields: { key: string; label: string; hint?: string }[] }) => Promise<Reply<{ fallback?: string; values?: Record<string, string>; document_type?: string | null; unclear?: string[]; warnings?: string[] }>>
-  request: (a: { method?: string; path: string; query?: object; body?: unknown; token?: string | null }) => Promise<Reply<{ status: number; ok: boolean; json: { RD: unknown; RC: number; RM: string } | null; text?: string }>>
-  download: (a: { path: string; query?: object; token?: string | null; filename?: string; filters?: { name: string; extensions: string[] }[] }) => Promise<Reply<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>>
+  request: (a: { method?: string; path: string; query?: object; body?: unknown; token?: string | null }) => Promise<Reply<{ status: number; ok: boolean; json: { RD: unknown; RC: number; RM: string } | null; text?: string; retryAfter?: number }>>
+  download: (a: { method?: string; body?: unknown; path: string; query?: object; token?: string | null; filename?: string; filters?: { name: string; extensions: string[] }[] }) => Promise<Reply<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>>
   uploadForm: (a: { path: string; query?: object; token?: string | null; files: { name: string; bytes: Uint8Array }[]; confirmMasked?: boolean; fields?: Record<string, string | number | boolean | undefined> }) => Promise<Reply<{ status: number; ok: boolean; json: { RD: unknown; RM: string } | null }>>
   pickFiles: (a: { imagesOnly?: boolean; audioOnly?: boolean; camera?: boolean }) => Promise<Reply<{ name: string; size: number; bytes: Uint8Array | null }[]>>
   openExternal: (a: { name: string; base64: string }) => Promise<Reply<boolean>>
@@ -31,7 +32,13 @@ declare global { interface Window { desk: Desk } }
 export class ApiError extends Error {
   status: number
   errors?: Record<string, string> | unknown
-  constructor(message: string, status: number, errors?: unknown) { super(message); this.status = status; this.errors = errors }
+  /** Mã lỗi ổn định từ máy chủ (RD.code), vd ai_credit_exhausted: giao diện dịch theo mã, không dựa vào RM. */
+  code?: string
+  /** Giây máy chủ yêu cầu chờ (Retry-After) khi bị giới hạn lượt gọi. */
+  retryAfter?: number
+  /** Các mục gần giống khi máy chủ báo trùng (RD.similar) */
+  similar?: { id: number; title: string }[]
+  constructor(message: string, status: number, errors?: unknown, code?: string) { super(message); this.status = status; this.errors = errors; this.code = code }
   /** Gộp RM + danh sách lỗi từng trường thành một câu dễ đọc. */
   get full() {
     const e = this.errors
@@ -44,9 +51,41 @@ export class ApiError extends Error {
   }
 }
 
+/** Tình trạng "hệ thống đang bận" (429 hoặc mất đường truyền tạm thời) để hiện dải báo kèm nút Thử lại. */
+interface BusyState { phase: 'idle' | 'retrying' | 'failed'; tick: number; retryNow: () => void }
+export const useApiBusy = create<BusyState>((set, get_) => ({
+  phase: 'idle', tick: 0,
+  // Bấm "Thử lại": xóa nhớ đệm khung, tăng số đếm để mọi nơi đang báo lỗi tự tải lại
+  retryNow: () => { frameCache.clear(); set({ phase: 'retrying', tick: get_().tick + 1 }) },
+}))
+const setBusy = (phase: BusyState['phase']) => { if (useApiBusy.getState().phase !== phase) useApiBusy.setState({ phase }) }
+
+/** Câu báo lỗi tiếng Anh của máy chủ (RM) → tiếng Việt thường. Khóa so khớp không phân biệt hoa thường. */
+const RM_VI: Record<string, string> = {
+  'duplicate value': 'Tên này đã có rồi, bạn hãy dùng tên khác.',
+  'not found': 'Không tìm thấy nội dung này, có thể đã bị xóa.',
+  'forbidden': 'Bạn không có quyền làm việc này.',
+  'unauthorized': 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.',
+  'internal server error': 'Máy chủ đang gặp sự cố, bạn thử lại sau ít phút nhé.',
+  'bad gateway': 'Máy chủ đang khởi động lại, bạn thử lại sau ít phút nhé.',
+  'service unavailable': 'Máy chủ đang bận, bạn thử lại sau ít phút nhé.',
+  'validation error': 'Thông tin chưa hợp lệ, bạn kiểm tra lại các ô đã nhập.',
+  'file content is missing': 'Tệp bị hỏng hoặc không còn nội dung.',
+}
+const RC_VI: Record<string, string> = {
+  duplicate_value: RM_VI['duplicate value'],
+  login_locked: 'Đăng nhập sai nhiều lần, tài khoản tạm khóa. Bạn thử lại sau ít phút.',
+}
+/** Dịch câu báo lỗi của máy chủ sang tiếng Việt; không biết thì giữ nguyên. */
+export const viMessage = (rm: string | undefined | null, code?: string): string => {
+  const raw = String(rm ?? '').trim()
+  if (code && RC_VI[code]) return RC_VI[code]
+  return RM_VI[raw.toLowerCase().replace(/[.!]+$/, '')] || raw
+}
+
 let token: string | null = null
 let onUnauthorized: (() => void) | null = null
-export const setToken = (t: string | null) => { token = t; if (!t) clearOfflineCache() }
+export const setToken = (t: string | null) => { token = t; frameCache.clear(); if (!t) clearOfflineCache() }
 export const getToken = () => token
 export const setUnauthorizedHandler = (fn: () => void) => { onUnauthorized = fn }
 
@@ -56,19 +95,74 @@ const desk = () => {
 }
 export const deskApi = desk
 
-function unwrap<T>(r: Reply<{ status: number; ok: boolean; json: { RD: unknown; RC: number; RM: string } | null; text?: string }>, auth: boolean): T {
+function unwrap<T>(r: Reply<{ status: number; ok: boolean; json: { RD: unknown; RC: number; RM: string } | null; text?: string; retryAfter?: number }>, auth: boolean, get = false): T {
   if (!r.ok || !r.data) throw new ApiError(r.error || 'Lỗi kết nối', 0)
   const { status, ok, json, text } = r.data
   if (status === 401 && auth) onUnauthorized?.()
   if (!ok) {
-    const errs = (json?.RD as { errors?: unknown } | null)?.errors
-    throw new ApiError(json?.RM || text || `Lỗi HTTP ${status}`, status, errs)
+    const rd = json?.RD as { errors?: unknown; code?: unknown; similar?: { id: number; title: string }[] } | null
+    const code = typeof rd?.code === 'string' ? rd.code : undefined
+    // 429 do giới hạn lượt gọi (không phải hạn mức AI có mã riêng): nói bằng tiếng Việt, không lộ câu tiếng Anh của máy chủ
+    // rate_limited = giới hạn lượt gọi chung (máy chủ nay luôn gắn mã): dịch và tự thử lại như khi không có mã
+    const msg = status === 429 && isPlainRateLimit(code) ? (get ? RATE_LIMIT_TEXT : RATE_LIMIT_TEXT_WRITE) : viMessage(json?.RM, code) || text || `Lỗi HTTP ${status}`
+    const err = new ApiError(msg, status, rd?.errors, code)
+    if (status === 429) err.retryAfter = r.data.retryAfter
+    if (Array.isArray(rd?.similar)) err.similar = rd.similar
+    throw err
   }
   return (json ? json.RD : null) as T
 }
 
+/** 429 do giới hạn lượt gọi chung (không có mã, hoặc mã rate_limited) — khác hạn mức AI (ai_rate_limited) hay khóa đăng nhập (login_locked). */
+const isPlainRateLimit = (code?: string) => !code || code === 'rate_limited'
+export const RATE_LIMIT_TEXT = 'Bạn thao tác hơi nhanh, hệ thống sẽ tự thử lại sau ít giây'
+export const RATE_LIMIT_TEXT_WRITE = 'Bạn thao tác hơi nhanh, vui lòng thử lại sau ít giây'
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms))
+
+// ---- Giảm lượt gọi khung (thông báo, huy hiệu thanh bên…): chung một lượt khi đang chờ + nhớ đệm ngắn.
+// Đệm xóa sạch khi có thao tác ghi thành công (POST/PUT/PATCH/DELETE) hoặc đổi tài khoản, nên số liệu không cũ quá 1 thao tác.
+const FRAME_TTL_MS = 30_000
+const FRAME_PATHS = new Set(['/notifications', '/reviews/queue', '/reviews/tasks', '/incidents/stats', '/directives/mine', '/me/acks-pending', '/ai/status', '/spaces', '/tags', '/templates', '/user/release', '/user/profile'])
+const inflight = new Map<string, Promise<unknown>>()
+const frameCache = new Map<string, { at: number; d: unknown }>()
+const frameKey = (path: string, query?: Record<string, unknown>) => `${token ? token.slice(-12) : ''}|${path}|${JSON.stringify(query || {})}`
+const clearFrameCache = () => { frameCache.clear() }
+
 export interface Opts { query?: Record<string, unknown>; body?: unknown; auth?: boolean }
-export async function api<T = any>(method: string, path: string, o: Opts = {}): Promise<T> {
+export function api<T = any>(method: string, path: string, o: Opts = {}): Promise<T> {
+  const m = method.toUpperCase()
+  if (m !== 'GET') return apiOnce<T>(method, path, o).then((v) => { clearFrameCache(); return v }, (e) => { throw e })
+  const k = frameKey(path, o.query)
+  const frame = FRAME_PATHS.has(path) && o.auth !== false
+  if (frame) { const c = frameCache.get(k); if (c && Date.now() - c.at < FRAME_TTL_MS) return Promise.resolve(c.d as T) }
+  const running = inflight.get(k)
+  if (running) return running as Promise<T>
+  const p = apiGet<T>(method, path, o).then((v) => { if (frame) frameCache.set(k, { at: Date.now(), d: v }); return v })
+  inflight.set(k, p)
+  const done = () => { inflight.delete(k) }
+  p.then(done, done)
+  return p
+}
+
+/** GET: bị giới hạn lượt gọi (429) thì tự thử lại tối đa 3 lần, tôn trọng Retry-After, có giãn cách.
+ * Trong lúc chờ và khi hết lượt thử, bật dải "Hệ thống đang bận" (có nút Thử lại) thay vì để trang trắng. */
+const GET_TRIES = 4
+async function apiGet<T>(method: string, path: string, o: Opts): Promise<T> {
+  let last: unknown
+  for (let i = 0; i < GET_TRIES; i++) {
+    try { const v = await apiOnce<T>(method, path, o); setBusy('idle'); return v } catch (e) {
+      last = e
+      if (!(e instanceof ApiError) || e.status !== 429 || !isPlainRateLimit(e.code)) throw e
+      if (i === GET_TRIES - 1) { setBusy('failed'); throw e }
+      setBusy('retrying')
+      const wait = Math.min(20_000, Math.max(e.retryAfter ? e.retryAfter * 1000 : 0, 2000 * (i + 1)) + Math.random() * 500)
+      await sleep(wait)
+    }
+  }
+  throw last
+}
+
+async function apiOnce<T = any>(method: string, path: string, o: Opts = {}): Promise<T> {
   const auth = o.auth !== false
   const m = method.toUpperCase()
   const key = m === 'GET' && auth && isCacheable(path) ? cacheKey(path, o.query) : null
@@ -88,7 +182,7 @@ export async function api<T = any>(method: string, path: string, o: Opts = {}): 
     useOffline.getState().setOffline(false)
     if (key && r.data.ok && r.data.json) cachePut(key, r.data.json.RD)
   }
-  return unwrap<T>(r, auth)
+  return unwrap<T>(r, auth, m === 'GET')
 }
 
 let flushing = false
@@ -102,7 +196,7 @@ export async function flushQueue(): Promise<{ sent: number; failed: number }> {
     while (q.length) {
       const c = q[0]
       const r = await desk().request({ method: c.method, path: c.path, body: c.body, token })
-      if (!r.ok || !r.data) break
+      if (!r.ok || !r.data || r.data.status === 429) break
       if (r.data.ok) sent++; else failed++
       q = q.slice(1)
       queueSet(q)
@@ -123,6 +217,19 @@ export async function download(path: string, query?: Record<string, unknown>, fi
   if (!r.data.ok && !r.data.canceled) throw new ApiError(r.data.error || 'Tải xuống thất bại', 0)
   return r.data
 }
+
+/** Tải tệp từ một lời gọi POST (vd xuất Word: gửi nội dung, nhận tệp). Bản web: fetch → Blob → tải về. */
+export async function downloadPost(path: string, body: unknown, filename?: string) {
+  const r = await desk().download({ method: 'POST', body, path, token, filename })
+  if (!r.ok || !r.data) throw new ApiError(r.error || 'Lỗi tải xuống', 0)
+  if (!r.data.ok && !r.data.canceled) {
+    const d = r.data as { error?: string; status?: number }
+    if (d.status === 401) onUnauthorized?.()
+    throw new ApiError(d.error || 'Tải xuống thất bại', d.status || 0)
+  }
+  return r.data
+}
+
 
 export interface LocalFile { name: string; size: number; bytes: Uint8Array | null; preview?: string }
 /** Mọi loại ảnh máy chủ nhận (đuôi -> kiểu). jfif/jpe/pjpeg/pjp là JPEG đổi đuôi (Windows hay lưu ảnh tải từ web thành .jfif). */
@@ -268,6 +375,10 @@ export function useGet<T = any>(path: string | null, query?: Record<string, unkn
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
   useEffect(() => { reload() }, [reload])
+  // Bấm "Thử lại" ở dải "Hệ thống đang bận": chỉ nơi đang báo lỗi mới tải lại
+  const tick = useApiBusy((s) => s.tick)
+  const lastTick = useRef(tick)
+  useEffect(() => { if (tick !== lastTick.current) { lastTick.current = tick; if (error) void reload() } }, [tick]) // eslint-disable-line react-hooks/exhaustive-deps
   return { data, loading, error, reload, setData }
 }
 

@@ -14,6 +14,7 @@ import { Md, plainWords } from './shared'
 import { Field, Modal, Pill, Seg } from './ui'
 import { LimitedList } from './ShowMore'
 import { askClaudeConsent, compareViaClaude } from '../lib/claudeLocal'
+import { viMessage } from '../lib/aiMessages'
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.full : String(e))
 
@@ -199,7 +200,7 @@ export function IngestModal({ att, onClose, onChanged }: { att: Pick<Attachment,
             {d.ingest_method && <Pill sm tone="soft">{INGEST_METHOD[d.ingest_method] || d.ingest_method}</Pill>}
             {d.page_count != null && <Pill sm tone="gray">{d.page_count} trang</Pill>}{d.language && <Pill sm tone="gray">{d.language.toUpperCase()}</Pill>}{d.doc_type && <Pill sm tone="gray">{d.doc_type}</Pill>}
           </div>
-          {d.ingest_error && <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 px-3 py-2 text-sm">Lỗi khi đọc: {d.ingest_error}</div>}
+          {d.ingest_error && <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 px-3 py-2 text-sm">Không đọc được tệp: {viMessage(d.ingest_error)}{role === 'admin' && <details className="mt-1 text-xs opacity-80"><summary className="cursor-pointer font-bold">Chi tiết kỹ thuật</summary><code className="break-all">{d.ingest_error}</code></details>}</div>}
           {d.tier_flags?.length > 0 && <div className="flex gap-1.5 flex-wrap">{d.tier_flags.map((f) => <Pill key={f} sm tone="warn">{TIER_FLAG[f] || f}</Pill>)}</div>}
           <div className="grid grid-cols-3 gap-3"><div className="kv"><span className="k">Đoạn đã chia</span><span className="v">{d.chunks}</span></div><div className="kv"><span className="k">Đoạn có vector</span><span className="v">{d.embedded_chunks}/{d.chunks}</span></div><div className="kv"><span className="k">Đoạn bị chặn (bí mật)</span><span className="v">{d.blocked_chunks}</span></div></div>
           {d.summary && <div className="rounded-lg border border-line-soft bg-brand-50 p-3"><div className="text-[11px] font-bold text-muted mb-1">Tóm tắt</div>{d.summary}</div>}

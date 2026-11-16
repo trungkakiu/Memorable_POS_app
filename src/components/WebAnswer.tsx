@@ -5,7 +5,6 @@ import clsx from 'clsx'
 import { AlertTriangle, BadgeCheck, CircleHelp, ExternalLink, Globe2, History, Link2Off, Lock, RefreshCw, ShieldAlert, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { Md } from './shared'
 import type { LearnedRef, WebCitation, WebInfo } from '../store/chat'
-import { LimitedList } from './ShowMore'
 
 export const TIER_STYLE: Record<WebCitation['tier'], { label: string; cls: string; icon: ReactNode }> = {
   official: { label: 'Chính thống', cls: 'bg-green-50 text-green-800 border-green-200', icon: <BadgeCheck size={13} /> },
@@ -59,11 +58,57 @@ export function VerifyMeter({ v, plain }: { v: WebInfo['verification']; plain?: 
     </div>)
 }
 
+const cleanTitle = (s: string) => s.replace(/^[#\s>*-]+/, '').trim()
+
+/** Bản gọn trong khung chat: một dòng mức tin cậy + danh sách nguồn nhỏ; chi tiết (ghi chú, số liệu kỹ thuật, từ khóa đã tìm) gấp lại. */
+function WebSourcesCompact({ w, plain }: { w: WebInfo; plain?: boolean }) {
+  const v = w.verification
+  const lv = LEVEL[v.level] || LEVEL.low
+  const official = w.citations.filter((c) => c.tier === 'official').length
+  const summary = official ? `${official}/${w.citations.length} nguồn chính thống` : `${w.citations.length} nguồn`
+  const tech = !plain && v.coverage !== undefined
+    ? `chính thống ${v.official ?? 0} · đáng tin ${v.trusted ?? 0} · chưa xác minh ${v.unverified ?? 0} · trang độc lập ${v.sites ?? 0} · liên kết tốt ${v.links_ok ?? 0}/hỏng ${v.links_bad ?? 0} · độ phủ trích dẫn ${Math.round((v.coverage || 0) * 100)}%` : ''
+  const searched = !plain && (w.queries?.length || w.consulted_count) ? `Đã tìm: ${(w.queries || []).map((q) => `“${q}”`).join(', ')}${w.consulted_count ? ` · xem qua ${w.consulted_count} trang` : ''} · phạm vi ${w.scope} → ${w.scope_used}` : ''
+  const hasMore = (v.notes?.length || 0) > 0 || tech || searched
+  return (
+    <div className="wsrc">
+      <details className="wsrc-head">
+        <summary className={clsx(!hasMore && 'no-more')}>
+          <ShieldCheck size={15} style={{ color: lv.c }} aria-hidden />
+          <span>Độ tin cậy <b style={{ color: lv.c }}>{lv.t}</b>{!plain && <span className="wsrc-score"> {v.score}/100</span>}</span>
+          <i className="wsrc-bar" aria-hidden><i style={{ width: `${Math.max(6, v.score)}%`, background: lv.c }} /></i>
+          <span className="wsrc-sum">{summary}</span>
+        </summary>
+        {hasMore && <div className="wsrc-more">
+          {v.notes?.map((n, i) => <div key={i}>{n}</div>)}
+          {tech && <div className="wsrc-tech">{tech}</div>}
+          {searched && <div className="wsrc-tech">{searched}</div>}
+        </div>}
+      </details>
+      <ol className="wsrc-list">
+        {w.citations.map((c) => {
+          const t = TIER_STYLE[c.tier] || TIER_STYLE.unverified
+          const link = LINK_TEXT[c.link || 'skipped']
+          return (
+            <li key={c.n}>
+              <a href={c.url} target="_blank" rel="noreferrer noopener" title={[c.source_name, link?.t, c.http_status ? `HTTP ${c.http_status}` : ''].filter(Boolean).join(' · ')}>
+                <span className="wsrc-n">{c.n}</span>
+                <span className="wsrc-t">{cleanTitle(c.title || c.host)}</span>
+                <span className="wsrc-h">{c.host}</span>
+                <span className={clsx('wsrc-tier', `t-${c.tier}`)} title={t.label}>{t.icon}<span>{t.label}</span></span>
+                {link?.bad && <span className="wsrc-bad" title={link.t}><Link2Off size={12} />{link.t}</span>}
+                <ExternalLink size={13} className="wsrc-go" aria-hidden />
+              </a>
+            </li>)
+        })}
+      </ol>
+    </div>)
+}
+
 /** Phần riêng của câu trả lời Internet (đặt sau nội dung trả lời) */
 export function WebBlock({ w, plain, onAsk, onRate, onOpenLearned, onRefresh }: {
   w: WebInfo; plain?: boolean; onAsk?: (q: string) => void; onRate?: (helpful: boolean) => void; onOpenLearned?: (id: number) => void; onRefresh?: () => void
 }) {
-  const official = w.citations.filter((c) => c.tier === 'official').length
   return (
     <div className="flex flex-col gap-3 mt-3 w-full">
       {w.learned && (
@@ -73,13 +118,7 @@ export function WebBlock({ w, plain, onAsk, onRate, onOpenLearned, onRefresh }: 
             {onRefresh && <div className="mt-1.5"><button className="inline-flex items-center gap-1.5 font-bold text-brand-700 bg-transparent border-0 p-0 cursor-pointer" onClick={onRefresh}><RefreshCw size={14} />Tìm lại thông tin mới nhất</button></div>}</div>
         </div>)}
       {w.fallback_used && <div className="text-[0.85em] text-muted flex items-center gap-1.5"><Globe2 size={14} />Các trang chính thống chưa có thông tin này nên trợ lý đã tìm rộng hơn trên Internet.</div>}
-      {w.citations.length > 0 && <VerifyMeter v={w.verification} plain={plain} />}
-      {w.citations.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <div className="text-[0.82em] font-bold text-muted">Nguồn{official ? ` (${official} trang chính thống)` : ''} — bấm để mở trang gốc:</div>
-          <LimitedList items={w.citations} first={4} noun="nguồn" className="flex flex-col gap-2" render={(c) => <SourceCard key={c.n} c={c} plain={plain} />} />
-        </div>)}
-      {!plain && (w.queries?.length || w.consulted_count) ? <div className="text-[11.5px] text-muted">Đã tìm: {(w.queries || []).map((q) => `“${q}”`).join(', ')}{w.consulted_count ? ` · xem qua ${w.consulted_count} trang` : ''} · phạm vi {w.scope} → {w.scope_used}</div> : null}
+      {w.citations.length > 0 && <WebSourcesCompact w={w} plain={plain} />}
       {w.similar && w.similar.length > 0 && onOpenLearned && (
         <div className="flex flex-col gap-1.5">
           <div className="text-[0.82em] font-bold text-muted">Câu hỏi tương tự đã được trả lời trước đây:</div>

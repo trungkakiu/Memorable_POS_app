@@ -109,7 +109,7 @@ export default function IncidentCenter() {
       {draftCount > 0 && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-4 py-3 flex items-center gap-3 flex-wrap text-sm">
           <AlertTriangle size={18} className="shrink-0" /><span className="flex-1 min-w-[240px]"><b>{draftCount} hướng dẫn xử lý đang ở bản nháp</b>: nhân viên chưa thấy và hệ thống chưa gợi ý được khi có sự cố. Gửi duyệt để đưa vào sử dụng.</span>
-          <button className="btn outline sm" onClick={() => nav('/items?type=runbook&status=draft')}>Xem và gửi duyệt</button>
+          <button className="btn outline sm" onClick={() => nav('/kho-tri-thuc?kho=all&xem=ds&type=runbook&status=draft')}>Xem và gửi duyệt</button>
         </div>)}
       {showStats && <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
         <StatCard tone="bad" icon={<Siren size={18} />} label="Mới báo, chưa ai nhận" value={s?.open} onClick={() => { setStatus('open'); setPage(1) }} />

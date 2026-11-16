@@ -1,6 +1,7 @@
+import type { AiActionBrief } from '../lib/aiActions'
 import { create } from 'zustand'
-import { ApiError, LocalFile, checkFile, get, isAiVisionName, post, postFiles, uploadAttachments, AUDIO_MB, UPLOAD_MB } from '../lib/api'
-import { can } from '../lib/permissions'
+import { ApiError, LocalFile, checkFile, del, get, isAiVisionName, post, postFiles, uploadAttachments, AUDIO_MB, UPLOAD_MB } from '../lib/api'
+import { can, canCreate } from '../lib/permissions'
 import type { Agent, AgentMemoryUse, AgentToolUse, AskFileInfo, ItemRow, KSearchResult } from '../lib/types'
 import { askClaudeConsent, itemMarkdown } from '../lib/claudeLocal'
 import type { DocSuggestion, LevelBlocked } from '../lib/knowledgeLevel'
@@ -31,15 +32,25 @@ export interface WebInfo {
   learned?: { id: number; learned_at: string; topic: string; expires_at?: string }
   feedback?: 'up' | 'down'
 }
+export interface ClarifyAsk { id: number; question: string; options: { label: string; description?: string }[]; multi: boolean }
+export interface ProcedureCardInfo { id: number; code: string | null; title: string; steps_count: number; roles: string[]; match_step: { no: number; title: string } | null }
 export interface Ans {
-  mode?: AskMode; answer: string; insufficient_info?: boolean; grounded?: boolean; caveats?: string; warning?: string
+  document?: import('../lib/composedDoc').ComposedDoc // tài liệu AI soạn ngay trong chat: thẻ "Xem trước / Tải Word / Tải PDF" dưới câu dẫn
+  procedures?: ProcedureCardInfo[] // quy trình chuẩn nằm trong nguồn: thẻ "Làm theo" dưới câu trả lời (tất định, máy chủ gắn)
+  blocks?: import('../lib/blocks').AnsBlock[] // khối trình bày tùy chọn: checklist, quy trình, bảng, số liệu chính
+  clarify?: ClarifyAsk // Agent hỏi lại: thẻ lựa chọn dưới câu dẫn (ẩn sau khi người dùng chọn hoặc bỏ qua)
+  follow_ups?: string[] // câu hỏi tiếp theo gợi ý (tất định từ mục lục tài liệu nguồn), bấm là hỏi
+  data_tools?: { calls: number; chars_out: number; source_chars: number; saved_chars: number; saved_tokens_est: number; tools: string[] } // Agent: công cụ không dùng AI đã dùng và lượng chữ khỏi phải đọc
+  mode?: AskMode; answer: string; insufficient_info?: boolean; partial?: boolean; grounded?: boolean; verified?: boolean; caveats?: string; warning?: string
   general_knowledge?: string; suggests_documents?: boolean; sources: Src[]; model: string; cost_usd: number
   // Đối chiếu nhiều tài liệu & kiểm soát nguồn
-  conflicts?: unknown[]; cross_document?: boolean; retrieval?: { mode?: string; source_policy?: string; documents_considered?: number; passages_used?: number; reranked?: boolean; excluded_by_policy?: number }
+  conflicts?: unknown[]; cross_document?: boolean; retrieval?: { mode?: string; source_policy?: string; documents_considered?: number; passages_used?: number; reranked?: boolean; excluded_by_policy?: number; route?: import('../components/knowledge/scope').AskRoute | null }
   // Trả lời từ tệp trên máy người dùng (không lưu lên máy chủ)
   localFile?: { name: string }
   // Trả lời của Agent
   agentName?: string; tools_used?: AgentToolUse[]; consulted?: number[]; steps?: number; warnings?: string[]; sourceIds?: number[]
+  // Việc trợ lý đã đề xuất trong lượt này (thẻ dưới câu trả lời, xem components/AiActionCard)
+  actions?: AiActionBrief[]
   // Trả lời từ việc AI xem ảnh/PDF (POST /ai/analyze)
   analysis?: { filename: string; kind: string; attachment_id: number; item_id: number; note?: string }
   // Hỏi bằng tệp gửi thẳng lên máy chủ (POST /ai/ask-file)
@@ -64,20 +75,54 @@ export interface ChatFile { name: string; size: number; attId?: number; status: 
 export interface Msg {
   id: number; role: 'user' | 'ai' | 'sys'; text: string; ans?: Ans; err?: string; mode?: AskMode; question?: string
   files?: ChatFile[]; itemId?: number; itemTitle?: string; agentName?: string
+  /** Dòng báo trong khung chat: 'newthread' = tự mở đoạn chat mới (kèm nút mở Lịch sử) */
+  note?: 'newthread'
 }
-export interface AiStatus { ready: boolean; api_key_configured: boolean; enabled: boolean; data_policy_approved: boolean; budget_set: boolean; features: string[]; model?: string }
+export interface AiStatus { ready: boolean; api_key_configured: boolean; enabled: boolean; data_policy_approved: boolean; budget_set: boolean; features: string[]; features_off?: string[]; model?: string }
 export type Target = { kind: 'ask' } | { kind: 'new'; spaceId?: number } | { kind: 'item'; itemId?: number }
 
-const KEY = 'memorable.chat'
-const AKEY = 'memorable.chat.agent'
-const load = (): Msg[] => { try { return JSON.parse(sessionStorage.getItem(KEY) || '[]') } catch { return [] } }
-const save = (m: Msg[]) => { try { sessionStorage.setItem(KEY, JSON.stringify(m.slice(-40))) } catch { /* bỏ qua */ } }
-const loadAgent = (): { agentId: number | null; convId: number | null } => { try { return JSON.parse(sessionStorage.getItem(AKEY) || '{"agentId":null,"convId":null}') } catch { return { agentId: null, convId: null } } }
-const saveAgent = (agentId: number | null, convId: number | null) => { try { sessionStorage.setItem(AKEY, JSON.stringify({ agentId, convId })) } catch { /* bỏ qua */ } }
+// Hội thoại được nhớ theo NGƯỜI DÙNG, không theo tab: tải lại trang, mở tab mới, đăng nhập lại sau khi phiên hết hạn vẫn nối tiếp cuộc trò chuyện
+// (trước đây lưu sessionStorage nên mất conversation_id và trợ lý "quên" câu trước). Bản lưu hết hạn sau 7 ngày không hỏi và chỉ dùng được cho đúng người đã lưu.
+const SKEY = 'memorable.chat.u'
+const CHAT_TTL_MS = 7 * 24 * 3600 * 1000
+interface Stored { uid: number; at: number; act?: number; msgs: Msg[]; ask: number | null; agent: { agentId: number | null; convId: number | null }; agentConvs: Record<string, number>; exec: { on: boolean | null; convId: number | null } }
+const sessionUid = (): number | null => { try { const v = JSON.parse(localStorage.getItem('memorable.session') || 'null'); return typeof v?.user?.id === 'number' ? v.user.id : null } catch { return null } }
+const currentUid = (): number | null => useAuth.getState().user?.id ?? sessionUid()
+const readStored = (): Partial<Stored> => {
+  try {
+    const raw = localStorage.getItem(SKEY); if (!raw) return {}
+    const v = JSON.parse(raw) as Stored; const uid = currentUid()
+    return uid && v.uid === uid && Date.now() - v.at <= CHAT_TTL_MS ? v : {}
+  } catch { return {} }
+}
+const writeStored = (p: Partial<Stored>) => { try { const uid = currentUid(); if (uid) localStorage.setItem(SKEY, JSON.stringify({ ...readStored(), ...p, uid, at: Date.now() })) } catch { /* bỏ qua */ } }
+// Mỗi đoạn chat ngắn: quá THREAD_MAX tin hoặc im lặng quá THREAD_IDLE_MS thì câu hỏi kế tiếp mở đoạn chat mới (đoạn cũ vẫn nằm ở Lịch sử trên máy chủ)
+export const THREAD_MAX = 40
+export const THREAD_IDLE_MS = 8 * 3600 * 1000
+export const NEW_THREAD_NOTE = 'Đã bắt đầu đoạn chat mới · Đoạn cũ ở Lịch sử'
+/** Bản lưu cũ có thể là một danh sách rất dài: chỉ giữ phần sau dòng "hội thoại mới" cuối cùng, tối đa THREAD_MAX tin cuối. */
+const trimThread = (ms: Msg[]): Msg[] => {
+  const i = ms.map((m) => m.role === 'sys' && /hội thoại mới/.test(m.text)).lastIndexOf(true)
+  return (i >= 0 ? ms.slice(i + 1) : ms).slice(-THREAD_MAX)
+}
+const load = (): Msg[] => trimThread(readStored().msgs ?? [])
+const loadAct = (): number => { const v = readStored(); return v.act ?? v.at ?? 0 }
+const save = (m: Msg[], act?: number) => writeStored({ msgs: m.slice(-THREAD_MAX), ...(act ? { act } : {}) })
+const loadAgent = (): { agentId: number | null; convId: number | null } => readStored().agent ?? { agentId: null, convId: null }
+/** Hội thoại đang mở của từng Agent được giữ riêng: chuyển sang trang khác rồi quay lại Agent vẫn nối tiếp cuộc trò chuyện cũ */
+const saveAgent = (agentId: number | null, convId: number | null) => {
+  const m = { ...(readStored().agentConvs ?? {}) }
+  if (agentId) { if (convId) m[String(agentId)] = convId; else delete m[String(agentId)] }
+  writeStored({ agent: { agentId, convId }, agentConvs: m })
+}
 // Hội thoại của trợ lý hỏi đáp chung (POST /ai/ask): gửi lại conversation_id ở mỗi câu nối tiếp để AI nhớ các câu trước
-const QKEY = 'memorable.chat.ask'
-const loadAskConv = (): number | null => { try { const v = Number(sessionStorage.getItem(QKEY)); return Number.isInteger(v) && v > 0 ? v : null } catch { return null } }
-const saveAskConv = (id: number | null) => { try { if (id) sessionStorage.setItem(QKEY, String(id)); else sessionStorage.removeItem(QKEY) } catch { /* bỏ qua */ } }
+const loadAskConv = (): number | null => { const v = Number(readStored().ask); return Number.isInteger(v) && v > 0 ? v : null }
+const saveAskConv = (id: number | null) => writeStored({ ask: id })
+
+// Trợ lý điều hành của Giám đốc (POST /executive/assistant): bật/tắt và hội thoại đang mở
+const loadExec = (): { on: boolean | null; convId: number | null } => readStored().exec ?? { on: null, convId: null }
+const saveExec = (on: boolean | null, convId: number | null) => writeStored({ exec: { on, convId } })
+export const EXEC_ASSISTANT_NAME = 'Trợ lý điều hành'
 
 /** Nội dung tệp của các tin nhắn trong phiên hiện tại (không lưu vào sessionStorage) để xem trước ngay. */
 const chatBytes = new Map<string, Uint8Array>()
@@ -98,7 +143,19 @@ interface ChatState {
   convId: number | null
   /** Hội thoại đang mở với trợ lý hỏi đáp chung (/ai/ask) */
   askConvId: number | null
+  /** Lúc có hoạt động gần nhất trong đoạn chat hiện tại (để tự mở đoạn mới sau 8 giờ) */
+  actAt: number
+  /** Mở lại một đoạn chat cũ từ Lịch sử: tải tin nhắn từ máy chủ và nối tiếp đoạn đó */
+  openThread: (id: number) => Promise<boolean>
+  /** Đoạn chat hiện tại đã dài hoặc để lâu: mở đoạn mới kèm dòng báo (gọi trước khi gửi câu hỏi) */
+  rollIfStale: () => void
+  /** Xóa đoạn chat hiện tại khỏi Lịch sử rồi bắt đầu đoạn mới */
+  discard: () => Promise<void>
   agents: Agent[]
+  /** Giám đốc: câu hỏi gửi Trợ lý điều hành (đọc được số liệu điều hành và tài liệu). null = chưa chọn, trang tự bật cho Giám đốc */
+  exec: boolean | null
+  execConvId: number | null
+  setExec: (v: boolean) => void
   vision: boolean
   policy: PolicyChoice
   setPolicy: (p: PolicyChoice) => void
@@ -136,25 +193,38 @@ interface ChatState {
   removeFileCtx: (i: number) => void
   clearFileCtx: () => void
   send: (text: string) => Promise<void>
+  /** Trả lời câu Agent hỏi lại: lấy tin nhắn có cấu trúc từ máy chủ rồi gửi như tin người dùng. 'gone' = câu hỏi đã hết hiệu lực. */
+  answerClarify: (msgId: number, selected: number[], text?: string) => Promise<'ok' | 'gone' | 'fail'>
+  dismissClarify: (msgId: number) => Promise<void>
+  /** Mở lại hội thoại: dựng lại thẻ hỏi lại còn chờ (nếu có) ở tin nhắn Agent cuối. */
+  restoreClarify: () => Promise<void>
 }
 
 let seq = Date.now()
-const errText = (st: number, msg: string, e: unknown) =>
-  st === 429 ? 'Đã hết hạn mức AI trong ngày hoặc hết ngân sách tháng (429).'
+/** Câu báo lỗi AI cho người dùng: dịch theo mã lỗi của máy chủ (RD.code), không lộ mã số HTTP. */
+export const errText = (st: number, msg: string, e: unknown) => {
+  const code = e instanceof ApiError ? e.code : undefined
+  const admin = useAuth.getState().user?.role === 'admin'
+  if (code === 'ai_credit_exhausted') return admin ? 'AI tạm ngừng vì hết tín dụng. Quản trị viên cần nạp thêm.' : 'Trợ lý AI tạm ngừng, bạn thử lại sau nhé.'
+  if (code === 'ai_credentials_invalid') return admin ? 'AI tạm ngừng vì khóa kết nối nhà cung cấp không hợp lệ. Quản trị viên cần kiểm tra lại.' : 'Trợ lý AI tạm ngừng, bạn thử lại sau nhé.'
+  if (code === 'ai_rate_limited') return 'Trợ lý AI đang bận, bạn thử lại sau ít giây nhé.'
+  return st === 429 ? 'Bạn đã dùng hết lượt hỏi AI trong thời gian này, hoặc hệ thống đang bận. Bạn thử lại sau ít phút nhé.'
     : st === 503 ? 'Trợ lý AI đang tạm ngừng. Bạn có thể tìm trong tài liệu hoặc thử lại sau. Nếu tình trạng kéo dài, vui lòng báo quản trị viên.'
       : st === 422 ? `Yêu cầu bị từ chối: ${msg} (không nên chứa mật khẩu, khóa hay số điện thoại).`
         : st === 415 ? `Loại tệp AI chưa đọc được: ${msg}` : st === 500 ? `Lỗi máy chủ: ${msg}` : (e instanceof ApiError ? msg : String(e))
+}
 
 interface AgentChatRes {
-  conversation_id: number; answer: string; mode: AskMode; grounded: boolean; sources: Src[]; consulted: number[]
-  tools_used: AgentToolUse[]; steps: number; warnings: string[]; model: string; cost_usd: number; memory?: AgentMemoryUse
+  conversation_id: number; answer: string; mode: AskMode; grounded: boolean; verified?: boolean; sources: Src[]; consulted: number[]
+  tools_used: AgentToolUse[]; steps: number; warnings: string[]; model: string; cost_usd: number; memory?: AgentMemoryUse; actions?: AiActionBrief[]
+  blocks?: Ans['blocks']; follow_ups?: string[]; data_tools?: Ans['data_tools']; clarify?: ClarifyAsk; procedures?: Ans['procedures']
 }
 interface AnalyzeRes { attachment_id: number; filename: string; item_id: number; kind: string; answer: string; note?: string; model: string; cost_usd: number }
 
 export const useChat = create<ChatState>((set, getState) => {
-  const push = (...m: Msg[]) => set((s) => { const n = [...s.msgs, ...m]; save(n); return { msgs: n } })
+  const push = (...m: Msg[]) => set((s) => { const n = [...s.msgs, ...m]; const t = Date.now(); save(n, t); return { msgs: n, actAt: t } })
   const patchMsg = (id: number, p: Partial<Msg>) => set((s) => { const n = s.msgs.map((x) => (x.id === id ? { ...x, ...p } : x)); save(n); return { msgs: n } })
-  const finish = (am: Msg | Msg[]) => set((s) => { const arr = Array.isArray(am) ? am : [am]; const m = [...s.msgs, ...arr]; save(m); return { msgs: m, busy: false, unseen: s.open ? 0 : s.unseen + 1 } })
+  const finish = (am: Msg | Msg[]) => set((s) => { const arr = Array.isArray(am) ? am : [am]; const m = [...s.msgs, ...arr]; const t = Date.now(); save(m, t); return { msgs: m, actAt: t, busy: false, unseen: s.open ? 0 : s.unseen + 1 } })
 
   /** Trả lời bằng Claude ngay trong Electron (chế độ Ngoài tài liệu / Internet). Trả null để dùng máy chủ Memorable. */
   async function viaClaude(mode: 'general' | 'web', question: string, files: LocalFile[] = [], opts?: { anyMode?: boolean }): Promise<Msg | null> {
@@ -257,7 +327,7 @@ export const useChat = create<ChatState>((set, getState) => {
         set({ convId: r.conversation_id }); saveAgent(agentId, r.conversation_id)
         finish({
           id: ++seq, role: 'ai', text: r.answer, mode: r.mode, agentName: ag?.name, question,
-          ans: { mode: r.mode, answer: r.answer, grounded: r.grounded, sources: r.sources || [], consulted: r.consulted, tools_used: r.tools_used, steps: r.steps, warnings: r.warnings, model: r.model, cost_usd: r.cost_usd, agentName: ag?.name, memory: r.memory },
+          ans: { mode: r.mode, answer: r.answer, grounded: r.grounded, verified: r.verified, sources: r.sources || [], consulted: r.consulted, tools_used: r.tools_used, steps: r.steps, warnings: r.warnings, model: r.model, cost_usd: r.cost_usd, agentName: ag?.name, memory: r.memory, actions: r.actions, blocks: r.blocks, follow_ups: r.follow_ups, data_tools: r.data_tools, clarify: r.clarify, procedures: r.procedures },
         })
       } catch (e) {
         const er = e as ApiError; const st = e instanceof ApiError ? er.status : 0
@@ -267,9 +337,26 @@ export const useChat = create<ChatState>((set, getState) => {
           const dm = await viaDocs(question, 'documents', docIds)
           if (dm) { finish({ ...dm, mode, agentName: ag?.name }); return }
         }
-        const full = st === 409 && /đầy|full/i.test(er.message) ? 'Hội thoại đã đầy (200 tin) — hãy bắt đầu hội thoại mới.' : st === 409 ? 'Agent đang tắt hoặc hội thoại không dùng được.' : st === 404 ? 'Không tìm thấy Agent hoặc hội thoại này (có thể đã bị xóa).' : errText(st, er.full ?? String(e), e)
+        const full = st === 409 && /đầy|full/i.test(er.message) ? 'Hội thoại đã đầy (200 tin) — hãy bắt đầu hội thoại mới.' : st === 409 ? 'Trợ lý đang tắt hoặc hội thoại không dùng được.' : st === 404 ? 'Không tìm thấy trợ lý hoặc hội thoại này (có thể đã bị xóa).' : errText(st, er.full ?? String(e), e)
         if (st === 404 || (st === 409 && /đầy|full/i.test(er.message))) { set({ convId: null }); saveAgent(agentId, null) }
         finish({ id: ++seq, role: 'ai', text: '', mode, agentName: ag?.name, err: full })
+      }
+      return
+    }
+    if (getState().exec) {
+      const conv = getState().execConvId
+      try {
+        const r = await post<AgentChatRes>('/executive/assistant', { message: question.slice(0, 2000), ...(conv ? { conversation_id: conv } : {}) })
+        set({ execConvId: r.conversation_id }); saveExec(true, r.conversation_id)
+        finish({
+          id: ++seq, role: 'ai', text: r.answer, mode: r.mode, agentName: EXEC_ASSISTANT_NAME, question,
+          ans: { mode: r.mode, answer: r.answer, grounded: r.grounded, verified: r.verified, sources: r.sources || [], consulted: r.consulted, tools_used: r.tools_used, steps: r.steps, warnings: r.warnings, model: r.model, cost_usd: r.cost_usd, agentName: EXEC_ASSISTANT_NAME, memory: r.memory, actions: r.actions, procedures: r.procedures },
+        })
+      } catch (e) {
+        const er = e as ApiError; const st = e instanceof ApiError ? er.status : 0
+        if (st === 404 || st === 409) { set({ execConvId: null }); saveExec(true, null) }
+        const full = st === 409 ? 'Hội thoại đã đầy, hãy bắt đầu hội thoại mới.' : st === 404 ? 'Hội thoại cũ không còn, hãy hỏi lại.' : errText(st, er.full ?? String(e), e)
+        finish({ id: ++seq, role: 'ai', text: '', mode, agentName: EXEC_ASSISTANT_NAME, err: full })
       }
       return
     }
@@ -337,9 +424,12 @@ export const useChat = create<ChatState>((set, getState) => {
   }
 
   const a0 = loadAgent()
+  const e0 = loadExec()
   return {
-    open: false, wide: false, mode: 'documents', msgs: load(), busy: false, unseen: 0, status: null, draft: [], target: { kind: 'ask' }, /* tệp trong chat chỉ để hỏi; lưu vào kho đi qua Kho tệp */
+    open: false, wide: false, mode: 'documents', msgs: load(), actAt: loadAct(), busy: false, unseen: 0, status: null, draft: [], target: { kind: 'ask' }, /* tệp trong chat chỉ để hỏi; lưu vào kho đi qua Kho tệp */
     agentId: a0.agentId, convId: a0.convId, askConvId: loadAskConv(), agents: [], vision: true,
+    exec: e0.on, execConvId: e0.convId,
+    setExec: (v) => { if (getState().exec === v) return; set({ exec: v, execConvId: null }); saveExec(v, null) },
     policy: ((() => { try { const v = localStorage.getItem('memorable.chat.policy'); return v === 'all' || v === 'reviewed' || v === 'official' ? v : 'auto' } catch { return 'auto' } })()) as PolicyChoice,
     deep: false,
     webScope: ((() => { try { const v = localStorage.getItem('memorable.chat.webScope'); return v === 'official' || v === 'open' ? v : 'balanced' } catch { return 'balanced' } })()) as WebScope,
@@ -385,14 +475,14 @@ export const useChat = create<ChatState>((set, getState) => {
     setVision: (v) => set({ vision: v }),
     addDraft: (files) => {
       const role = useAuth.getState().user?.role
-      if (!can(role, 'write') && !can(role, 'ask')) { toast.warn('Vai trò của bạn không được gửi tệp'); return }
-      if (!can(role, 'write')) set({ target: { kind: 'ask' } })
+      if (!canCreate(role) && !can(role, 'ask')) { toast.warn('Vai trò của bạn không được gửi tệp'); return }
+      if (!canCreate(role)) set({ target: { kind: 'ask' } })
       const ok: LocalFile[] = []
       for (const f of files) { const bad = checkFile(f); if (bad) toast.warn(`${f.name}: ${bad}`); else ok.push(f) }
       if (ok.length) set((s) => ({ draft: [...s.draft, ...ok].slice(0, 10) }))
     },
     removeDraft: (i) => set((s) => ({ draft: s.draft.filter((_, j) => j !== i) })),
-    clear: () => { save([]); chatBytes.clear(); set({ msgs: [], unseen: 0, convId: null, askConvId: null, fileCtx: [], fileConvId: null }); saveAgent(getState().agentId, null); saveAskConv(null) },
+    clear: () => { save([]); chatBytes.clear(); set({ msgs: [], unseen: 0, convId: null, askConvId: null, execConvId: null, fileCtx: [], fileConvId: null }); saveAgent(getState().agentId, null); saveAskConv(null); saveExec(getState().exec, null); writeStored({ agentConvs: {} }) },
     fileCtx: [], fileConvId: null,
     removeFileCtx: (i) => set((s) => { const f = s.fileCtx.filter((_, j) => j !== i); return { fileCtx: f, ...(f.length ? {} : { fileConvId: null }) } }),
     clearFileCtx: () => set({ fileCtx: [], fileConvId: null }),
@@ -404,12 +494,59 @@ export const useChat = create<ChatState>((set, getState) => {
         set((s) => ({ agents: act, agentId: s.agentId && !act.some((a) => a.id === s.agentId) ? null : s.agentId }))
       } catch { /* vai trò không dùng được Agent hoặc máy chủ cũ */ }
     },
-    selectAgent: (id) => { set({ agentId: id, convId: null }); saveAgent(id, null) },
-    newConversation: () => { const ag = getState().agentId; set(ag ? { convId: null } : { askConvId: null, fileCtx: [], fileConvId: null }); if (ag) saveAgent(ag, null); else saveAskConv(null); push({ id: ++seq, role: 'sys', text: `Đã bắt đầu hội thoại mới — ${ag ? 'Agent' : 'trợ lý'} sẽ không nhớ nội dung trước đó.` }) },
+    selectAgent: (id) => { const conv = id ? readStored().agentConvs?.[String(id)] ?? null : null; set({ agentId: id, convId: conv }); saveAgent(id, conv) }, // chọn lại Agent: nối tiếp hội thoại cũ của Agent đó
+    newConversation: () => {
+      const s = getState()
+      chatBytes.clear()
+      if (s.agentId) { set({ convId: null }); saveAgent(s.agentId, null) }
+      else if (s.exec) { set({ execConvId: null }); saveExec(true, null) }
+      else { set({ askConvId: null, fileCtx: [], fileConvId: null }); saveAskConv(null) }
+      set({ msgs: [], unseen: 0, actAt: 0 }); save([])
+    },
+    rollIfStale: () => {
+      const s = getState()
+      const real = s.msgs.filter((m) => m.role !== 'sys').length
+      if (!real) return
+      if (real < THREAD_MAX && !(s.actAt > 0 && Date.now() - s.actAt > THREAD_IDLE_MS)) return
+      s.newConversation()
+      const note: Msg = { id: ++seq, role: 'sys', note: 'newthread', text: NEW_THREAD_NOTE }
+      set({ msgs: [note] }); save([note])
+    },
+    discard: async () => {
+      const s = getState()
+      const id = s.agentId ? s.convId : s.exec ? s.execConvId : s.askConvId
+      if (id) { try { await del(`/agents/conversations/${id}`, { keep_memory: true }) } catch { /* đoạn đã không còn */ } }
+      getState().newConversation()
+    },
+    openThread: async (id) => {
+      if (getState().busy) return false
+      try {
+        const r = await get<{ id: number; agent_id: number | null; messages: { id: number; role: string; content: string; meta: Record<string, unknown> | null }[] }>(`/agents/conversations/${id}`)
+        const out: Msg[] = []; let lastQ = ''
+        for (const m of r.messages || []) {
+          const meta = (m.meta || {}) as { mode?: AskMode; sources?: number[]; source_titles?: string[]; blocks?: Ans['blocks']; document?: Ans['document']; model?: string; hidden_by_level?: boolean; insufficient_info?: boolean; partial?: boolean; verified?: boolean; source_tiers?: string[] }
+          if (m.role === 'user') { lastQ = m.content; out.push({ id: ++seq, role: 'user', text: m.content, mode: meta.mode }) }
+          else if (m.role === 'assistant') {
+            const ids = Array.isArray(meta.sources) ? meta.sources.filter((x) => Number.isInteger(x)) : []
+            const sources: Src[] = ids.map((sid, i) => ({ id: sid, title: meta.source_titles?.[i] || `Tài liệu #${sid}`, type: 'document', trust_label: '', ...(meta.source_tiers?.[i] ? { tier: meta.source_tiers[i] } : {}), freshness: '', next_review_date: '' }))
+            out.push({ id: ++seq, role: 'ai', text: m.content, mode: meta.mode, question: lastQ || undefined, ans: { mode: meta.mode, answer: m.content, sources, blocks: meta.blocks, document: meta.document, grounded: sources.length > 0 && meta.insufficient_info !== true, ...(meta.insufficient_info ? { insufficient_info: true } : {}), ...(meta.partial ? { partial: true } : {}), verified: typeof meta.verified === 'boolean' ? meta.verified : !!meta.source_tiers?.length /* lịch sử không lưu mức tin cậy nguồn: không dám gắn "Đã xác minh" */, model: meta.model || '', cost_usd: 0 } })
+          }
+        }
+        const shown = out.slice(-80)
+        chatBytes.clear()
+        if (getState().agentId) { set({ agentId: null, convId: null }); saveAgent(null, null) }
+        if (getState().exec) { set({ exec: false, execConvId: null }); saveExec(false, null) }
+        const t = Date.now()
+        set({ msgs: shown, askConvId: id, fileCtx: [], fileConvId: null, unseen: 0, actAt: t }); saveAskConv(id); save(shown, t)
+        return true
+      } catch (e) { toast.error(e instanceof ApiError ? e.full : String(e)); return false }
+    },
     // Hỏi kèm tệp kiểu ChatGPT (POST /ai/file-chat): tệp mới được thêm vào các tệp đang có trong cuộc trò chuyện (tối đa 5),
     // mỗi lượt gửi lại toàn bộ để AI vẫn nhìn thấy; chế độ tài liệu thì đối chiếu thêm với tài liệu của công ty.
     askFile: async (files, q) => {
-      const s = getState(); if (s.busy) return
+      if (getState().busy) return
+      getState().rollIfStale()
+      const s = getState()
       const key = (f: LocalFile) => `${f.name}|${f.size}`
       const fresh = files.filter((f) => f.bytes && !checkFile(f))
       const ctx = [...s.fileCtx.filter((f) => !fresh.some((n) => key(n) === key(f))), ...fresh].slice(-5)
@@ -441,7 +578,7 @@ export const useChat = create<ChatState>((set, getState) => {
           const cm = await viaClaude('general', question || 'Hãy xem tệp và cho biết nội dung chính.', ctx, { anyMode: true })
           if (cm && !cm.err) { finish({ ...cm, mode }); return }
         }
-        const msg = st === 413 ? `Quá 5 tệp, hoặc có tệp quá lớn (${UPLOAD_MB} MB, ghi âm ${AUDIO_MB} MB).` : st === 422 ? `Không dùng được tệp hoặc câu hỏi: ${er.full}` : errText(st, e instanceof ApiError ? er.full : String(e), e)
+        const msg = st === 413 ? `Quá 5 tệp, có tệp quá lớn (${UPLOAD_MB} MB, ghi âm ${AUDIO_MB} MB), hoặc tổng vượt 60 MB. Hãy gửi chia nhỏ.` : st === 422 ? `Không dùng được tệp hoặc câu hỏi: ${er.full}` : errText(st, e instanceof ApiError ? er.full : String(e), e)
         patchMsg(um.id, { files: um.files!.map((f) => ({ ...f, status: 'error' as const, error: msg })) })
         set({ fileCtx: s.fileCtx })
         finish({ id: ++seq, role: 'ai', text: '', mode, err: msg })
@@ -452,6 +589,7 @@ export const useChat = create<ChatState>((set, getState) => {
       const minLen = getState().agentId || getState().askConvId ? 1 : 5
       if (question.length < minLen || getState().busy) return
       const mode = modeArg ?? getState().mode
+      getState().rollIfStale()
       // Đang trò chuyện về tệp: câu hỏi sau vẫn gửi kèm các tệp đó (trừ khi chuyển sang tìm trên Internet hoặc dùng Agent)
       if (getState().fileCtx.length && !getState().agentId && mode !== 'web') { await getState().askFile([], question); return }
       push({ id: ++seq, role: 'user', text: display ?? question, mode })
@@ -459,12 +597,47 @@ export const useChat = create<ChatState>((set, getState) => {
     },
 
     /** Gửi một lượt từ ô nhập: có thể kèm tệp (lưu vào kho tri thức, AI xem ảnh/PDF) và/hoặc câu hỏi. */
+    answerClarify: async (msgId, selected, text) => {
+      const m = getState().msgs.find((x) => x.id === msgId)
+      const c = m?.ans?.clarify
+      if (!m || !c) return 'fail'
+      try {
+        const r = await post<{ message: string; answer: { labels: string[]; text: string } }>(`/agents/clarify/${c.id}/answer`, { selected, ...(text ? { text } : {}) })
+        patchMsg(msgId, { ans: { ...m.ans!, clarify: undefined } })
+        const shown = [...r.answer.labels, r.answer.text].filter(Boolean).join('; ')
+        await getState().ask(r.message, undefined, shown || undefined)
+        return 'ok'
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) { patchMsg(msgId, { ans: { ...m.ans!, clarify: undefined } }); return 'gone' }
+        toast.error(e)
+        return 'fail'
+      }
+    },
+    dismissClarify: async (msgId) => {
+      const m = getState().msgs.find((x) => x.id === msgId)
+      const c = m?.ans?.clarify
+      if (!m || !c) return
+      patchMsg(msgId, { ans: { ...m.ans!, clarify: undefined } })
+      try { await post(`/agents/clarify/${c.id}/dismiss`, {}) } catch { /* đã ẩn thẻ; máy chủ tự đóng câu hỏi khi có tin mới */ }
+    },
+    restoreClarify: async () => {
+      const { convId, agentId, msgs } = getState()
+      if (!agentId || !convId) return
+      const last = [...msgs].reverse().find((x) => x.role === 'ai')
+      if (!last || !last.ans || last.ans.clarify || last.err) return
+      try {
+        const r = await get<{ clarify: ClarifyAsk | null } | ClarifyAsk | null>('/agents/clarify/pending', { conversation_id: convId })
+        const c = r && 'clarify' in (r as object) ? (r as { clarify: ClarifyAsk | null }).clarify : (r as ClarifyAsk | null)
+        if (c && c.id && c.options) patchMsg(last.id, { ans: { ...last.ans, clarify: c } })
+      } catch { /* không có thẻ chờ thì thôi */ }
+    },
     send: async (text) => {
       const s = getState(); const q = text.trim(); const files = s.draft
       if (s.busy) return
       if (!files.length) { await s.ask(q); return }
+      getState().rollIfStale()
       // Chỉ hỏi (không lưu): gửi tệp lên /ai/ask-file — mặc định của người đọc
-      if (s.target.kind === 'ask' || !can(useAuth.getState().user?.role, 'write')) { set({ draft: [] }); await s.askFile(files.slice(0, 5), q); return }
+      if (s.target.kind === 'ask' || !canCreate(useAuth.getState().user?.role)) { set({ draft: [] }); await s.askFile(files.slice(0, 5), q); return }
       const mode = s.mode; const target = s.target
       const um: Msg = { id: ++seq, role: 'user', text: q, mode, files: files.map((f) => ({ name: f.name, size: f.size, status: 'saving' as const })) }
       files.forEach((f, i) => f.bytes && chatBytes.set(`${um.id}:${i}`, f.bytes))
@@ -522,10 +695,15 @@ export const useChat = create<ChatState>((set, getState) => {
   }
 })
 
-// Đổi tài khoản trên cùng máy: không để người sau thấy hội thoại của người trước
+// Đổi tài khoản / đăng xuất / hết phiên: không để người sau thấy hội thoại của người trước.
+// Bản lưu theo người dùng được giữ khi hết phiên (đăng nhập lại cùng tài khoản thì nối tiếp); đăng xuất chủ động đã xóa bản lưu (store/auth.ts).
 useAuth.subscribe((s, prev) => {
-  if (!prev.user || s.user?.id === prev.user.id) return
-  useChat.getState().clear()
-  saveAgent(null, null)
-  useChat.setState({ agentId: null })
+  if (s.user?.id === prev.user?.id) return
+  if (!s.user) {
+    chatBytes.clear()
+    useChat.setState({ msgs: [], actAt: 0, unseen: 0, convId: null, askConvId: null, execConvId: null, fileCtx: [], fileConvId: null, agentId: null, exec: null })
+    return
+  }
+  const st = readStored() // chỉ trả bản lưu của đúng người vừa đăng nhập
+  useChat.setState({ msgs: trimThread(st.msgs ?? []), actAt: st.act ?? st.at ?? 0, unseen: 0, askConvId: st.ask ?? null, agentId: st.agent?.agentId ?? null, convId: st.agent?.convId ?? null, exec: st.exec?.on ?? null, execConvId: st.exec?.convId ?? null })
 })

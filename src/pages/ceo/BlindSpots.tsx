@@ -1,7 +1,9 @@
 // Điểm mù: điều người dùng tìm mà không có, lĩnh vực có tài liệu nhưng ít ai mở. Giao việc soạn hoặc rà soát ngay từng dòng.
 import clsx from 'clsx'
 import { Eye, Search, SearchX, Send } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { num } from '../../lib/format'
+import { useGet } from '../../lib/api'
 import { Card, ChartSkeleton, EmptyNote, FailNote } from '../../components/overview/charts'
 import { BriefError, CeoHead, CeoTile, NoData, useBrief } from '../../components/ceo/parts'
 import { useDirectiveDialog } from '../../components/ceo/DirectiveDialog'
@@ -10,11 +12,13 @@ export default function BlindSpotsPage() {
   const { brief, loading, error, reload } = useBrief()
   const dialog = useDirectiveDialog(() => void reload())
   const s = brief?.blind_spots
+  const chat = useGet<{ new: number }>('/knowledge-gaps/summary')
   const failed = s ? s.gaps.reduce((a, g) => a + g.searches, 0) : null
   return (
     <div className="hm ov ceo">
       <CeoHead title="Điểm mù" question={`Người dùng cần gì mà kho chưa có? Tính theo ${brief?.blind_spots?.window_days ?? 30} ngày gần nhất`} at={brief?.generated_at} loading={loading} onRefresh={() => void reload()} />
       <BriefError error={error} />
+      {chat.data && chat.data.new > 0 && <p className="m-0 text-sm"><Link className="ov-link" to="/cau-hoi-chua-co-dap-an">Còn {num(chat.data.new)} câu hỏi trong chat chưa có đáp án. Xem danh sách</Link></p>}
       {!brief && loading ? <ChartSkeleton height={320} /> : !s ? (!error && <FailNote />) : (
         <div className={clsx('ov-body', loading && 'stale')} aria-busy={loading}>
           <div className="ceo-tiles three">

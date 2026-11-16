@@ -1,8 +1,9 @@
+import { ResubmitDialog, ReturnedBanner } from '../components/Submissions'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import {
-  AlertTriangle, ArrowLeft, Check, CheckCircle2, ClipboardCopy, Clock, Download, Eye, FileText, FolderOpen, Frown, Info, ListChecks, Loader2, MessageCircleQuestion, Phone, Play, Printer,
+  AlertTriangle, ArrowLeft, Check, CheckCircle2, ClipboardCopy, Clock, Download, Eye, FileText, FolderOpen, Frown, Info, ListChecks, Loader2, Lock, MessageCircleQuestion, Phone, Play, Printer,
   RotateCcw, GitCompare, MoreHorizontal, ShieldAlert, ShieldCheck, BookOpenText, SkipForward, Sparkles, Trash2, Undo2, User as UserIcon, Volume2, VolumeX, XCircle,
 } from 'lucide-react'
 import { ApiError, del, download, forgetAttachment, get, isAudioName, patch, post } from '../lib/api'
@@ -19,13 +20,17 @@ import { INGEST_LABEL } from '../lib/format'
 import { useAuth } from '../store/auth'
 import { useChat } from '../store/chat'
 import { confirmDialog, toast } from '../store/ui'
-import { TYPE_ICON, TYPE_PLAIN, friendlyDate } from './common'
+import { TYPE_ICON, friendlyDate, typePlain } from './common'
+import BusinessView from '../components/business/BusinessView'
 import { FavStar, MiniRow } from './Pages'
 import { DOC_ACTIONS, runDocAction } from './aiAgent'
 import { RunState, useReaderCtx, useWorkspace } from './workspace'
 import { speak, stopSpeak, useCanSpeak } from '../field/speak'
 import { useIsField } from '../lib/persona'
-import { AckBanner } from '../components/AckBanner'
+import { AckBanner, AckFooter } from '../components/AckBanner'
+import { PendingVersionBand, RequiredBadge } from '../components/DocBands'
+import SopReader from '../components/sop/SopReader'
+import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
 
 // bài đã tự gỡ khỏi danh sách cá nhân trong phiên này (để câu báo không mất khi hiệu ứng chạy lại)
 const forgotten = new Set<number>()
@@ -68,7 +73,8 @@ function ReaderFiles({ atts, onRemoved }: { atts: Attachment[]; onRemoved: (id: 
                 </div>)}
               <div className="flex gap-2 flex-wrap">
                 <button className="rd-btn secondary sm" onClick={() => setView(a)}><Eye size={17} />Xem</button>
-                <button className="rd-btn secondary sm" onClick={() => dl(a)}><Download size={17} />Tải về</button>
+                {a.download_locked ? <div className="rd-callout warn !p-2.5 !text-[0.9em]" role="note" data-testid="file-locked"><Lock size={17} className="shrink-0" aria-hidden /><div>{a.locked_message || 'Tệp này có thông tin đăng nhập nên chỉ người tải lên và quản trị viên tải được'}</div></div>
+                  : <button className="rd-btn secondary sm" onClick={() => dl(a)}><Download size={17} />Tải về</button>}
                 {(a.ingest_status === 'done' || a.text_extracted) && <button className="rd-btn secondary sm" onClick={() => setText(a)}><BookOpenText size={17} />Đọc chữ trong tệp</button>}
                 {a.ai_readable && !isAudioName(a.filename) && vision && can(role, 'ask') && <button className="rd-btn secondary sm" onClick={() => setAsk(a)}><MessageCircleQuestion size={17} />Nhờ trợ lý xem</button>}
                 {can(role, 'write') && <button className="rd-btn secondary sm" style={{ color: '#d92d20' }} onClick={() => void rm(a)}><Trash2 size={17} />Gỡ tệp</button>}
@@ -253,6 +259,10 @@ function PromptTool({ id, vars, guide, exIn, exOut, limits }: { id: number; vars
 export default function ReaderRead() {
   const { id } = useParams()
   const uid = useAuth((s) => s.user?.id)
+  const role = useAuth((s) => s.user?.role)
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', role, stage, adminPreview) // cấp độ 1: chưa có trợ lý AI nên ẩn các nút hỏi
   const [sp] = useSearchParams()
   const nav = useNavigate()
   const chat = useChat()
@@ -266,6 +276,7 @@ export default function ReaderRead() {
   const official = useIsOfficial(Number(id))
   const [whole, setWhole] = useState<{ markdown: string } | 'loading' | null>(null)
   const [more, setMore] = useState(false)
+  const [resub, setResub] = useState(false)
   // Khối Sản xuất: bớt nút phụ, thẻ chủ đề, mục lục; thêm Nghe đọc
   const field = useIsField()
   const canSpeak = useCanSpeak()
@@ -324,6 +335,9 @@ export default function ReaderRead() {
     try { const r = await get<{ markdown: string }>(`/items/${it!.id}/markdown`, { attachments: true }); setWhole({ markdown: r.markdown }) } catch (e) { setWhole(null); toast.error(e) }
   }
 
+  // Bộ số liệu Nghiệp vụ: người đọc thấy cùng bảng, cột, số dòng và ngày số liệu như người kiểm duyệt (chỉ xem)
+  if (it.data_kind === 'business') return <div className="max-w-[1100px] mx-auto w-full"><BusinessView it={it} canWrite={false} onChanged={() => undefined} /></div>
+
   // Khối Sản xuất đang làm theo từng bước: chỉ hiện các bước, không hiện phần mô tả dài phía trên
   if (field && guided && startable) return (
     <div className="flex flex-col gap-4 w-full">
@@ -341,10 +355,15 @@ export default function ReaderRead() {
         {it.space?.name && !field && <button type="button" className="sp" title={it.space.name} onClick={() => nav(`/browse/space/${it.space!.id}`)}><FolderOpen size={16} /><span>{it.space.name}</span></button>}
       </div>
       <AckBanner key={it.id} itemId={it.id} ack={it.ack} version={it.version?.number} variant={field ? 'field' : 'reader'} isOwner={!!uid && it.owner?.id === uid}
-        onAcked={() => setIt((p) => (p && p.ack ? { ...p, ack: { ...p.ack, mine_acked: true } } : p))} />
+        onAcked={() => setIt((p) => (p && p.ack ? { ...p, ack: { ...p.ack, mine_acked: true, mine_acked_at: new Date().toISOString() } } : p))} />
+      {it.status === 'draft' && it.last_rejection && !!uid && it.owner?.id === uid && <ReturnedBanner reader rej={it.last_rejection} onResubmit={() => setResub(true)} />}
+      {it.status === 'pending' && !!uid && it.owner?.id === uid && <div className="rd-callout info" role="status"><b>Đang chờ kiểm duyệt.</b> Bài của bạn đã gửi, người kiểm duyệt sẽ xem sớm.</div>}
+      {resub && <ResubmitDialog itemId={it.id} title={it.title} summary={it.summary} onClose={() => setResub(false)} onDone={() => { setResub(false); void get<ItemDetail>(`/items/${it.id}`).then(setIt) }} />}
+      <PendingVersionBand it={it} />
       <article className="rd-paper rd-read flex flex-col gap-6">
         <header className="flex flex-col gap-3">
-          <div className="flex gap-2.5 flex-wrap items-center"><span className="rd-chip"><Ico size={16} />{TYPE_PLAIN[it.type]}</span>
+          <div className="flex gap-2.5 flex-wrap items-center"><span className="rd-chip"><Ico size={16} />{typePlain(it.type, it.data_kind)}</span>
+            {(it.require_ack || it.ack?.required) && <RequiredBadge />}
             {official && !old && <span className="rd-chip ok" title="Người kiểm duyệt đã xác nhận đây là bản công ty dùng chính thức"><ShieldCheck size={15} />Bản chính thức</span>}
             {!official && !old && !unofficial && (it.trust_label === 'unreviewed'
               ? <span className="rd-chip warn" title="Người đăng tự xuất bản, chưa qua người kiểm duyệt"><Info size={15} />Chưa được kiểm duyệt</span>
@@ -355,7 +374,7 @@ export default function ReaderRead() {
               {startable && <button className="fd-btn primary lg" onClick={() => setGuided(true)}><Play size={26} />{saved ? 'Làm tiếp từng bước' : 'Bắt đầu làm theo từng bước'}</button>}
               <div className="grid grid-cols-2 gap-3">
               {canSpeak && <button className="fd-btn soft" onClick={readAloud}>{reading ? <VolumeX size={24} /> : <Volume2 size={24} />}{reading ? 'Dừng đọc' : 'Nghe đọc'}</button>}
-              <button className="fd-btn soft" onClick={() => nav('/hoi')}><MessageCircleQuestion size={24} />Hỏi trợ lý</button>
+              {aiAllowed && <button className="fd-btn soft" onClick={() => nav('/hoi')}><MessageCircleQuestion size={24} />Hỏi trợ lý</button>}
               </div>
             </div>
           ) : (<>
@@ -370,15 +389,15 @@ export default function ReaderRead() {
             {it.updated_at && <span className="flex items-center gap-1.5"><Clock size={15} />Cập nhật {friendlyDate(it.updated_at)}</span>}
           </div>
           <div className="flex gap-2.5 flex-wrap">
-            <button className="rd-btn secondary sm" onClick={() => chat.setOpen(true)}><MessageCircleQuestion size={17} />Hỏi về bài này</button>
+            {aiAllowed && <button className="rd-btn secondary sm" onClick={() => chat.setOpen(true)}><MessageCircleQuestion size={17} />Hỏi về bài này</button>}
             <div className="relative">
               <button className="rd-btn secondary sm" onClick={() => setMore(!more)} aria-haspopup="menu" aria-expanded={more}><MoreHorizontal size={17} />Thêm</button>
               {more && (<>
                 <div className="fixed inset-0 z-40" onClick={() => setMore(false)} aria-hidden />
                 <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[260px] bg-white border border-line rounded-lg shadow-[0_24px_50px_-18px_rgba(60,20,120,.5)] p-2 flex flex-col gap-1.5" role="menu">
-                  <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); chat.setOpen(true); void runDocAction(ctx, DOC_ACTIONS[0]) }}><Sparkles size={18} />Tóm tắt bài này</button>
+                  {aiAllowed && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); chat.setOpen(true); void runDocAction(ctx, DOC_ACTIONS[0]) }}><Sparkles size={18} />Tóm tắt bài này</button>}
                   {atts.length > 0 && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); void toggleWhole() }}><BookOpenText size={18} />{whole ? 'Trở về cách xem thường' : 'Xem cả nội dung tệp đính kèm'}</button>}
-                  <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); nav(`/compare?ids=${it.id}`) }}><GitCompare size={18} />So sánh với bài khác</button>
+                  {aiAllowed && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); nav(`/compare?ids=${it.id}`) }}><GitCompare size={18} />So sánh với bài khác</button>}
                   <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); void copyAll() }}><ClipboardCopy size={18} />Sao chép nội dung</button>
                   <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); window.print() }}><Printer size={18} />In bài</button>
                 </div></>)}
@@ -390,7 +409,7 @@ export default function ReaderRead() {
         {old && <div className="rd-callout warn"><AlertTriangle size={24} className="shrink-0" /><div><b className="block mb-1">Bài này đã lâu chưa được kiểm tra lại</b>Nội dung có thể không còn đúng. Hãy hỏi {it.owner?.name ? <b>{it.owner.name}</b> : 'người phụ trách'} trước khi làm theo.</div></div>}
         {unofficial && <div className="rd-callout info"><Info size={24} className="shrink-0" /><div><b className="block mb-1">Bài này chưa được duyệt chính thức</b>Hãy xem đây là bản tham khảo.</div></div>}
         {it.summary && <div className="rd-callout info"><FileText size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Tóm tắt nhanh</b>{it.summary}</div></div>}
-        {headings.length >= 3 && it.type !== 'runbook' && !field && <div className="flex flex-col gap-2"><div className="text-[0.8em] font-bold tracking-wide text-muted flex items-center gap-1.5"><ListChecks size={14} />Trong bài này</div><div className="rd-toc">{headings.map((h) => <button key={h} onClick={() => jump(h)}>{h}</button>)}</div></div>}
+        {headings.length >= 3 && it.type !== 'runbook' && it.type !== 'sop' && !field && <div className="flex flex-col gap-2"><div className="text-[0.8em] font-bold tracking-wide text-muted flex items-center gap-1.5"><ListChecks size={14} />Trong bài này</div><div className="rd-toc">{headings.map((h) => <button key={h} onClick={() => jump(h)}>{h}</button>)}</div></div>}
 
         {whole && (
           <section className="flex flex-col gap-3">
@@ -431,13 +450,16 @@ export default function ReaderRead() {
         {it.type === 'prompt' && <section><h2 className="rd-h2 mb-3">Dùng câu lệnh này</h2>
           <PromptTool id={it.id} vars={vars} guide={str(x.usage_guide)} exIn={str(x.example_input)} exOut={str(x.example_output)} limits={str(x.limitations)} /></section>}
 
-        {content && !whole && <section>{(it.type === 'runbook' || it.type === 'prompt') && <h2 className="rd-h2 mb-3">{it.type === 'prompt' ? 'Nội dung câu lệnh gốc' : 'Chi tiết thêm'}</h2>}<Md>{content}</Md></section>}
-        {!content && !whole && it.type !== 'runbook' && it.type !== 'prompt' && (atts.length
+        {it.type === 'sop' && !whole && <SopReader item={{ id: it.id, title: it.title, detail: it.detail, version: it.version, effective_date: it.effective_date, owner: it.owner, is_official: official, require_ack: !!it.require_ack }} field={field} autoRun={(field && sp.get('run') === '1') || sp.get('lam-theo') === '1'} startAt={Number(sp.get('buoc')) || undefined} openFlow={sp.get('so-do') === '1'} />}
+        {content && !whole && it.type !== 'sop' && <section>{(it.type === 'runbook' || it.type === 'prompt') && <h2 className="rd-h2 mb-3">{it.type === 'prompt' ? 'Nội dung câu lệnh gốc' : 'Chi tiết thêm'}</h2>}<Md checklist={{ docId: it.id, version: it.version?.number }}>{content}</Md></section>}
+        {!content && !whole && it.type !== 'runbook' && it.type !== 'prompt' && it.type !== 'sop' && (atts.length
           ? <div className="rd-callout info items-center flex-wrap"><Info size={22} className="shrink-0" /><span className="flex-1 min-w-[200px]">Nội dung bài này nằm trong tệp đính kèm.</span><button className="rd-btn sm" onClick={() => void toggleWhole()}><BookOpenText size={17} />Đọc nội dung từ tệp</button></div>
           : <div className="rd-callout info"><Info size={22} />Bài này chưa có nội dung chi tiết.</div>)}
 
         {it.owner?.name && <div className="rd-callout info"><UserIcon size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-0.5">Cần hỏi thêm?</b>Hãy liên hệ <b>{it.owner.name}</b> — người phụ trách bài này.</div></div>}
       </article>
+      <AckFooter key={`f${it.id}`} itemId={it.id} ack={it.ack} version={it.version?.number} variant={field ? 'field' : 'reader'} isOwner={!!uid && it.owner?.id === uid}
+        onAcked={() => setIt((p) => (p && p.ack ? { ...p, ack: { ...p.ack, mine_acked: true, mine_acked_at: new Date().toISOString() } } : p))} />
 
       {related.length > 0 && !field && (
         <section className="flex flex-col gap-2">

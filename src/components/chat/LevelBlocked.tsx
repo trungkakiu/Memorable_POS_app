@@ -70,13 +70,35 @@ export function LevelBlockedCard({ blocked, variant = 'admin', onRetry }: { bloc
     </div>)
 }
 
+// Tiêu đề VIẾT HOA TOÀN BỘ -> viết hoa chữ đầu (giữ nguyên mã như SOP-DS-01, TDVN)
+const niceTitle = (t: string) => {
+  const s = String(t || '').trim()
+  const letters = s.replace(/[^\p{L}]/gu, '')
+  if (!letters || letters !== letters.toLocaleUpperCase('vi')) return s
+  // Giữ nguyên: mã có số/gạch nối (SOP-DS-01, v0.2), chữ trong ngoặc (TDVN) và các viết tắt quen dùng
+  const ABBR = /^(SOP|TDVN|COD|CRM|WMS|ERP|QC|QA|HR|KPI|API|AI|SX|KD|VP|TMĐT|PDF)$/
+  const low = s.split(/(\s+)/).map((w) => {
+    const core = w.replace(/[(),.:;]/g, '')
+    return /\d/.test(core) || /^[A-Z]+-[A-Z0-9-]+$/.test(core) || /^\(.*\)$/.test(w) || ABBR.test(core) ? w : w.toLocaleLowerCase('vi')
+  }).join('')
+  return low.charAt(0).toLocaleUpperCase('vi') + low.slice(1)
+}
+
 /** Tài liệu nên đọc tiếp, đã qua kiểm tra quyền ở máy chủ. */
 export function DocSuggestions({ items, onOpen, variant = 'admin' }: { items?: DocSuggestion[]; onOpen: (id: number) => void; variant?: UiVariant }) {
   const rows = (items ?? []).filter((x) => x.type === 'doc').slice(0, 3)
   if (!rows.length) return null
-  return (
+  if (variant === 'field') return (
     <div className={clsx('lv-sugg', variant)}>
       <span className="lv-sugg-l"><BookOpen size={14} aria-hidden />Nên đọc tiếp</span>
-      {rows.map((d) => <button key={d.id} type="button" className={BTN2[variant] + ' lv-sugg-b'} title={d.title} onClick={() => onOpen(d.id)}><span>{d.title}</span></button>)}
+      {rows.map((d) => <button key={d.id} type="button" className={BTN2[variant] + ' lv-sugg-b'} title={d.title} onClick={() => onOpen(d.id)}><span>{niceTitle(d.title)}</span></button>)}
+    </div>)
+  // Văn phòng / quản lý: một dòng nhỏ, liên kết chữ, tối đa 2 mục + số còn lại
+  const shown = rows.slice(0, 2)
+  return (
+    <div className="lv-sugg compact">
+      <span className="lv-sugg-l"><BookOpen size={13} aria-hidden />Đọc thêm:</span>
+      {shown.map((d) => <button key={d.id} type="button" className="lv-sugg-link" title={d.title} onClick={() => onOpen(d.id)}>{niceTitle(d.title)}</button>)}
+      {rows.length > shown.length && <button type="button" className="lv-sugg-link more" title={rows.slice(2).map((d) => d.title).join(', ')} onClick={() => onOpen(rows[2].id)}>+{rows.length - shown.length}</button>}
     </div>)
 }

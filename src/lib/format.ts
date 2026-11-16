@@ -1,4 +1,5 @@
 const nf = new Intl.NumberFormat('vi-VN')
+import { plainReason } from './plainWords'
 export const money = (n: number | string | null | undefined) => nf.format(Math.round(Number(n) || 0)) + 'đ'
 export const num = (n: number | string | null | undefined, digits = 0) =>
   new Intl.NumberFormat('vi-VN', { maximumFractionDigits: digits }).format(Number(n) || 0)
@@ -37,7 +38,7 @@ export const ROLE_HINT: Record<string, string> = {
   sponsor: 'Chỉ xem báo cáo.',
   ceo: 'Xem mọi tài liệu kể cả Hạn chế, báo cáo, nhật ký và màn hình Điều hành, hỏi AI, giao chỉ đạo. Không sửa, không duyệt, không quản trị.',
 }
-export const TYPE_LABEL: Record<string, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Hướng dẫn xử lý' }
+export const TYPE_LABEL: Record<string, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Hướng dẫn xử lý', sop: 'Quy trình' }
 export const STATUS_LABEL: Record<string, string> = { draft: 'Nháp', pending: 'Chờ duyệt', approved: 'Đã duyệt', overdue: 'Quá hạn', archived: 'Lưu trữ' }
 export const STATUS_TONE: Record<string, 'gray' | 'warn' | 'ok' | 'bad' | 'soft'> = { draft: 'gray', pending: 'warn', approved: 'ok', overdue: 'bad', archived: 'gray' }
 export const FRESH_LABEL: Record<string, string> = { fresh: 'Còn hạn', due_soon: 'Sắp đến hạn', overdue: 'Quá hạn' }
@@ -59,10 +60,11 @@ export const NOTICE_TYPE: Record<string, string> = {
   review_due: 'Đến hạn kiểm tra lại', review_overdue: 'Quá hạn kiểm tra lại', review_escalation: 'Nhiều bài quá hạn',
   conflict_detected: 'Có thể mâu thuẫn', text_review: 'Kiểm tra chữ trong tệp', official_source: 'Bản chính thức', account_pending: 'Tài khoản chờ duyệt',
   exec_incident_critical: 'Sự cố nghiêm trọng', exec_ai_budget: 'Chi phí AI', ai_provider_paused: 'AI tạm dừng', exec_review_overdue: 'Bài duyệt quá hạn', exec_incident_unclaimed: 'Sự cố chưa ai nhận', exec_read_errors: 'Tệp đọc lỗi', exec_weekly_digest: 'Bản tin tuần',
+  ai_action_pending: 'Trợ lý AI đề xuất việc', research_done: 'Báo cáo nghiên cứu sâu đã xong',
   directive_assigned: 'Chỉ đạo mới', directive_done: 'Chỉ đạo đã xong', exec_directive_overdue: 'Chỉ đạo quá hạn',
   knowledge_access_request: 'Yêu cầu xin cấp', knowledge_access_approved: 'Đã được cấp', knowledge_access_rejected: 'Yêu cầu xin cấp chưa duyệt', exec_advisor_proposals: 'Cố vấn có đề xuất',
   capture_assigned: 'Mời chia sẻ kinh nghiệm', capture_answered: 'Đã trả lời phỏng vấn', capture_drafted: 'Tài liệu từ phỏng vấn',
-  knowledge_question_assigned: 'Có người hỏi bạn', knowledge_question_answered: 'Câu hỏi đã có trả lời', knowledge_question_closed: 'Câu hỏi đã đóng', item_ack_required: 'Cần xác nhận đã đọc', incident_followup: 'Việc sau sự cố', onboarding_assigned: 'Lộ trình người mới', onboarding_completed: 'Đã học xong lộ trình',
+  knowledge_gap_daily: 'Câu hỏi chưa có đáp án', knowledge_gap_hot: 'Câu hỏi bị hỏi lặp', knowledge_question_assigned: 'Có người hỏi bạn', knowledge_question_answered: 'Câu hỏi đã có trả lời', knowledge_question_closed: 'Câu hỏi đã đóng', item_ack_required: 'Cần xác nhận đã đọc', incident_followup: 'Việc sau sự cố', onboarding_assigned: 'Lộ trình người mới', onboarding_completed: 'Đã học xong lộ trình',
 }
 /** Tên tệp do máy sinh (ảnh lưu từ Zalo, Messenger: toàn số và mã) hiện thành "Ảnh đính kèm.jpg"; tên gốc để ở tooltip */
 export const niceFileName = (name: string) => {
@@ -76,6 +78,7 @@ export const niceFileName = (name: string) => {
 }
 /** Bỏ ký hiệu Markdown (**đậm**, # tiêu đề, `mã`, [chữ](liên kết)) để hiện đoạn trích dạng chữ thường */
 export const plainText = (md: string | null | undefined) => (md || '')
+  .replace(/<!--[\s\S]*?-->/g, ' ') // mốc trang <!-- page:1 --> chỉ để máy dùng
   .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
   .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
   .replace(/(\*\*|__|\*|`)/g, '')
@@ -86,6 +89,8 @@ export const plainText = (md: string | null | undefined) => (md || '')
   .replace(/\s+/g, ' ')
   .replace(/^(·\s*)+|(\s*·)+$/g, '')
   .trim()
+/** Tên loại của một mục: bộ số liệu nghiệp vụ gọi là "Nghiệp vụ", không gọi là "Tài liệu" */
+export const typeName = (type: string, kind?: string | null) => (kind === 'business' ? 'Nghiệp vụ' : TYPE_LABEL[type] || type)
 export const noticeType = (t: string) => NOTICE_TYPE[t] || 'Thông báo'
 
 // Thông báo cũ do máy chủ ghi bằng tiếng Anh: dịch khi hiển thị (thông báo mới đã là tiếng Việt)
@@ -104,10 +109,15 @@ const NOTICE_EN: [RegExp, (m: RegExpExecArray) => string][] = [
     (m) => `Bài #${m[1]} “${m[2]}” ${m[3].startsWith('marked') ? 'được xác nhận là bản chính thức' : 'không còn là bản chính thức'}${m[4] ? `: ${m[4]}` : ''}`],
 ]
 export const noticeText = (content: string, plain = false) => {
-  let t = content
+  let t = content.replace(/^(?:U|User\s*)#?\d+(?=\s+hỏi bạn)/, 'Một đồng nghiệp') // mã người gửi thô ("U4 hỏi bạn")
   for (const [re, f] of NOTICE_EN) { const m = re.exec(content); if (m) { t = f(m); break } }
   // Người đọc không cần mã bài (#12) và mức rủi ro (R2)
-  return plain ? t.replace(/\s*\(mức rủi ro R\d\)/g, '').replace(/(Bài|bài) #\d+ /g, '$1 ') : t
+  // Chữ khó trong lý do trả bài ("Mức rủi ro", "Cấp kiến thức") đổi sang lời thường, kể cả thông báo cũ.
+  // Chỉ áp cho thông báo trả bài: thông báo xin cấp / được cấp kiến thức phải giữ nguyên chữ "cấp kiến thức".
+  if (/trả lại|bị trả|từ chối|lý do/i.test(t) && !/xin cấp kiến thức|được cấp kiến thức|cấp kiến thức \d/i.test(t)) t = plainReason(t)
+  // Mã mục (#12) và mức rủi ro (R2) chỉ dùng nội bộ để mở đúng bài: mọi người đều thấy chữ thường
+  void plain
+  return t.replace(/\s*\((?:mức )?(?:rủi ro|quan trọng) R\d\)/gi, '').replace(/\s*[:：]\s*#\d+(?:\s*,\s*#\d+)*/g, '').replace(/\s*#\d+/g, '').replace(/\s{2,}/g, ' ').replace(/\s+([,.:;])/g, '$1').trim()
 }
 export const ACTION_LABEL = (a: string) => a
 export const TRUST_LABEL: Record<string, string> = { approved: 'Đã duyệt', pending: 'Chờ duyệt', draft: 'Bản nháp', overdue: 'Quá hạn', archived: 'Lưu trữ' }
@@ -123,7 +133,9 @@ export const KNOWLEDGE_HINT: Record<string, string> = {
   general: 'Kiến thức chung của AI, không dựa vào tài liệu nội bộ',
 }
 export const SKILL_CATEGORY: Record<string, string> = { role: 'Vai trò', style: 'Văn phong', reasoning: 'Cách suy luận', format: 'Định dạng', quality: 'Kiểm soát chất lượng', task: 'Tác vụ' }
-export const TOOL_LABEL: Record<string, string> = { search_knowledge: 'Tra cứu kho tri thức', get_document: 'Đọc tài liệu', look_at_attachment: 'Xem ảnh / PDF' }
+export const TOOL_LABEL: Record<string, string> = { search_knowledge: 'Tra cứu kho tri thức', get_document: 'Đọc tài liệu', look_at_attachment: 'Xem ảnh / PDF', data_tools: 'Tra nhanh trong tài liệu' }
+/** Tên dễ hiểu của các công cụ tra nhanh (data_tools), dùng khi hiện "Trợ lý đã làm gì" */
+export const DATA_TOOL_LABEL: Record<string, string> = { document_outline: 'xem mục lục', extract_steps: 'lấy các bước', extract_checklist: 'lấy checklist', extract_tables: 'lấy bảng', find_numbers: 'tìm số liệu', doc_references: 'tìm mã tham chiếu', related_by_text: 'tìm tài liệu gần nghĩa', keyword_in_context: 'tìm cụm từ', compare_texts: 'so sánh bản', doc_stats: 'thống kê', list_documents: 'liệt kê tài liệu', date_calc: 'tính ngày', section_read: 'đọc một mục', glossary: 'tra thuật ngữ', role_lookup: 'tìm người phụ trách', module_lookup: 'tra module' }
 
 // ---------- Hạng tin cậy của nguồn ----------
 export const TIER_LABEL: Record<string, string> = { official: 'Nguồn chính thống', reviewed: 'Đã kiểm duyệt', unreviewed: 'Chưa kiểm duyệt', stale: 'Quá hạn' }
@@ -136,3 +148,10 @@ export const TEXT_REVIEW_LABEL: Record<string, string> = { not_needed: 'Hệ th�
 export const TEXT_REVIEW_TONE: Record<string, 'ok' | 'warn' | 'bad' | 'gray'> = { not_needed: 'gray', unreviewed: 'warn', verified: 'ok', rejected: 'bad' }
 export const INGEST_METHOD: Record<string, string> = { parsed: 'Hệ thống tự đọc', ai_ocr: 'AI đọc (OCR)', ai_ocr_proofread: 'AI đọc (OCR) và soát lại lần hai', text: 'Đọc văn bản', manual: 'Người sửa tay' }
 export const TIER_FLAG: Record<string, string> = { ai_text_unverified: 'Chữ AI đọc chưa ai kiểm chứng', stale: 'Quá hạn kiểm tra lại', not_official: 'Chưa là nguồn chính thống' }
+
+/** Tên gọi trong lời chào: tên cuối của họ tên; tên đăng nhập thô (kho-admin, an.nguyen2…) thì bỏ, chỉ chào không kèm tên. */
+export const greetName = (name: string | undefined | null): string => {
+  const n = (name || '').trim()
+  if (!n || (!/\s/.test(n) && /[-_.@0-9]/.test(n))) return ''
+  return n.split(/\s+/).slice(-1)[0]
+}

@@ -1,6 +1,7 @@
 import { useAdminOffice, usePersona } from "../../lib/persona";
 import { KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { GatedOutlet } from "../StageGate";
 import {
   BookMarked,
   ChevronDown,
@@ -216,6 +217,13 @@ export default function Layout() {
   const canAsk = can(useAuth.getState().user?.role, "ask");
   // Chat.tsx không hiện nút nổi ở trang chủ và trang Hỏi đáp; trang khác chừa lề dưới để nút không che dòng cuối
   const hasFab = canAsk && loc.pathname !== "/" && loc.pathname !== "/ai";
+  // Trang soạn / duyệt / xem chi tiết: trên điện thoại ẩn nút AI nổi để không che nút và số liệu
+  const busyPage = /^\/(reviews|review|items\/(new|\d+)|runbooks?\/|upload)/.test(loc.pathname);
+  useEffect(() => {
+    if (busyPage) document.body.setAttribute("data-busy-page", "1");
+    else document.body.removeAttribute("data-busy-page");
+    return () => document.body.removeAttribute("data-busy-page");
+  }, [busyPage]);
   return (
     <div className="h-full flex flex-col">
       <Header onMenu={() => setMenuOpen(true)} onSearch={() => setPalette(true)} />
@@ -230,7 +238,7 @@ export default function Layout() {
         )}
         <main className={`app-main flex-1 min-w-0 overflow-auto p-5${hasFab ? " has-fab" : ""}`}>
           <div className="page-enter main-wrap">
-            <Outlet />
+            <GatedOutlet />
           </div>
         </main>
       </div>

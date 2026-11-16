@@ -53,15 +53,20 @@ function spiky(values: number[]): boolean {
 
 /** Biểu đồ theo ngày: đường (nhiều chuỗi) hoặc cột (một chuỗi), một trục. Rê chuột hoặc dùng phím mũi tên để xem số từng ngày.
  *  `scale="auto"`: khi có một ngày cao vượt hẳn thì chuyển sang thang nén (log) và ghi số của ngày cao nhất lên biểu đồ. */
-export function TimeChart({ rows, series, kind, fmt = (v) => num(v), integer = true, extra = [], refLine, height = 220, label, scale = 'linear' }: {
+export function TimeChart({ rows, series, kind, fmt = (v) => num(v), integer = true, extra = [], refLine, height = 220, label, scale = 'linear', stack = false, tipTitle }: {
   rows: DayRow[]; series: Series[]; kind: 'line' | 'bar'; fmt?: (v: number) => string; integer?: boolean; extra?: Extra[]; refLine?: { value: number; name: string }; height?: number; label: string; scale?: 'linear' | 'auto'
+  /** Cột chồng: mỗi cột là tổng các chuỗi, mỗi chuỗi một đoạn màu (chuỗi đầu ở dưới cùng) */
+  stack?: boolean
+  /** Tiêu đề chú thích khi rê chuột (mặc định là ngày đầy đủ), VD "Tuần 09/11" */
+  tipTitle?: (date: string) => string
 }) {
   const [box, W] = useWidth()
   const [hover, setHover] = useState<number | null>(null)
   const H = height
   const m = { l: 0, r: 8, t: refLine ? 22 : 12, b: 26 }
   const val = (r: DayRow, k: string) => Number(r[k]) || 0
-  const all = rows.flatMap((r) => series.map((s) => val(r, s.key)))
+  const stacked = kind === 'bar' && stack && series.length > 1
+  const all = stacked ? rows.map((r) => series.reduce((sum, s) => sum + val(r, s.key), 0)) : rows.flatMap((r) => series.map((s) => val(r, s.key)))
   const top = Math.max(...all, refLine?.value ?? 0)
   const log = scale === 'auto' && spiky(all)
   // Thang nén: f(v) = log10(1 + v/c), vạch chia 0, c, 10c, 100c… với c là đơn vị nhỏ nhất đáng kể
@@ -113,7 +118,23 @@ export function TimeChart({ rows, series, kind, fmt = (v) => num(v), integer = t
           {xLabels.map((i) => (
             <text key={i} x={i === n - 1 ? W - m.r : xAt(i)} y={H - 6} textAnchor={i === n - 1 ? 'end' : i === 0 && kind === 'line' ? 'start' : 'middle'} className="ov-tick">{dayLabel(rows[i].date)}</text>))}
           {kind === 'bar' && hover != null && <rect x={m.l + band * hover} y={m.t} width={band} height={plotH} fill="#f4effe" />}
-          {kind === 'bar' && rows.map((r, i) => {
+          {stacked && rows.map((r, i) => {
+            const w = Math.max(1.5, Math.min(28, band - 4))
+            const x = xAt(i) - w / 2
+            let base = 0
+            return (
+              <g key={r.date}>
+                {series.map((s) => {
+                  const v = val(r, s.key)
+                  if (v <= 0) return null
+                  const y0 = m.t + plotH - (base / yMax) * plotH
+                  base += v
+                  const y1 = m.t + plotH - (base / yMax) * plotH
+                  return <rect key={s.key} x={x} y={y1} width={w} height={Math.max(1.5, y0 - y1)} fill={s.color} />
+                })}
+              </g>)
+          })}
+          {kind === 'bar' && !stacked && rows.map((r, i) => {
             const v = val(r, series[0].key)
             if (v <= 0) return null
             const w = Math.max(1.5, Math.min(24, band - 2))
@@ -144,7 +165,7 @@ export function TimeChart({ rows, series, kind, fmt = (v) => num(v), integer = t
       {log && <span className="ov-scale-note">Thang chia nén để thấy cả những ngày ít</span>}
       {cur && (
         <div className="ov-tip" style={{ left: `${tipLeft}%`, transform: tipLeft > 55 ? 'translateX(calc(-100% - 12px))' : 'translateX(12px)' }}>
-          <div className="ov-tip-d">{fullDay(cur.date)}</div>
+          <div className="ov-tip-d">{tipTitle ? tipTitle(cur.date) : fullDay(cur.date)}</div>
           {series.map((s) => <div key={s.key} className="ov-tip-r"><i style={{ background: s.color }} /><b>{fmt(val(cur, s.key))}</b><span>{s.name}</span></div>)}
           {extra.map((x) => <div key={x.key} className="ov-tip-r"><i /><b>{(x.fmt || num)(val(cur, x.key))}</b><span>{x.name}</span></div>)}
         </div>)}

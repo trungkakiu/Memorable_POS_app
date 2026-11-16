@@ -11,6 +11,8 @@ import { toast } from '../store/ui'
 import { Pager } from '../components/shared'
 import AiUsage from '../components/AiUsage'
 import { Benchmarks, Costs } from './Measure'
+import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
+import { useAuth } from '../store/auth'
 
 type Tab = 'kpi' | 'time' | 'cost' | 'bench' | 'ai' | 'fresh' | 'gaps'
 const TABS: Tab[] = ['kpi', 'time', 'cost', 'bench', 'ai', 'fresh', 'gaps']
@@ -46,8 +48,13 @@ const csvOf = async (path: string, q: Record<string, unknown>, name: string) => 
 export default function Reports() {
   // Tab nằm trong địa chỉ (?tab=cost) để các trang cũ như Chi phí, Dùng AI chuyển thẳng được tới đây
   const [sp, setSp] = useSearchParams()
+  const role = useAuth((s) => s.user)!.role
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  // Cấp độ 1 chưa có AI: ẩn phần chi phí AI và chỉ số câu lệnh AI
+  const aiOn = isPathReleased('/ai', role, stage, adminPreview)
   const want = sp.get('tab') as Tab
-  const tab: Tab = TABS.includes(want) ? want : 'kpi'
+  const tab: Tab = TABS.includes(want) && (aiOn || want !== 'ai') ? want : 'kpi'
   const setTab = (t: Tab) => setSp(t === 'kpi' ? {} : { tab: t }, { replace: true })
   const [range, setRange] = useState({ from: todayStr().slice(0, 8) + '01', to: todayStr() })
   const [batch, setBatch] = useState('')
@@ -57,10 +64,10 @@ export default function Reports() {
     <div className="flex flex-col gap-4">
       <PageHeader title="Báo cáo & chỉ số" subtitle="Dành cho kiểm duyệt viên, quản trị, người bảo trợ và giám đốc" />
       <div className="card !p-3 flex items-center justify-between gap-3 flex-wrap">
-        <TabBar value={tab} onChange={setTab} options={[{ value: 'kpi', label: 'Chỉ số' }, { value: 'fresh', label: 'Hạn kiểm tra lại' }, { value: 'gaps', label: 'Câu hỏi chưa có tài liệu' }, { value: 'time', label: 'Giờ công' }, { value: 'ai', label: 'Chi phí AI' }, { value: 'cost', label: 'Sổ chi phí' }, { value: 'bench', label: 'Đo tác vụ mẫu' }]} />
+        <TabBar value={tab} onChange={setTab} options={[{ value: 'kpi', label: 'Chỉ số' }, { value: 'fresh', label: 'Hạn kiểm tra lại' }, { value: 'gaps', label: 'Câu hỏi chưa có tài liệu' }, { value: 'time', label: 'Giờ công' }, ...(aiOn ? [{ value: 'ai' as Tab, label: 'Chi phí AI' }] : []), { value: 'cost', label: 'Sổ chi phí' }, { value: 'bench', label: 'Đo tác vụ mẫu' }]} />
         {ranged && <div className="flex gap-3 items-center flex-wrap"><DateRange value={range} onChange={setRange} />{tab === 'kpi' && <input className="input !w-36 !py-1.5" placeholder="Lọc theo đợt đo" title="Tên đợt đo thời gian làm tác vụ mẫu, VD: truoc-khi-dung" value={batch} onChange={(e) => setBatch(e.target.value)} />}</div>}
       </div>
-      {tab === 'kpi' && <Kpi q={q} />}{tab === 'time' && <TimeReport q={q} />}{tab === 'cost' && <><CostReport q={q} /><Costs embedded /></>}{tab === 'bench' && <Benchmarks embedded />}{tab === 'ai' && <AiUsage />}{tab === 'fresh' && <Fresh />}{tab === 'gaps' && <Gaps q={q} />}
+      {tab === 'kpi' && <Kpi q={q} aiOn={aiOn} />}{tab === 'time' && <TimeReport q={q} />}{tab === 'cost' && <><CostReport q={q} /><Costs embedded /></>}{tab === 'bench' && <Benchmarks embedded />}{tab === 'ai' && <AiUsage />}{tab === 'fresh' && <Fresh />}{tab === 'gaps' && <Gaps q={q} />}
     </div>
   )
 }
@@ -77,7 +84,7 @@ function KpiCard({ label, k, hint }: { label: string; k?: { numerator: number; d
     </div>)
 }
 
-function Kpi({ q }: { q: Record<string, unknown> }) {
+function Kpi({ q, aiOn }: { q: Record<string, unknown>; aiOn: boolean }) {
   const { data, loading, error, reload } = useGet<any>('/reports/kpi', q)
   if (loading && !data) return <Loading />
   if (error) return <ErrorBox error={error} onRetry={reload} />
@@ -89,9 +96,9 @@ function Kpi({ q }: { q: Record<string, unknown> }) {
       <div className="flex justify-between items-center"><span className="text-xs text-muted">Tạo lúc {dt(data.generated_at)}</span><button className="btn outline sm" onClick={() => csvOf('/reports/kpi', q, 'kpi.csv')}><Download size={13} />CSV</button></div>
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard label={KPI_NAME.K2} k={data.K2_search_helpful} hint="lượt tìm được đánh giá có ích" />
-        <KpiCard label={KPI_NAME.K5} k={data.K5_weekly_active_users} hint="người dùng có hoạt động trong tuần" />
+        <KpiCard label={KPI_NAME.K5} k={data.K5_weekly_active_users} hint="người đang hoạt động có dùng hệ thống trong 7 ngày" />
         <KpiCard label={KPI_NAME.K6} k={data.K6_fresh_owned_items} hint="bài còn trong hạn kiểm tra lại" />
-        <KpiCard label={KPI_NAME.K4} k={data.K4_prompts_with_passing_tests} hint="câu lệnh AI có kiểm thử đạt" />
+        {aiOn && <KpiCard label={KPI_NAME.K4} k={data.K4_prompts_with_passing_tests} hint="câu lệnh AI có kiểm thử đạt" />}
       </div>
       <div className="grid xl:grid-cols-2 gap-5">
         <Section title={KPI_NAME.K1} sub="Đo trước và sau khi dùng hệ thống để thấy thời gian tiết kiệm">

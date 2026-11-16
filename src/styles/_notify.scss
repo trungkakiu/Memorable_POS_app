@@ -27,6 +27,8 @@
     small { font-size: .78em; color: $muted; } }
   .nt-dot { width: 9px; height: 9px; border-radius: 50%; background: $brand; margin-top: 7px; flex-shrink: 0; box-shadow: 0 0 0 3px rgba(122, 46, 230, .18); } }
 
+.nt-count { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; background: $brand-soft; color: $brand-dark; font-size: .82em; font-weight: 800; vertical-align: 1px; }
+
 .nt-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: $brand-soft; color: $brand-dark;
   &.ok { background: #dcfae6; color: #067647; }
   &.warn { background: #fef0c7; color: #93370d; }

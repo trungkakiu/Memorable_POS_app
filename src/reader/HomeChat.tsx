@@ -1,6 +1,7 @@
 // Khung trò chuyện lớn ở trang chủ: gộp trợ lý (tài liệu công ty / + kiến thức chung / tìm trên Internet) và hỏi về tệp
 // (ảnh, PDF, Word, Excel, ghi âm: AI nhìn và đọc trực tiếp) vào MỘT khung kiểu ChatGPT. Dùng chung hội thoại với thanh trợ lý
 // ở các trang khác (store useChat). Trên trang chủ không còn cửa sổ trợ lý nhỏ.
+import { useAnchorScroll } from '../components/chat/useAnchorScroll'
 import { KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
@@ -10,6 +11,9 @@ import {
 } from 'lucide-react'
 import { LocalFile, get } from '../lib/api'
 import { Recorder, startRecorder, sttError, transcribeFile } from '../lib/stt'
+import { VoiceWave, useVoiceWave } from '../components/ui/VoiceWave'
+import Thinking from '../components/chat/Thinking'
+import { HistoryButton, NewChatButton, discardChat } from '../components/chat/ChatThreads'
 import { AskMode, WEB_SCOPE_LABEL, WebScope, useChat } from '../store/chat'
 import { toast } from '../store/ui'
 import { AttachTray, FileThumb, useAttachments } from '../components/FileKit'
@@ -50,7 +54,7 @@ const STARTERS: Record<'text' | 'web' | 'file', { icon: ReactNode; t: string }[]
 export default function HomeChat({ manager = false }: { manager?: boolean }) {
   const nav = useNavigate()
   const chat = useChat()
-  const { msgs, busy, mode, setMode, status, policy, setPolicy, deep, setDeep, webScope, setWebScope, fileCtx, removeFileCtx, clearFileCtx, newConversation, clear, openLearned } = chat
+  const { msgs, busy, mode, setMode, status, policy, setPolicy, deep, setDeep, webScope, setWebScope, fileCtx, removeFileCtx, clearFileCtx, openLearned } = chat
   const has = (f: string) => !status || status.features.includes(f)
   const modes = MODES.filter((x) => has(x.feature))
   const cur: Where = mode === 'hybrid' || mode === 'web' ? mode : 'documents'
@@ -65,6 +69,7 @@ export default function HomeChat({ manager = false }: { manager?: boolean }) {
   const [showOpts, setShowOpts] = useState(false)
   const [view, setView] = useState<LocalFile | null>(null)
   const [mic, setMic] = useState<'off' | 'on' | 'busy'>('off')
+  const wave = useVoiceWave()
   const rec = useRef<Recorder | null>(null)
   const ta = useRef<HTMLTextAreaElement>(null)
   const end = useRef<HTMLDivElement>(null)
@@ -72,6 +77,7 @@ export default function HomeChat({ manager = false }: { manager?: boolean }) {
   const [sugg, clearSugg] = useLearnedSuggestions(q, !busy && has('web_search') && !att.files.length)
   const visible = msgs.filter((m) => m.role !== 'sys' || !/hội thoại mới/.test(m.text))
   const empty = visible.length === 0
+  const lastAiId = [...visible].reverse().find((m) => m.role === 'ai')?.id
   const withFiles = att.files.length > 0 || (fileCtx.length > 0 && !isWeb)
 
   useEffect(() => { void chat.loadStatus(); if (chat.agentId) chat.selectAgent(null); if (chat.open) chat.setOpen(false) }, []) // eslint-disable-line
@@ -79,7 +85,7 @@ export default function HomeChat({ manager = false }: { manager?: boolean }) {
   useEffect(() => { if (mode === 'documents' || mode === 'general') setMode('hybrid') }, []) // eslint-disable-line
   useEffect(() => { if (mode === 'general') setMode('documents') }, [mode, setMode])
   useEffect(() => { if (status && !modes.some((x) => x.k === cur)) setMode('documents') }, [status]) // eslint-disable-line
-  useEffect(() => { if (!empty) end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length, busy, empty])
+  useAnchorScroll(end, msgs.length, busy, !empty)
   useEffect(() => { const el = ta.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(200, el.scrollHeight) + 'px' }, [q])
   useEffect(() => { const h = (e: MouseEvent) => { if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenu(false) }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h) }, [])
   useEffect(() => () => rec.current?.cancel(), [])
@@ -125,7 +131,7 @@ export default function HomeChat({ manager = false }: { manager?: boolean }) {
   async function startMic() {
     if (mic !== 'off') return
     if (!has('transcribe')) return toast.warn('Tính năng nói thành chữ bằng AI đang tắt. Hãy báo quản trị viên.')
-    try { rec.current = await startRecorder({ maxSeconds: 300, onLimit: () => void stopMic() }); setMic('on') } catch (e) { toast.error((e as Error).message) }
+    try { rec.current = await startRecorder({ maxSeconds: 300, onLevel: wave.onLevel, onLimit: () => void stopMic() }); setMic('on') } catch (e) { toast.error((e as Error).message) }
   }
   async function stopMic() {
     const r = rec.current; if (!r) return
@@ -141,21 +147,20 @@ export default function HomeChat({ manager = false }: { manager?: boolean }) {
   const starters = att.files.length || (fileCtx.length && !isWeb) ? STARTERS.file : isWeb ? STARTERS.web : textStarters
   const placeholder = mic === 'on' ? 'Đang nghe… bấm ✓ khi nói xong' : mic === 'busy' ? 'AI đang chép lời…' : withFiles ? 'Hỏi về tệp…' : isWeb ? 'Hỏi điều cần tra cứu trên Internet…' : 'Nhập câu hỏi hoặc tên tài liệu'
   const tuned = policy !== 'auto' || deep || webScope !== 'balanced'
-  const busyText = withFiles ? 'AI đang xem tệp của bạn…' : isWeb ? 'Đang tìm trên mạng và kiểm tra nguồn… (10–30 giây)' : 'Mình đang đọc tài liệu…'
 
   return (
     <section className={clsx('hc', !empty && 'active', att.over && 'over')} {...att.dropProps} aria-label="Trợ lý AI">
-      {!empty && <div className="hc-top">
-        <span className="hc-badge"><Sparkles size={18} /></span>
+      {!empty ? <div className="hc-top">
         <div className="min-w-0 flex-1"><b>Trợ lý</b>{withFiles && <small>Đang hỏi về tệp của bạn</small>}</div>
-        <button className="hc-hb" onClick={newConversation} title="Bắt đầu hỏi chuyện khác (trợ lý quên các câu trước)"><RotateCcw size={15} /><span>Hỏi chuyện mới</span></button>
-        <button className="hc-hb icon" onClick={clear} title="Xóa cuộc trò chuyện" aria-label="Xóa cuộc trò chuyện"><Trash2 size={15} /></button>
-      </div>}
+        <NewChatButton className="hc-hb" />
+        <HistoryButton className="hc-hb" />
+        <button className="hc-hb icon" onClick={() => void discardChat()} title="Xóa đoạn chat này" aria-label="Xóa đoạn chat này"><Trash2 size={16} /></button>
+      </div> : <div className="hc-top hc-top-empty"><span className="flex-1" /><HistoryButton className="hc-hb" /></div>}
 
       {!empty && (
         <div className="hc-msgs">
-          {visible.map((m) => <Bubble key={m.id} m={m} onOpen={(id) => nav(`/items/${id}`)} onSearch={(t) => nav(`/search?q=${encodeURIComponent(t)}`)} onAsk={(t, md) => void send(t, md)} />)}
-          {busy && <div className="rd-bubble bot flex items-center gap-3 text-muted"><Loader2 size={20} className="animate-spin text-brand-500" />{busyText}</div>}
+          {visible.map((m) => <Bubble key={m.id} m={m} latest={m.id === lastAiId} onPick={(t) => void send(t)} onOpen={(id) => nav(`/items/${id}`)} onSearch={(t) => nav(`/search?q=${encodeURIComponent(t)}`)} onAsk={(t, md) => void send(t, md)} />)}
+          {busy && <Thinking kind={withFiles ? 'file' : isWeb ? 'web' : 'docs'} />}
           {!busy && visible[visible.length - 1]?.err && lastAsked && <button className="rd-btn secondary sm self-start" onClick={() => findDocs(lastAsked)}><Search size={16} />Tìm câu này trong tài liệu</button>}
           <div ref={end} />
         </div>)}
@@ -190,15 +195,16 @@ export default function HomeChat({ manager = false }: { manager?: boolean }) {
                   <button role="menuitem" onClick={() => { setMenu(false); void att.pick() }}><Paperclip size={18} /><span><b>Tải tệp lên để hỏi</b><small>PDF, Word, Excel, PowerPoint, văn bản</small></span></button>
                   <button role="menuitem" onClick={() => { setMenu(false); void att.pick('image') }}><ImagePlus size={18} /><span><b>Thêm ảnh</b><small>Ảnh chụp, ảnh màn hình (hoặc dán Ctrl+V)</small></span></button>
                   <button role="menuitem" onClick={() => { setMenu(false); void att.pick('audio') }}><AudioLines size={18} /><span><b>Thêm file ghi âm</b><small>AI chép lời rồi trả lời</small></span></button>
+                  <button role="menuitem" onClick={() => { setMenu(false); setShowOpts(!showOpts) }}><SlidersHorizontal size={18} /><span><b>Cách trả lời{tuned ? ' (đã đổi)' : ''}</b><small>Nguồn tài liệu, Internet, đọc kỹ hơn</small></span></button>
                   <div className="sep" />
                   <button role="menuitem" onClick={() => { setMenu(false); nav('/autofill') }}><Wand2 size={18} /><span><b>Điền giấy tờ</b><small>Đơn, hợp đồng, bảng kê: trợ lý điền giúp từ thông tin bạn đưa</small></span></button>
                   <button role="menuitem" onClick={() => { setMenu(false); nav('/transcribe') }}><AudioLines size={18} /><span><b>Ghi âm thành chữ</b><small>Biến ghi âm cuộc họp, cuộc gọi thành văn bản</small></span></button>
                   <button role="menuitem" onClick={() => { setMenu(false); nav('/compare') }}><GitCompare size={18} /><span><b>So sánh các bài</b><small>Bài nào đúng hơn?</small></span></button>
-                  <button role="menuitem" onClick={() => { setMenu(false); nav(manager ? '/items?type=prompt' : '/browse/type/prompt') }}><TYPE_ICON.prompt size={18} /><span><b>Câu lệnh AI mẫu</b><small>Điền thông tin rồi sao chép</small></span></button>
+                  <button role="menuitem" onClick={() => { setMenu(false); nav(manager ? '/kho-tri-thuc?kho=all&xem=ds&type=prompt' : '/browse/type/prompt') }}><TYPE_ICON.prompt size={18} /><span><b>Câu lệnh AI mẫu</b><small>Điền thông tin rồi sao chép</small></span></button>
                   {!manager && <button role="menuitem" onClick={() => { setMenu(false); nav('/my-file/private') }}><Lock size={18} /><span><b>Đọc tệp riêng tư trên máy</b><small>Giấy tờ nhạy cảm: tệp không gửi đi nguyên vẹn</small></span></button>}
                 </div>)}
             </div>
-            <button className={clsx('fc-ico', (showOpts || tuned) && 'on')} aria-expanded={showOpts} onClick={() => setShowOpts(!showOpts)} aria-label="Tùy chọn nguồn trả lời" title="Tùy chọn nguồn trả lời"><SlidersHorizontal size={18} /></button>
+            {mic === 'on' && <VoiceWave wave={wave} label="Đang nghe, bấm ✓ khi nói xong" />}
             <div className="ml-auto flex items-center gap-2">
               {mic === 'off' ? <button className="fc-ico" onClick={() => void startMic()} title="Nói để nhập câu hỏi (AI chép lời)" aria-label="Nói thành chữ"><Mic size={19} /></button>
                 : <>{mic === 'on' && <button className="fc-ico" onClick={() => { rec.current?.cancel(); rec.current = null; setMic('off') }} aria-label="Hủy ghi âm"><X size={18} /></button>}

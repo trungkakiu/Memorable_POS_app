@@ -1,3 +1,4 @@
+import { useAnchorScroll } from '../components/chat/useAnchorScroll'
 import React, { ClipboardEvent, DragEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
@@ -48,7 +49,7 @@ export function LocalFileAsk() {
   useEffect(() => { void useChat.getState().loadStatus() }, [])
   // Rời trang hoặc đóng ứng dụng: xóa các hội thoại chứa đoạn trích tệp trên máy chủ
   useEffect(() => { const h = () => { void forgetFileConversations() }; window.addEventListener('beforeunload', h); return () => { window.removeEventListener('beforeunload', h); h() } }, [])
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length, busy])
+  useAnchorScroll(end, msgs.length, busy)
 
   async function open(f: LocalFile) {
     const bad = checkFile(f)

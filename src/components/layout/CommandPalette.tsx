@@ -8,24 +8,31 @@ import clsx from 'clsx'
 import { ArrowRight, Bell, CornerDownLeft, FileSearch, Link2, Search } from 'lucide-react'
 import { ADMIN_HUB, navFor } from '../../lib/nav'
 import { can } from '../../lib/permissions'
+import { isPathReleased, useReleaseStage } from '../../lib/releaseStage'
 import { useAuth } from '../../store/auth'
 
-interface Entry { key: string; to: string; label: string; hint: string; icon: ReactNode }
+/** `kw`: từ khóa phụ chỉ dùng để tìm, không hiện (ví dụ tên nhóm "Danh mục" của trang Công cụ khác). */
+interface Entry { key: string; to: string; label: string; hint: string; icon: ReactNode; kw?: string }
 
 /** Bỏ dấu tiếng Việt và viết thường để "cai dat" khớp "Cài đặt". */
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'd').toLowerCase()
 
+// Từ người dùng hay gõ mà tên trang không có (gõ "danh muc" ra Lĩnh vực ở mọi vai trò)
+const KEYWORDS: Record<string, string> = { '/spaces': 'danh mục lĩnh vực phân loại', '/kho-tri-thuc': 'tài liệu danh sách cây thư mục kho chung quy trình nghiệp vụ', '/knowledge': 'tình trạng đọc tệp tệp lỗi' }
+
 function useEntries(): Entry[] {
   const role = useAuth((s) => s.user)?.role
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
   return useMemo(() => {
     const out: Entry[] = []
     const seen = new Set<string>()
     const add = (e: Entry) => { if (!seen.has(e.to)) { seen.add(e.to); out.push(e) } }
-    for (const g of navFor(role)) for (const i of g.items) add({ key: `nav-${i.id}`, to: i.to, label: i.label, hint: g.label || 'Trang chính', icon: i.icon })
-    for (const s of ADMIN_HUB) for (const l of s.links) if (can(role, l.cap)) add({ key: `hub-${l.to}`, to: l.to, label: l.label, hint: l.hint, icon: <Link2 size={18} /> })
+    for (const g of navFor(role)) for (const i of g.items) add({ key: `nav-${i.id}`, to: i.to, label: i.label, hint: g.label || 'Trang chính', icon: i.icon, kw: KEYWORDS[i.to] })
+    for (const s of ADMIN_HUB) for (const l of s.links) if (can(role, l.cap) && isPathReleased(l.to, role, stage, adminPreview)) add({ key: `hub-${l.to}`, to: l.to, label: l.label, hint: l.hint, icon: <Link2 size={18} />, kw: `${s.title} ${KEYWORDS[l.to] || ''}` })
     add({ key: 'notifications', to: '/notifications', label: 'Thông báo', hint: 'Mọi thông báo gửi cho bạn', icon: <Bell size={18} /> })
     return out
-  }, [role])
+  }, [role, stage, adminPreview])
 }
 
 /** Khớp theo tên trước, rồi tới mô tả. Từ nào gõ vào cũng phải có mặt. */
@@ -35,7 +42,7 @@ function rank(entries: Entry[], q: string): Entry[] {
   return entries
     .map((e) => {
       const name = fold(e.label)
-      const all = `${name} ${fold(e.hint)}`
+      const all = `${name} ${fold(e.hint)} ${fold(e.kw || '')}`
       if (!words.every((w) => all.includes(w))) return null
       const score = (name.startsWith(words[0]) ? 0 : name.includes(words[0]) ? 1 : 2) + (words.every((w) => name.includes(w)) ? 0 : 1)
       return { e, score }

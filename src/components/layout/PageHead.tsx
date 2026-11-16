@@ -7,7 +7,7 @@ import clsx from 'clsx'
 export interface PageHeadProps {
   /** Tên trang, ngắn, tiếng Việt thường ngày */
   title: ReactNode
-  /** Một dòng mô tả trang trả lời câu hỏi gì; dài quá thì cắt bằng dấu … trên máy tính, xuống dòng trên điện thoại */
+  /** Một dòng mô tả trang trả lời câu hỏi gì; tối đa 2 dòng trên máy tính (3 dòng trên điện thoại), quá nữa mới cắt bằng …; nên giữ dưới ~150 ký tự */
   desc?: ReactNode
   /** Nút bên phải: tối đa một nút chính, còn lại là nút viền hoặc menu "⋯" */
   actions?: ReactNode
@@ -23,7 +23,7 @@ export default function PageHead({ title, desc, actions, meta, as: H = 'h1', cla
     <header className={clsx('ph', className)}>
       <div className="ph-text">
         <H className="ph-title">{title}</H>
-        {desc && <p className="ph-desc">{desc}</p>}
+        {desc && <p className="ph-desc" title={typeof desc === 'string' && desc.length > 110 ? desc : undefined}>{desc}</p>}
         {meta && <div className="ph-meta">{meta}</div>}
       </div>
       {actions && <div className="ph-actions">{actions}</div>}

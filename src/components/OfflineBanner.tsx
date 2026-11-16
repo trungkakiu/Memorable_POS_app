@@ -37,7 +37,7 @@ export function OfflineBanner() {
 
   if (!offline && pending === 0) return null
   return (
-    <div className="fixed left-4 bottom-4 z-50 max-w-[420px] rounded-lg border border-amber-300 bg-amber-50 text-amber-900 shadow-lg px-3 py-2.5 text-[12.5px] flex items-start gap-2" role="status">
+    <div className="offline-banner fixed left-4 bottom-4 z-50 max-w-[420px] rounded-lg border border-amber-300 bg-amber-50 text-amber-900 shadow-lg px-3 py-2.5 text-[12.5px] flex items-start gap-2" role="status">
       <CloudOff size={16} className="shrink-0 mt-0.5" />
       <div className="flex-1 leading-snug">
         {offline ? <b>Đang mất kết nối với máy chủ.</b> : <b>Đã có kết nối lại.</b>}

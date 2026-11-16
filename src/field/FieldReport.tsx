@@ -7,6 +7,7 @@ import { CheckCircle2, Clock, Loader2, Mic, Send, Square, Wrench } from 'lucide-
 import { ApiError, get, post } from '../lib/api'
 import { ago, type IncidentRow, type RunbookSuggestion } from '../lib/incident'
 import { toast } from '../store/ui'
+import { VoiceWave } from '../components/ui/VoiceWave'
 import { useVoice } from './voice'
 
 const PLACES = ['Máy móc', 'Điện', 'Nước', 'Kho', 'Vườn, ruộng', 'Xưởng', 'Khác']
@@ -61,7 +62,8 @@ export default function FieldReport() {
           <button className={clsx('fd-mic sm', voice.state === 'on' && 'on')} disabled={voice.state === 'busy'} onClick={voice.toggle} aria-label={voice.state === 'on' ? 'Bấm để dừng' : 'Bấm để nói'}>
             {voice.state === 'busy' ? <Loader2 size={40} className="animate-spin" /> : voice.state === 'on' ? <Square size={36} /> : <Mic size={44} />}
           </button>
-          <span>{voice.state === 'on' ? `Đang nghe… ${voice.secs} giây. Chạm lần nữa để dừng` : voice.state === 'busy' ? 'Đang chuyển lời nói thành chữ…' : 'Chạm nút rồi nói, hoặc gõ vào ô bên dưới'}</span>
+          {voice.state === 'on' ? <VoiceWave wave={voice.wave} className="fd-wave" label="Đang nghe, chạm lần nữa để dừng" />
+            : <span>{voice.state === 'busy' ? 'Đang chuyển lời nói thành chữ…' : 'Chạm nút rồi nói, hoặc gõ vào ô bên dưới'}</span>}
           {voice.err && <div className="fd-note">{voice.err}</div>}
         </div>
         <textarea className="fd-text" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={2000} placeholder="Ví dụ: Máy bơm số 2 không chạy, có mùi khét." />

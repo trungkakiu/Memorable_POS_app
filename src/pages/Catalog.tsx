@@ -40,7 +40,7 @@ export function Spaces() {
   const user = useAuth((s) => s.user)!
   const loadCatalog = useAuth((s) => s.loadCatalog)
   const admin = can(user.role, 'admin')
-  const { data, loading, error, reload } = useGet<Space[]>('/spaces')
+  const { data, loading, error, reload } = useGet<Space[]>('/spaces?all=1')
   const { busy, run } = useBusy()
   const [f, setF] = useState<{ id?: number; name: string; description: string; owner_id: string; default_sensitivity_level: 'internal' | 'restricted'; default_knowledge_level: number } | null>(null)
   async function save() {

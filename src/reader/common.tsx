@@ -1,18 +1,20 @@
 import { ComponentType } from 'react'
-import { BookOpen, FileText, LifeBuoy, Sparkles } from 'lucide-react'
+import { BookOpen, FileText, LifeBuoy, ListOrdered, Sparkles } from 'lucide-react'
 import { create } from 'zustand'
 import type { ItemType } from '../lib/types'
 
 /** Tên gọi dễ hiểu cho từng loại nội dung (thay cho document / article / prompt / runbook). */
-export const TYPE_PLAIN: Record<ItemType, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh mẫu cho AI', runbook: 'Hướng dẫn xử lý sự cố' }
-export const TYPE_SHORT: Record<ItemType, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Xử lý sự cố' }
+export const TYPE_PLAIN: Record<ItemType, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh mẫu cho AI', runbook: 'Hướng dẫn xử lý sự cố', sop: 'Quy trình' }
+export const typePlain = (type: ItemType, kind?: string | null) => (kind === 'business' ? 'Nghiệp vụ' : TYPE_PLAIN[type])
+export const TYPE_SHORT: Record<ItemType, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Xử lý sự cố', sop: 'Quy trình' }
 export const TYPE_DESC: Record<ItemType, string> = {
   document: 'Quy định, biểu mẫu, tài liệu tham khảo',
   article: 'Bài viết kiến thức, kinh nghiệm làm việc',
   prompt: 'Câu lệnh soạn sẵn để dùng với trợ lý AI',
   runbook: 'Các bước làm theo khi gặp sự cố',
+  sop: 'Các bước làm việc có người phụ trách và thông số',
 }
-export const TYPE_ICON: Record<ItemType, ComponentType<{ size?: number }>> = { document: FileText, article: BookOpen, prompt: Sparkles, runbook: LifeBuoy }
+export const TYPE_ICON: Record<ItemType, ComponentType<{ size?: number }>> = { document: FileText, article: BookOpen, prompt: Sparkles, runbook: LifeBuoy, sop: ListOrdered }
 
 export function friendlyDate(s?: string | null) {
   if (!s) return ''

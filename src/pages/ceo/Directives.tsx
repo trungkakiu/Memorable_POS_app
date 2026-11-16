@@ -2,10 +2,10 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, CalendarClock, CheckCircle2, ListChecks, Megaphone, Plus, Timer, UserRoundCog, XCircle } from 'lucide-react'
+import { AlertTriangle, CalendarClock, CheckCircle2, FileText, ListChecks, Megaphone, Plus, Timer, UserRoundCog, XCircle } from 'lucide-react'
 import { ApiError, patch, post, useGet } from '../../lib/api'
 import { dt, num } from '../../lib/format'
-import { can } from '../../lib/permissions'
+import { can, canCreate } from '../../lib/permissions'
 import { confirmDialog, toast } from '../../store/ui'
 import { useAuth } from '../../store/auth'
 import { Field, Modal, MoreMenu, Seg } from '../../components/ui'
@@ -47,6 +47,7 @@ function Row({ d, showAssignee, showGiver = false, actions }: { d: Directive; sh
           <span>Hạn {dt(d.due_date, false)}</span>
           {d.done_at && d.status === 'done' && <span>Xong {dt(d.done_at, false)}</span>}
           {d.to && <Link to={d.to} className="ov-link">Xem nguồn</Link>}
+          {d.status === 'done' && d.result_item && <Link to={`/items/${d.result_item.id}`} className="ov-link dir-result" title={d.result_item.title}><FileText size={14} aria-hidden />Mở tài liệu kết quả</Link>}
         </div>
         {d.done_note && <p className="ceo-dir-done">{d.done_note}</p>}
       </div>
@@ -136,12 +137,16 @@ function CommandView() {
 /** Báo đã xong kèm ghi chú; người giao nhận được thông báo. */
 function DoneDialog({ d, onClose, onDone }: { d: Directive; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('')
+  const [result, setResult] = useState('')
+  const me = useAuth((s) => s.user)!
+  // Tài liệu của chính người báo xong, mới nhất trước: chọn làm kết quả của chỉ đạo
+  const mine = useGet<{ items: { id: number; title: string }[] }>('/items', { owner_id: me.id, limit: 30, sort: 'updated' })
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const send = async () => {
     setBusy(true); setErr(null)
     try {
-      await post(`/directives/${d.id}/done`, { note: note.trim() || undefined })
+      await post(`/directives/${d.id}/done`, { note: note.trim() || undefined, result_item_id: result ? Number(result) : undefined })
       toast.ok('Đã báo xong')
       directivesChanged()
       onDone()
@@ -157,11 +162,18 @@ function DoneDialog({ d, onClose, onDone }: { d: Directive; onClose: () => void;
         {err && <div className="ov-error" role="alert">{err}</div>}
         <div className="ceo-sub">{d.title}</div>
         <Field label="Ghi chú (không bắt buộc)"><textarea className="textarea" rows={3} autoFocus value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        <Field label="Tài liệu kết quả (không bắt buộc)">
+          <select className="select" value={result} disabled={mine.loading} onChange={(e) => setResult(e.target.value)}>
+            <option value="">{mine.loading ? 'Đang tải…' : 'Không chọn'}</option>
+            {(mine.data?.items ?? []).map((i) => <option key={i.id} value={i.id}>{i.title}</option>)}
+          </select>
+        </Field>
       </div>
     </Modal>)
 }
 
 function MineView() {
+  const role = useAuth((s) => s.user?.role)
   const { data, loading, error, reload } = useGet<Directive[]>('/directives/mine')
   const [closing, setClosing] = useState<Directive | null>(null)
   const rows = useMemo(() => [...(data ?? [])].sort(order), [data])
@@ -182,7 +194,22 @@ function MineView() {
       {loading && !data ? <ChartSkeleton height={200} /> : !error && (
         !rows.length ? <EmptyNote>Chưa có việc nào giao cho bạn.</EmptyNote> : (
           <ul className="ceo-dirs">
-            {rows.map((d) => <Row key={d.id} d={d} showAssignee={false} showGiver actions={d.status === 'open' && <button type="button" className="btn sm" onClick={() => setClosing(d)}><CheckCircle2 size={15} />Đã xong</button>} />)}
+            {rows.map((d) => (
+              <Row
+                key={d.id}
+                d={d}
+                showAssignee={false}
+                showGiver
+                actions={d.status === 'open' && (
+                  <div className="flex gap-2 items-center flex-wrap">
+                    {canCreate(role) && <Link className="btn outline sm" to={`/items/new?title=${encodeURIComponent(d.title)}&summary=${encodeURIComponent(d.note || d.title)}`}>
+                      <Plus size={15} />Soạn tài liệu
+                    </Link>}
+                    <button type="button" className="btn sm" onClick={() => setClosing(d)}><CheckCircle2 size={15} />Đã xong</button>
+                  </div>
+                )}
+              />
+            ))}
           </ul>))}
       {closing && <DoneDialog d={closing} onClose={() => setClosing(null)} onDone={() => { setClosing(null); void reload() }} />}
     </div>)

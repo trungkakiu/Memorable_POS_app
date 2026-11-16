@@ -1,0 +1,62 @@
+// Khối trình bày trong câu trả lời hỏi đáp (components/chat/AnswerBlocks.tsx): checklist tick được, quy trình, bảng, số liệu chính
+@use "tokens" as *;
+
+.blk-wrap { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; min-width: 0; }
+.blk { border: 1px solid $line; border-radius: $r-lg; background: #fff; padding: 10px 12px; min-width: 0; color: $ink; }
+.blk-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; min-height: 28px; }
+.blk-title { font-size: 13px; font-weight: 800; flex: 1; min-width: 0; }
+.blk-tools { display: flex; gap: 6px; margin-left: auto; }
+.blk-t .md-body { font-size: inherit; line-height: 1.45; p { margin: 0; } }
+.blk-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 13.5px; }
+.blk-note { font-size: 12px; color: $muted; line-height: 1.4; .md-body { font-size: inherit; } }
+.blk-btn { min-height: 36px; }
+
+// ---- Checklist
+.blk-check { background: $brand-tint; border-color: $brand-line; }
+.blk-prog { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.blk-bar { flex: 1; height: 8px; border-radius: 999px; background: $line; overflow: hidden;
+  i { display: block; height: 100%; background: $brand; border-radius: 999px; transition: width .2s ease; &.full { background: $success; } } }
+.blk-count { font-size: 12px; color: $muted; white-space: nowrap; b { color: $ink; } }
+.blk-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.blk-list li + li { border-top: 1px solid $line-soft; }
+.blk-row { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 9px 4px; cursor: pointer; position: relative; border-radius: $r-md; -webkit-tap-highlight-color: transparent;
+  input { position: absolute; opacity: 0; width: 100%; height: 100%; left: 0; top: 0; margin: 0; cursor: pointer; }
+  .blk-box { flex: none; width: 24px; height: 24px; margin-top: 0; border: 2px solid $brand-line; background: #fff; border-radius: $r-md; display: grid; place-items: center; color: transparent; transition: background .12s, border-color .12s; }
+  input:focus-visible + .blk-box { outline: 3px solid rgba($brand, .35); outline-offset: 2px; }
+  &:hover .blk-box { border-color: $brand; }
+  &.on .blk-box { background: $brand; border-color: $brand; color: #fff; }
+  &.on .blk-body { color: $muted; > .blk-t { text-decoration: line-through; text-decoration-color: rgba($muted, .6); } }
+  .blk-body a { position: relative; z-index: 1; } }
+.blk-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; padding-top: 8px; border-top: 1px solid $line-soft; }
+
+// ---- Quy trình
+.blk-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px;
+  li { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; min-height: 36px; }
+  li + li { border-top: 1px solid $line-soft; } }
+.blk-no { flex: none; width: 26px; height: 26px; border-radius: 999px; background: $brand; color: #fff; font-weight: 800; font-size: 13px; display: grid; place-items: center; }
+
+// ---- Bảng: cuộn ngang trong khung riêng, không làm tràn trang
+.blk-scroll { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; border: 1px solid $line-soft; border-radius: $r-md;
+  &:focus-visible { outline: 3px solid rgba($brand, .35); } }
+.blk-table { border-collapse: collapse; width: 100%; min-width: max-content; font-size: 13px;
+  th, td { padding: 8px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid $line-soft; min-width: 96px; max-width: 280px; overflow-wrap: anywhere; font-weight: 400; }
+  thead th { background: $brand-soft; color: $brand-deep; font-weight: 800; font-size: 12px; white-space: nowrap; position: sticky; top: 0; }
+  tbody th { font-weight: 700; background: #fff; }
+  tbody tr:last-child > * { border-bottom: 0; }
+  tbody tr:nth-child(even) > * { background: $brand-tint; } }
+
+// ---- Số liệu chính
+.blk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin: 0; }
+.blk-fact { border: 1px solid $brand-line; background: $brand-tint; border-radius: $r-md; padding: 8px 10px; min-width: 0;
+  dt { font-size: 11.5px; color: $muted; font-weight: 700; margin: 0; }
+  dd { margin: 2px 0 0; font-size: 16px; font-weight: 800; color: $brand-deep; line-height: 1.3; overflow-wrap: anywhere; .md-body { font-size: inherit; } } }
+
+@media (max-width: 640px) {
+  .blk { padding: 10px; }
+  // Nút trong khối đủ cao để bấm bằng ngón tay (ghi đè luật .msg .btn của _polish)
+  .blk .btn.blk-btn, .msg .blk .btn.blk-btn { min-height: 44px; padding: 8px 14px; }
+  .blk-head { flex-wrap: wrap; }
+  .blk-head .blk-tools { margin-left: 0; width: 100%; }
+  .blk-row { padding: 10px 2px; }
+  .blk-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

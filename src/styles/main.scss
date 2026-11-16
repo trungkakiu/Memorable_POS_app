@@ -11,6 +11,7 @@
 @use "notify";
 @use "field";
 @use "drive";
+@use "upload";
 @use "polish";
 @use "responsive";
 @use "admin-scale";
@@ -24,3 +25,17 @@
 @use "weekly";
 @use "capture";
 @use "onboarding-ui";
+@use "aiactions";
+@use "research";
+@use "field-voice";
+@use "knowledge-map";
+@use "agents-center";
+@use "assistants";
+
+@use "blocks";
+@use "chat-ux";
+@use "chat-answer";
+@use "chat-threads";
+@use "docs";
+
+@use "sop";

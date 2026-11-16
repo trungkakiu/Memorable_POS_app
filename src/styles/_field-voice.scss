@@ -1,0 +1,25 @@
+// Trợ lý tại xưởng bằng giọng nói (field/FieldAsk.tsx, field/FieldExperience.tsx, field/StepsAnswer.tsx).
+// Vùng bấm lớn (nút nói 112 đến 128px, nút khác từ 56px), dùng một tay, một màu chủ đạo, không gradient mới.
+@use "tokens" as *;
+
+.fd-mic { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.fd-net { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border-radius: 7px; background: var(--fd-amber-s); border: 1px solid #efd08a; color: #7c3a07; font-weight: 600; line-height: 1.4; svg { flex-shrink: 0; } }
+.fd-stuck { margin-top: 14px; }
+
+// Câu trả lời chia bước
+.fd-lead { margin: 0 0 12px; font-weight: 700; font-size: 1.08em; }
+.fd-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px;
+  li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 7px; background: var(--fd-green-s); }
+  // Vòng số cao đúng bằng một dòng chữ (1,14em × 1,5) để tâm vòng thẳng hàng với dòng đầu ở mọi cỡ chữ
+  .n { flex: 0 0 auto; width: 1.71em; height: 1.71em; border-radius: 50%; background: var(--fd-green); color: #fff; font-weight: 800; font-size: 1em; line-height: 1; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+  .t { font-size: 1.14em; line-height: 1.5; font-weight: 600; color: var(--fd-ink); padding-top: 0; overflow-wrap: anywhere; min-width: 0; }
+}
+
+// Ghi lại kinh nghiệm
+.fd-sub { margin: 0; color: var(--fd-ink2); font-size: 1.05em; line-height: 1.5; }
+.fd-lab { font-weight: 700; color: var(--fd-ink); margin-bottom: -8px; }
+.fd-input, .fd-area { width: 100%; font-size: 1.05em; padding: 14px; border: 1.5px solid var(--fd-line); border-radius: 7px; background: #fbfdfb; color: var(--fd-ink); outline: none; min-height: 56px;
+  &:focus { border-color: var(--fd-green); box-shadow: 0 0 0 3px rgba(30, 142, 80, .15); }
+}
+.fd-area { resize: vertical; line-height: 1.55; }
+.fd-done { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 28px 8px; svg { color: var(--fd-green); } p { margin: 0; color: var(--fd-ink2); font-size: 1.08em; line-height: 1.5; } .fd-btn { width: 100%; } }

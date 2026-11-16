@@ -1,4 +1,5 @@
-import { ReactNode, useState } from 'react'
+import { useCite } from './chat/citeContext'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import Markdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import clsx from 'clsx'
@@ -30,7 +31,7 @@ export function ErrorBox({ error, onRetry }: { error: ApiError | string | null; 
 }
 
 export function Pager({ page, pages, total, onPage }: { page: number; pages: number; total?: number; onPage: (p: number) => void }) {
-  if (pages <= 1 && !total) return null
+  if (pages <= 1) return null // một trang thì không cần phân trang
   return (
     // Vừa màn hình điện thoại: chữ co lại được, hai nút không co và xuống hàng khi chật (không tràn lề phải)
     <div className="pager flex items-center justify-between flex-wrap gap-x-3 gap-y-2 mt-4 text-sm min-w-0 max-w-full">
@@ -47,13 +48,13 @@ export const StatusPill = ({ s }: { s: string }) => <Pill sm tone={STATUS_TONE[s
 export const FreshPill = ({ f }: { f?: string }) => f ? <Pill sm tone={FRESH_TONE[f] || 'gray'}>{FRESH_LABEL[f] || f}</Pill> : null
 export const RiskPill = ({ r }: { r: string }) => <Pill sm tone={RISK_TONE[r] || 'gray'}>{RISK_LABEL[r] || r}</Pill>
 export const TierPill = ({ tier, plain }: { tier?: string; plain?: boolean }) => tier ? <Pill sm tone={TIER_TONE[tier] || 'gray'}>{(plain ? TIER_PLAIN : TIER_LABEL)[tier] || tier}</Pill> : null
-export const TypePill = ({ t }: { t: string }) => <Pill sm tone="soft">{TYPE_LABEL[t] || t}</Pill>
+export const TypePill = ({ t, kind }: { t: string; kind?: string | null }) => <Pill sm tone="soft">{kind === 'business' ? 'Nghiệp vụ' : TYPE_LABEL[t] || t}</Pill>
 
 /** compact: dùng trong danh sách — chỉ loại + trạng thái, hạn kiểm tra lại chỉ hiện khi sắp/quá hạn, bỏ mức rủi ro */
 export function ItemBadges({ it, compact }: { it: Pick<ItemRow, 'type' | 'status' | 'risk_level' | 'freshness' | 'sensitivity_level'>; compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 flex-wrap">
-      <TypePill t={it.type} /><StatusPill s={it.status} />{!compact && <RiskPill r={it.risk_level} />}{(!compact || (it.freshness && it.freshness !== 'fresh')) && <FreshPill f={it.freshness} />}
+      <TypePill t={it.type} kind={(it as { data_kind?: string | null }).data_kind} /><StatusPill s={it.status} />{!compact && <RiskPill r={it.risk_level} />}{(!compact || (it.freshness && it.freshness !== 'fresh')) && <FreshPill f={it.freshness} />}
       {it.sensitivity_level === 'restricted' && <Pill sm tone="bad"><Lock size={11} />{SENS_LABEL.restricted}</Pill>}
     </span>
   )
@@ -74,7 +75,8 @@ export function Tags({ tags, max }: { tags?: Tag[]; max?: number }) {
 
 /** Chuẩn hóa trích dẫn nguồn trong câu trả lời AI thành liên kết mở bài:
  *  [doc:12] luôn đổi; [12] hoặc [12, 14] chỉ đổi khi số đó đúng là nguồn của câu trả lời (citeIds) — tránh đụng ngoặc số thường. */
-export function linkCitations(text: string, citeIds?: number[], titles?: Record<number, string>) {
+export function linkCitations(text: string, citeIds?: number[], titles?: Record<number, string>, chips?: boolean, seed?: number[]) {
+  if (chips) return chipCitations(text, citeIds, titles, seed)
   const label = (n: number) => { const t = titles?.[n]; return t ? `📄 ${t.length > 42 ? t.slice(0, 40) + '…' : t}`.replace(/[[\]]/g, '') : `tài liệu #${n}` }
   const gap = (str: string, off: number) => (off > 0 && !/\s|\(/.test(str[off - 1]) ? ' ' : '')
   let s = text.replace(/\[doc:(\d+)\]/g, (_m, n: string, off: number, str: string) => `${gap(str, off)}[${label(Number(n))}](#/items/${n})`)
@@ -86,6 +88,34 @@ export function linkCitations(text: string, citeIds?: number[], titles?: Record<
     })
   }
   return s
+}
+
+/** Biến thể gọn cho hỏi đáp: mỗi nguồn chỉ một chip số nhỏ [1] [2] (đánh số theo thứ tự xuất hiện, lần lặp bị bỏ),
+ *  tên tài liệu nằm trong tooltip, bấm để mở. Không chèn tên dài giữa câu. */
+export function chipCitations(text: string, citeIds?: number[], titles?: Record<number, string>, seed?: number[]) {
+  const ok = citeIds && citeIds.length ? new Set(citeIds) : null
+  const shown = new Set<number>()
+  const seedNo = new Map((seed || []).map((n, i) => [n, i + 1])) // số chip cố định theo thứ tự trong cả câu trả lời (văn bản + khối)
+  let extra = seed ? seed.length : 0
+  const chip = (n: number) => {
+    if (shown.has(n)) return ''
+    shown.add(n)
+    const no = seedNo.get(n) ?? ++extra
+    const t = (titles?.[n] || `Tài liệu #${n}`).replace(/["[\]\r\n]/g, ' ').trim()
+    return `[${no}](#/items/${n} "${t}")`
+  }
+  const put = (ids: number[], off: number, str: string) => {
+    const out = ids.map(chip).filter(Boolean).join(' ')
+    return out ? (off > 0 && !/\s|\(/.test(str[off - 1]) ? ' ' : '') + out : ''
+  }
+  let s = text.replace(/\[doc:(\d+)\](?!\()/g, (_all, n: string, off: number, str: string) => put([Number(n)], off, str))
+  if (ok) {
+    s = s.replace(/\[(\d+(?:\s*[,;]\s*\d+)*)\](?!\()/g, (all, list: string, off: number, str: string) => {
+      const ids = list.split(/\s*[,;]\s*/).map(Number)
+      return ids.every((n) => ok.has(n)) ? put(ids, off, str) : all
+    })
+  }
+  return s.replace(/[ \t]+([.,;:!?])/g, '$1')
 }
 
 const PLAIN_TERMS: [RegExp, string][] = [
@@ -101,18 +131,46 @@ export const plainWords = (s: string) => PLAIN_TERMS.reduce((acc, [re, to]) => a
 // Câu trả lời AI đôi khi chứa chuỗi "\n" dạng chữ (chép từ câu lệnh mẫu): đổi thành xuống dòng thật, trừ trong khối mã
 const fixNewlines = (t: string) => (t.includes('\\n') ? t.split('```').map((part, i) => (i % 2 ? part : part.replace(/\\n/g, '\n'))).join('```') : t)
 
-export function Md({ children, citeIds, citeTitles }: { children: string; citeIds?: number[]; citeTitles?: Record<number, string> }) {
+// Checklist trong tài liệu: người đọc tick được ngay trên máy (lưu localStorage theo tài liệu + phiên bản, không gửi máy chủ)
+const ckKey = (c: { docId: number; version?: number }) => `memorable.checklist.${c.docId}.v${c.version ?? 0}`
+const ckLoad = (c: { docId: number; version?: number }): Record<number, boolean> => { try { const v = JSON.parse(localStorage.getItem(ckKey(c)) || '{}'); return v && typeof v === 'object' ? v : {} } catch { return {} } }
+const ckSave = (c: { docId: number; version?: number }, v: Record<number, boolean>) => { try { if (Object.keys(v).length) localStorage.setItem(ckKey(c), JSON.stringify(v)); else localStorage.removeItem(ckKey(c)) } catch { /* trình duyệt chặn lưu: vẫn tick được trong phiên này */ } }
+const HAS_TASKS = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]/m
+
+export function Md({ children, citeIds, citeTitles, chips, citeSeed, checklist }: { children: string; citeIds?: number[]; citeTitles?: Record<number, string>; chips?: boolean; citeSeed?: number[]; checklist?: { docId: number; version?: number } }) {
   children = fixNewlines(children || '')
+  const tasks = !!checklist && HAS_TASKS.test(children)
+  const [marks, setMarks] = useState<Record<number, boolean>>({})
+  useEffect(() => { setMarks(checklist && tasks ? ckLoad(checklist) : {}) }, [checklist?.docId, checklist?.version, tasks]) // eslint-disable-line react-hooks/exhaustive-deps
+  const cite = useCite()
+  const counter = useRef(0)
+  counter.current = 0
+  const flip = (i: number, base: boolean) => {
+    if (!checklist) return
+    setMarks((m) => { const n = { ...m, [i]: !(i in m ? m[i] : base) }; ckSave(checklist, n); return n })
+  }
   return (
     <div className="md-body">
+      {tasks && <p className="md-ck-note">Đánh dấu này chỉ lưu trên máy bạn.{Object.keys(marks).length > 0 && <> <button type="button" className="md-ck-reset" onClick={() => { setMarks({}); if (checklist) ckSave(checklist, {}) }}>Bỏ hết dấu</button></>}</p>}
       <Markdown remarkPlugins={[remarkGfm]}
         urlTransform={(url) => (url.startsWith('attachment:') ? url : defaultUrlTransform(url))}
         components={{
-          a: ({ href, children: c }) => (href && href.startsWith('#/')
-            ? <a href={href} onClick={(e) => { e.preventDefault(); window.location.hash = href }} className="cite">{c}</a>
+          input: (props) => {
+            if (!tasks || props.type !== 'checkbox') return <input {...(props as object)} />
+            const i = counter.current++
+            const on = i in marks ? marks[i] : !!props.checked
+            return <input type="checkbox" className="md-ck" checked={on} onChange={() => flip(i, !!props.checked)} aria-label="Đánh dấu đã làm" />
+          },
+          li: ({ children: c, className, node: _n, ...rest }) => {
+            void _n
+            if (!tasks || !String(className || '').includes('task-list-item')) return <li className={className} {...(rest as object)}>{c}</li>
+            return <li className={className} onClick={(e) => { const t = e.target as HTMLElement; if (t.closest('a,input,button')) return; (e.currentTarget.querySelector('input.md-ck') as HTMLInputElement | null)?.click() }}>{c}</li>
+          },
+          a: ({ href, title, children: c }) => (href && href.startsWith('#/')
+            ? <a href={href} title={chips ? title : undefined} onClick={(e) => { e.preventDefault(); const id = Number(/^#\/items\/(\d+)/.exec(href)?.[1]); if (chips && cite && id) cite.openCite(id); else window.location.hash = href }} className={chips ? 'cite cite-n' : 'cite'}>{c}</a>
             : <a href={href} target="_blank" rel="noreferrer noopener">{c}</a>),
           img: ({ src, alt }) => { const m = typeof src === 'string' ? /^attachment:(\d+)$/.exec(src) : null; return m ? <AttachImage id={Number(m[1])} alt={alt} className="max-w-full rounded-md border border-line" /> : <img src={src as string} alt={alt} /> },
-        }}>{linkCitations(children, citeIds, citeTitles)}</Markdown>
+        }}>{linkCitations(children, citeIds, citeTitles, chips, citeSeed)}</Markdown>
     </div>
   )
 }

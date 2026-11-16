@@ -3,9 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
-import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
+import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 import { ADMIN_HUB, navFor } from '../../lib/nav'
 import { can } from '../../lib/permissions'
+import { useReleaseStage } from '../../lib/releaseStage'
 import { get } from '../../lib/api'
 import { useAuth } from '../../store/auth'
 import { useNotices } from '../../store/notices'
@@ -41,7 +42,10 @@ function useCollapsed() {
 }
 
 // Mục có query chỉ sáng khi đúng query; Công cụ khác sáng ở mọi trang mở từ đó nếu trang không có mục riêng
-const isOn = (path: string, to: string) => {
+const isOn = (path: string, to: string, search = '') => {
+  if (to.includes('?')) { const [p, q] = to.split('?'); return path === p && search.includes(q) }
+  if (to === '/tri-thuc') return path === to && !search.includes('tab=')
+  if (to === '/kho-tri-thuc') return path === to || path === '/kho-tep'
   if (to === '/') return path === '/'
   if (to === '/ai') return path === '/ai'
   if (to === '/quan-tri') {
@@ -51,6 +55,14 @@ const isOn = (path: string, to: string) => {
     }))
   }
   return path === to || path.startsWith(to + '/')
+}
+
+const SHUT_KEY = 'memorable.admin.sidebar.groups'
+/** Nhóm đang thu gọn (nhớ trên máy này). Mục của trang đang mở luôn hiện. */
+function useShut() {
+  const [shut, set] = useState<Set<string>>(() => { try { return new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) || '[]')) } catch { return new Set() } })
+  const flip = (id: string) => set((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); try { localStorage.setItem(SHUT_KEY, JSON.stringify([...n])) } catch { /* bỏ qua */ } return n })
+  return [shut, flip] as const
 }
 
 /** Số trên thanh bên. Người có tổng quan hệ thống lấy cùng nguồn với trang Tổng quan để hai nơi luôn khớp. */
@@ -131,12 +143,19 @@ function useBadges() {
 
 export default function AdminSidebar({ mobileOpen, onClose }: { mobileOpen: boolean; onClose: () => void }) {
   const role = useAuth((s) => s.user)?.role
-  const path = useLocation().pathname
-  const groups = useMemo(() => navFor(role), [role])
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const loc = useLocation()
+  const path = loc.pathname
+  const allGroups = useMemo(() => navFor(role), [role, stage, adminPreview])
+  // "Công cụ khác" ghim ở chân thanh bên để luôn thấy, không bị đẩy xuống dưới nếp cuộn
+  const pinned = useMemo(() => allGroups.flatMap((g) => g.items).find((i) => i.id.startsWith('more')), [allGroups])
+  const groups = useMemo(() => allGroups.map((g) => ({ ...g, items: g.items.filter((i) => !i.id.startsWith('more')) })).filter((g) => g.items.length), [allGroups])
+  const [shut, setShut] = useShut()
   const [collapsed, toggle] = useCollapsed()
   const badge = useBadges()
   // Một trang có thể khớp nhiều mục: chỉ sáng mục đầu tiên
-  const activeId = groups.flatMap((g) => g.items).find((i) => isOn(path, i.to))?.id
+  const activeId = allGroups.flatMap((g) => g.items).find((i) => isOn(path, i.to, loc.search))?.id
   return (
     <aside className={clsx('sidebar', mobileOpen && 'mobile-open', collapsed && 'sb-collapsed')}>
       <div className="sb-mobile-head">
@@ -146,8 +165,11 @@ export default function AdminSidebar({ mobileOpen, onClose }: { mobileOpen: bool
       <nav className="sb-nav" aria-label="Điều hướng chính">
         {groups.map((g) => (
           <div key={g.id} className="sb-group" data-group={g.id}>
-            {g.label && <div className="sb-group-name">{g.label}</div>}
-            {g.items.map((i) => {
+            {g.label && (
+              <button type="button" className="sb-group-name sb-group-btn" aria-expanded={!shut.has(g.id)} onClick={() => setShut(g.id)}>
+                <span>{g.label}</span><ChevronDown size={14} className={clsx('sb-chev', shut.has(g.id) && 'shut')} />
+              </button>)}
+            {g.items.filter((i) => !shut.has(g.id) || activeId === i.id).map((i) => {
               const count = badge(i.to)
               // Đỏ chỉ khi là việc gấp thật: sự cố chưa ai nhận, chỉ đạo quá hạn (Giám đốc). Số còn lại dùng tông tím nhạt.
               const urgent = i.to === '/incidents' || i.id === 'directives'
@@ -161,6 +183,12 @@ export default function AdminSidebar({ mobileOpen, onClose }: { mobileOpen: bool
             })}
           </div>))}
       </nav>
+      {pinned && (
+        <div className="sb-pin">
+          <Link to={pinned.to} className={clsx('sb-item', activeId === pinned.id && 'on')} aria-current={activeId === pinned.id ? 'page' : undefined} title={collapsed ? pinned.label : undefined} onClick={onClose}>
+            <span className="sb-ico">{pinned.icon}</span><span className="sb-lbl">{pinned.label}</span>
+          </Link>
+        </div>)}
       <div className="sb-foot">
         <button type="button" className="sb-item sb-toggle" onClick={toggle} aria-expanded={!collapsed} title={collapsed ? 'Mở rộng thanh bên' : undefined} aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}>
           <span className="sb-ico">{collapsed ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}</span>

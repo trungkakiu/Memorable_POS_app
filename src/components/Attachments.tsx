@@ -1,6 +1,6 @@
 import { DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { AlertCircle, CheckCircle2, Clipboard, ClipboardPaste, Download, Eye, FileUp, Image as ImageIcon, Info, Loader2, Paperclip, Replace, Trash2, UploadCloud, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Clipboard, ClipboardPaste, Download, Eye, FileUp, Image as ImageIcon, Info, Loader2, Lock, Paperclip, Replace, Trash2, UploadCloud, X } from 'lucide-react'
 import {
   ApiError, LocalFile, checkFile, del, download, fetchAttachment, forgetAttachment, fromBrowserFile, get, isAiVisionName, isAudioName, pickLocalFiles, uploadAttachment, uploadAttachments, AUDIO_MB, UPLOAD_MB,
 } from '../lib/api'
@@ -77,6 +77,8 @@ export function AttachStrip({ itemId, size = 56, max = 8, atts: given, label = t
 }
 
 /** Lưới tệp đính kèm có khung xem trước nhúng sẵn (tự mở tệp xem được đầu tiên). */
+export const LOCKED_TEXT = 'Tệp này có thông tin đăng nhập nên chỉ người tải lên và quản trị viên tải được'
+
 export function AttachmentGrid({ atts, canWrite, onChange, onInsert, inline = true }: { atts: Attachment[]; canWrite: boolean; onChange: () => void; onInsert?: (md: string) => void; inline?: boolean }) {
   const [sel, setSel] = useState<number | null>(null)
   const [modal, setModal] = useState<Attachment | null>(null)
@@ -110,7 +112,8 @@ export function AttachmentGrid({ atts, canWrite, onChange, onInsert, inline = tr
                     <TextBadge att={a} /></div></div>
                 <div className="flex gap-1.5 flex-wrap mt-auto">
                   {can && <button className="btn outline sm" onClick={() => (inline ? setSel(a.id) : setModal(a))}><Eye size={13} />Xem</button>}
-                  <button className="btn outline sm" onClick={() => dl(a)}><Download size={13} />Tải</button>
+                  {a.download_locked ? <span className="inline-flex items-center gap-1.5 text-[0.82em] text-amber-900 bg-amber-50 border border-amber-300 rounded-md px-2 py-1" role="note" data-testid="file-locked"><Lock size={13} aria-hidden />{a.locked_message || LOCKED_TEXT}</span>
+                    : <button className="btn outline sm" onClick={() => dl(a)}><Download size={13} />Tải</button>}
                   <AttachAiActions att={a} onChanged={onChange} />
                   {image && <button className="btn outline sm" title="Sao chép mã Markdown để dán vào nội dung" onClick={() => { void navigator.clipboard.writeText(md(a)); toast.ok('Đã sao chép mã Markdown ảnh') }}><Clipboard size={13} />MD</button>}
                   {image && onInsert && <button className="btn sm" onClick={() => onInsert(md(a))}><Replace size={13} />Chèn vào nội dung</button>}
@@ -160,7 +163,7 @@ export function Uploader({ itemId, onUploaded, compact }: { itemId: number; onUp
           patch(j.key, { status: 'ok', attId: o.att.id, warn: [...(o.att.warnings || []), ...(o.att.duplicate_of ? [`Trùng với tệp #${o.att.duplicate_of}`] : [])] })
         } else {
           const st = o.status || 0; const text = isAiText(j.file.name)
-          patch(j.key, { status: 'err', msg: st === 409 ? 'Tệp này đã được đính kèm vào mục' : st === 413 ? `Tệp vượt quá ${UPLOAD_MB} MB (hoặc quá 10 tệp một lần)` : st === 415 ? (o.message || 'Loại tệp không được phép hoặc nội dung không khớp đuôi tệp') : st === 403 ? 'Chỉ chủ sở hữu mục (hoặc quản trị) mới được đính kèm' : (o.message || 'Tải lên thất bại'), needMask: st === 422 && text })
+          patch(j.key, { status: 'err', msg: st === 409 ? 'Tệp này đã được đính kèm vào mục' : st === 413 ? `Tệp vượt quá ${UPLOAD_MB} MB, quá 10 tệp, hoặc tổng dung lượng một lần gửi vượt 60 MB. Hãy chia nhỏ ra gửi nhiều lần` : st === 415 ? (o.message || 'Loại tệp không được phép hoặc nội dung không khớp đuôi tệp') : st === 403 ? 'Chỉ chủ sở hữu mục (hoặc quản trị) mới được đính kèm' : (o.message || 'Tải lên thất bại'), needMask: st === 422 && text })
         }
       })
       if (any) onUploaded()

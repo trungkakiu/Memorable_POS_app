@@ -68,7 +68,7 @@ const same = (a: string, b: string) => a.replace(/\s*\/\s*/g, '/').trim().toLowe
  */
 export function resolvePath(text: string, spaces: SpaceNode[], folders: FolderNode[]): { loc: Loc; rest: string[] } | null {
   const tokens = text.replace(/\\/g, '/').split('/').map((t) => t.trim()).filter(Boolean)
-  if (tokens.length && same(tokens[0], 'Kho tệp')) tokens.shift()
+  if (tokens.length && (same(tokens[0], 'Kho tri thức') || same(tokens[0], 'Kho tệp'))) tokens.shift()
   if (!tokens.length) return { loc: { spaceId: null, folderId: null }, rest: [] }
   if (tokens.length === 1 && same(tokens[0], 'Thùng rác')) return { loc: TRASH, rest: [] }
   const take = <T extends { name: string }>(from: number, list: T[]): { node: T; next: number } | null => {

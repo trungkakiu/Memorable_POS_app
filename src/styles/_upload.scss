@@ -1,0 +1,129 @@
+// Tải lên gọn: hộp chung 3 ô, trình hướng dẫn 2–3 bước, (i) giải thích, thanh độ đạt chuẩn mảnh, trang xem bộ số liệu nghiệp vụ.
+@use "tokens" as *;
+
+// ---- (i) giải thích: rê chuột (máy tính) hoặc chạm (điện thoại)
+.hint-i { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px;
+  > button { position: relative; display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: $muted; cursor: help;
+    &::after { content: ""; position: absolute; inset: -12px; } // vùng bấm 44px
+    &:hover, &:focus-visible { color: $brand-dark; } }
+  .hint-tip { display: none; position: absolute; z-index: 90; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); width: max-content; max-width: min(260px, 70vw); padding: 8px 10px; border-radius: $r-md; background: $ink; color: #fff; font-size: 12.5px; font-weight: 500; line-height: 1.4; text-align: left; box-shadow: $shadow-pop; pointer-events: none; }
+  &:hover .hint-tip, &[data-open] .hint-tip { display: block; } }
+
+// ---- Hộp tải lên (máy tính: giữa màn; điện thoại: sheet từ dưới lên)
+.modal.wiz { max-width: 640px; &.wide { max-width: 860px; }
+  .modal-body { padding: 16px 20px; }
+  .modal-foot { justify-content: space-between; align-items: center; } }
+.wiz-dots { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none;
+  li { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: $muted;
+    i { width: 10px; height: 10px; border-radius: 50%; background: $line; }
+    &.on { color: $brand-deep; i { background: $brand; } }
+    &.done i { background: $success; }
+    & + li::before { content: ""; width: 20px; height: 2px; background: $line; margin-right: 2px; } } }
+.wiz-sub { margin: 0 0 12px; color: $muted; font-size: 14px; }
+.wiz-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.wiz-tiles.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wiz-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 132px; padding: 16px 8px; background: #fff; border: 1.5px solid $line; border-radius: $r-lg; font: inherit; font-size: 16px; font-weight: 800; color: $ink; cursor: pointer; transition: border-color .12s, background .12s;
+  svg { width: 34px; height: 34px; color: $brand; }
+  &:hover, &:focus-visible { border-color: $brand; background: $brand-tint; outline: 0; }
+  &.drop { border-color: $brand; background: $brand-soft; } }
+.wiz-more { margin-top: 10px; > summary { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px; font-size: 13.5px; font-weight: 700; color: $muted; cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; } }
+  .wiz-tiles { margin-top: 4px; } .wiz-tile { min-height: 76px; flex-direction: row; font-size: 14px; svg { width: 22px; height: 22px; } } }
+.wiz-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 190px; padding: 20px; border: 2px dashed $brand-line; border-radius: $r-lg; background: $brand-tint; color: $brand-deep; font-size: 16px; font-weight: 800; text-align: center; cursor: pointer;
+  svg { width: 38px; height: 38px; }
+  &.on, &:hover { border-color: $brand; background: $brand-soft; } }
+.wiz-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px;
+  .field { flex: 1 1 220px; min-width: 0; margin: 0; } }
+.wiz-opt { margin-top: 12px; border: 1px solid $line; border-radius: $r-md;
+  > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; font-weight: 700; font-size: 14px; color: $ink-2; cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; } }
+  .wiz-opt-body { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 4px 12px 12px; } }
+.wiz-rows { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.wiz-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border: 1px solid $line; border-radius: $r-md; background: #fff;
+  .input { min-height: 44px; }
+  .st { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; white-space: nowrap; &.ok { color: $success; } &.bad { color: $danger; } &.wait { color: $muted; } }
+  &.bad { border-color: #f5c2c0; background: #fff7f6; } }
+.wiz-note { grid-column: 1 / -1; font-size: 13px; color: $danger; }
+.wiz-x { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: $r-md; background: none; color: $muted; cursor: pointer; &:hover { background: $brand-soft; color: $danger; } }
+.wiz-done { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 8px; text-align: center; font-size: 17px; font-weight: 800; svg { width: 44px; height: 44px; color: $success; } }
+.wiz-foot { display: flex; gap: 8px; margin-left: auto; .btn { min-height: 44px; } }
+.wiz-err { margin-bottom: 10px; padding: 10px 12px; border-radius: $r-md; background: #fff1f0; border: 1px solid #f5c2c0; color: #8c1d18; font-size: 14px; }
+
+// ---- Nghiệp vụ: xem trước bảng
+.bz-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.bz-tab { min-height: 44px; padding: 0 14px; border: 1px solid $line; border-radius: 999px; background: #fff; font: inherit; font-weight: 700; font-size: 13.5px; color: $ink-2; cursor: pointer; &.on { background: $brand; border-color: $brand; color: #fff; } }
+.bz-grid { max-height: 300px; overflow: auto; border: 1px solid $line; border-radius: $r-md; -webkit-overflow-scrolling: touch;
+  table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13.5px; }
+  th, td { padding: 8px 12px; border-bottom: 1px solid $line-soft; text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; z-index: 2; background: $brand-tint; font-weight: 800; color: $brand-deep; }
+  th small { display: block; font-weight: 600; font-size: 11.5px; color: $muted; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; } th:first-child { background: $brand-tint; z-index: 3; } }
+.bz-asof { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; .field { flex: 1 1 170px; margin: 0; } }
+
+// ---- Trang xem bộ số liệu nghiệp vụ
+.bv { display: flex; flex-direction: column; gap: 14px; }
+.bv-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  h1 { margin: 0; font-size: 22px; font-weight: 900; color: $ink; min-width: 0; overflow-wrap: anywhere; }
+  .bv-asof { font-size: 15px; font-weight: 700; color: $ink-2; width: 100%; }
+  .bv-act { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; .btn { min-height: 44px; } } }
+.bv-badge { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800; background: $brand-soft; color: $brand-deep; &.old { background: #ffedd5; color: #9a3412; } &.fresh { background: #dcfce7; color: #166534; } }
+.bv-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.bv-card { padding: 12px 14px; border: 1px solid $line; border-radius: $r-lg; background: #fff;
+  small { display: block; font-size: 12.5px; font-weight: 700; color: $muted; }
+  b { display: block; margin-top: 2px; font-size: 20px; font-weight: 900; color: $ink; font-variant-numeric: tabular-nums; }
+  span { display: block; margin-top: 2px; font-size: 12.5px; color: $muted; } }
+.bv-tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; .input { flex: 1 1 200px; min-height: 44px; } }
+.bv-grid { max-height: 62vh; overflow: auto; border: 1px solid $line; border-radius: $r-lg; background: #fff; -webkit-overflow-scrolling: touch;
+  table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 14px; }
+  th, td { padding: 9px 14px; border-bottom: 1px solid $line-soft; text-align: left; white-space: nowrap; }
+  th { position: sticky; top: 0; z-index: 2; background: $brand-tint; font-weight: 800; color: $brand-deep; cursor: pointer; user-select: none; &:hover { background: $brand-soft; } }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; box-shadow: 1px 0 0 $line-soft; } th:first-child { background: $brand-tint; z-index: 3; } }
+.bv-pager { display: flex; align-items: center; justify-content: center; gap: 10px; .btn { min-height: 44px; } span { font-size: 14px; font-weight: 700; color: $ink-2; } }
+.bv-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none;
+  a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; min-height: 56px; padding: 10px 14px; border: 1px solid $line; border-radius: $r-lg; background: #fff; color: $ink; text-decoration: none; &:hover { border-color: $brand; background: $brand-tint; } }
+  b { overflow-wrap: anywhere; } small { color: $muted; font-size: 13px; } }
+
+// ---- Thanh độ đạt chuẩn mảnh (quy trình)
+.sop-thin { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border: 1px solid $line; border-radius: $r-lg; background: #fff; box-shadow: $shadow-xs;
+  .sop-thin-n { font-size: 15px; font-weight: 900; color: $ink; &.good { color: $success; } &.mid { color: $warn; } &.low { color: $danger; } }
+  .sop-thin-t { font-size: 13.5px; color: $muted; }
+  .sop-chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border: 1px solid #f3d9a6; border-radius: 999px; background: #fffbeb; color: #92400e; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; &.tip { border-color: $line; background: $brand-soft; color: $brand-deep; } &:hover { filter: brightness(.97); } }
+  .sop-ok { display: inline-flex; align-items: center; gap: 4px; color: $success; font-weight: 800; font-size: 13.5px; }
+  .sop-tips { position: absolute; left: 12px; right: 12px; top: calc(100% + 4px); margin: 0; padding: 6px; list-style: none; border: 1px solid $line; border-radius: $r-lg; background: #fff; box-shadow: $shadow-pop;
+    button { width: 100%; min-height: 44px; padding: 0 10px; border: 0; background: none; text-align: left; font: inherit; font-size: 14px; color: $ink; border-radius: $r-md; cursor: pointer; &:hover { background: $brand-soft; } } } }
+.sop-dot { display: inline-block; width: 8px; height: 8px; margin-left: 6px; border-radius: 50%; background: $success; vertical-align: middle; }
+
+// ---- Trình soạn quy trình gọn
+.sopg { display: flex; flex-direction: column; gap: 14px;
+  .sopg-blk { border: 1px solid $line; border-radius: $r-lg; background: #fff; > summary, > .sopg-h { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px; font-size: 15px; font-weight: 800; color: $brand-deep; cursor: pointer; list-style: none; &::-webkit-details-marker { display: none; } }
+    .sopg-b { display: flex; flex-direction: column; gap: 12px; padding: 4px 14px 14px; } }
+  .sopg-row { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 12px; }
+  .sopg-step { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid $line-soft; border-radius: $r-lg; background: $brand-tint; }
+  .sopg-sh { display: flex; align-items: center; gap: 6px; .input { flex: 1; min-width: 0; min-height: 44px; } }
+  .sopg-no { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: $brand; color: #fff; font-weight: 900; font-size: 14px; }
+  .sopg-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .sopg-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1.5px solid $line; border-radius: 999px; background: #fff; font: inherit; font-size: 13.5px; font-weight: 700; color: $ink-2; cursor: pointer;
+    i { width: 9px; height: 9px; border-radius: 50%; background: var(--c, #{$brand}); } &.on { border-color: var(--c, #{$brand}); background: $brand-soft; color: $brand-deep; } }
+  .sopg-plus { display: flex; gap: 4px; flex-wrap: wrap; }
+  .sopg-ic { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px dashed $brand-line; border-radius: $r-md; background: #fff; color: $brand-dark; cursor: pointer; &.on { border-style: solid; background: $brand-soft; } }
+  .sopg-ext { display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: $r-md; background: #fff; border: 1px solid $line-soft; }
+  .sopg-bar { position: sticky; bottom: 0; z-index: 15; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid $line-soft; box-shadow: 0 -6px 14px -10px rgba(40, 20, 90, .25); border-radius: $r-md $r-md 0 0; .btn { min-height: 44px; } @media (max-width: 640px) { padding-right: 76px; } }
+}
+.sopg-review { display: flex; flex-direction: column; gap: 12px; }
+
+@media (max-width: 640px) {
+  .modal-backdrop:has(.modal.wiz) { align-items: flex-end; padding: 0; }
+  .modal.wiz { max-width: none; max-height: 92vh; border-radius: 16px 16px 0 0; animation: fadeUp .2s ease both;
+    .modal-foot { position: sticky; bottom: 0; padding: 10px 14px; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    .modal-body { padding: 14px; } }
+  .wiz-tile { min-height: 112px; font-size: 14.5px; }
+  .wiz-opt .wiz-opt-body { grid-template-columns: 1fr; }
+  .wiz-row { grid-template-columns: auto minmax(0, 1fr) auto; .st { grid-column: 2; } }
+  .sopg .sopg-row { grid-template-columns: 1fr; }
+  .bv-head h1 { font-size: 19px; }
+  .bv-head .bv-act { width: 100%; margin-left: 0; .btn { flex: 1; } }
+}
+.field-lbl { display: flex; align-items: center; margin-bottom: 4px; label { margin: 0; } .hint-i { margin-left: 2px; } }
+.field > label, .field-lbl > label { font-size: 12.5px; font-weight: 700; color: $muted; letter-spacing: .02em; }
+.sopg-bar { position: sticky; bottom: 0; z-index: 15; display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid $line-soft; box-shadow: 0 -6px 14px -10px rgba(40, 20, 90, .25); border-radius: $r-md $r-md 0 0; .btn { min-height: 44px; } @media (max-width: 640px) { padding-right: 76px; } }
+.bz-asof .input, .bz-asof .select, .wiz-top .select, .wiz-opt-body .select { height: 44px; }

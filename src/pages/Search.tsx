@@ -10,6 +10,7 @@ import { ErrorBox, FreshPill, Loading, Pager, StatusPill, TypePill, useBusy } fr
 import { useAuth } from '../store/auth'
 import { SearchTabs } from '../components/PageTabs'
 import { Pill } from '../components/ui'
+import SearchChips from '../components/SearchChips'
 
 interface Hit extends ItemRow { score: number; snippet?: string }
 interface Resp { session_id: number; query: string; results: Hit[]; total: number; page: number; pages: number }
@@ -62,6 +63,7 @@ export default function Search() {
           <select className="select" value={f.freshness} onChange={(e) => setF({ ...f, freshness: e.target.value })}><option value="">Mọi độ tươi</option>{Object.entries(FRESH_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <select className="select" value={f.tag} onChange={(e) => setF({ ...f, tag: e.target.value })}><option value="">Mọi thẻ</option>{tags.map((t) => <option key={t.id} value={t.id}>#{t.name}</option>)}</select>
         </div>
+        <SearchChips onPick={(t) => { setQ(t); void search(1, t) }} />
       </form>
       <ErrorBox error={error} />
       {loading && <Loading text="Đang tìm…" />}
@@ -76,7 +78,7 @@ export default function Search() {
           {data.results.length === 0 ? <Empty text="Không có kết quả — thử từ khóa khác hoặc gửi “yêu cầu nội dung”" icon={<SearchX size={42} strokeWidth={1.4} />} /> : (
             <div className="flex flex-col gap-3">{data.results.map((r) => (
               <div key={r.id} className="card !p-4 cursor-pointer hover:border-brand-500 transition" onClick={() => nav(`/items/${r.id}`)}>
-                <div className="flex items-center gap-2 flex-wrap"><TypePill t={r.type} /><StatusPill s={r.status} /><FreshPill f={r.freshness} />
+                <div className="flex items-center gap-2 flex-wrap"><TypePill t={r.type} kind={r.data_kind} /><StatusPill s={r.status} /><FreshPill f={r.freshness} />
                   <Pill sm tone="gray">{TRUST_LABEL[r.trust_label || ''] || r.trust_label}</Pill><span className="text-xs text-muted ml-auto">Điểm {r.score?.toFixed(1)}</span></div>
                 <div className="font-extrabold text-lg mt-2 text-brand-800">{r.title}</div>
                 {r.snippet && <div className="text-sm text-ink/80 mt-1">{plainText(r.snippet)}</div>}
@@ -90,7 +92,7 @@ export default function Search() {
           <div className="grid gap-3"><textarea className="textarea" rows={3} placeholder="Lý do / bạn đang cần tìm gì? (tùy chọn)" value={reason} onChange={(e) => setReason(e.target.value)} />
             {!fb.helpful && <label className="check"><input type="checkbox" checked={req} onChange={(e) => setReq(e.target.checked)} />Đề nghị bổ sung nội dung này vào kho tri thức</label>}</div>
         </Modal>)}
-      {!data && !loading && !error && <Empty text="Nhập từ khóa để bắt đầu (Ctrl+K từ bất kỳ đâu)" />}
+      {!data && !loading && !error && <Empty text="Nhập từ khóa rồi bấm Tìm kiếm để bắt đầu (Ctrl+K từ bất kỳ đâu)" />}
     </div>
   )
 }

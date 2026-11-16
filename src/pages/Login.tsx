@@ -150,7 +150,7 @@ export default function Login() {
     </div>)
 
   return (
-    <div className="h-full grid lg:grid-cols-[1.1fr_1fr] bg-surface">
+    <div className="h-full grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] bg-surface">
       <div className="hidden lg:flex flex-col justify-between p-14 text-white relative overflow-hidden"
         style={{ background: 'linear-gradient(145deg,#8b45f5 0%,#5a1fa8 60%,#3f1677 100%)' }}>
         <div className="absolute -right-24 -top-24 w-96 h-96 rounded-md bg-white/10" />
@@ -170,8 +170,8 @@ export default function Login() {
         </div>
         <div className="relative text-white/70 text-sm">© {new Date().getFullYear()} Memorable Desktop</div>
       </div>
-      <div className="flex items-center justify-center p-8">
-        <form onSubmit={submit} className="card w-full max-w-md !p-8 flex flex-col gap-5">
+      <div className="flex items-center justify-center p-4 sm:p-8 min-w-0">
+        <form onSubmit={submit} className="card w-full max-w-md min-w-0 !p-5 sm:!p-8 flex flex-col gap-5">
           <div className="login-who"><PIco size={18} /><span className="flex-1 min-w-0 truncate">Nhóm công việc: <b>{PERSONA_LABEL[persona]}</b></span>
             <button type="button" className="btn ghost sm" onClick={() => setPersona(null)}>Đổi nhóm</button></div>
           <div>

@@ -1,11 +1,11 @@
 export type Role = 'reader' | 'contributor' | 'moderator' | 'admin' | 'sponsor' | 'ceo'
-export type ItemType = 'document' | 'article' | 'prompt' | 'runbook'
+export type ItemType = 'document' | 'article' | 'prompt' | 'runbook' | 'sop'
 export type ItemStatus = 'draft' | 'pending' | 'approved' | 'overdue' | 'archived'
 export type Risk = 'R1' | 'R2' | 'R3'
 
 /** Khối làm việc của người đọc: Văn phòng (hành chính, kinh doanh) hoặc Sản xuất (vườn, xưởng). */
 export type Audience = 'office' | 'field'
-export interface UserInfo { id: number; name: string; email: string; role: Role; audience?: Audience | null }
+export interface UserInfo { id: number; name: string; email: string; role: Role; audience?: Audience | null; can_upload?: boolean }
 export interface Space { id: number; name: string; description?: string | null; owner_id?: number | null; default_sensitivity_level?: 'internal' | 'restricted'; default_knowledge_level?: number }
 export interface Tag { id: number; name: string; description?: string | null; kind?: TagKind; origin?: 'manual' | 'ai'; uses?: number; source?: 'manual' | 'ai'; confidence?: number | null }
 export interface VersionRef { id: number; number: number; edited_by: number; edited_at: string; change_note?: string | null }
@@ -17,20 +17,34 @@ export interface ItemRow {
   trust_label?: string; freshness?: 'overdue' | 'due_soon' | 'fresh'
   effective_date?: string; next_review_date?: string; tags?: Tag[]
   current_version?: VersionRef; updated_at?: string
+  /** Chủ mục / người duyệt: có bản mới đang chờ duyệt trong khi bản hiện hành vẫn là bản cũ */
+  pending_version?: VersionRef
+  is_official?: boolean
+  /** Bộ số liệu nghiệp vụ hiện nhãn "Nghiệp vụ" thay vì "Tài liệu" */
+  data_kind?: 'document' | 'process' | 'business' | null
 }
 export interface Attachment {
   id: number; filename: string; filetype: string; filesize: number; content_hash?: string
   kind?: 'image' | 'document' | 'text' | 'archive'; viewable_inline?: boolean; text_source?: 'parsed' | 'ai' | null
   ai_readable?: boolean; text_extracted?: boolean; has_text?: boolean
+  /** Tệp có thông tin đăng nhập: chỉ người tải lên và quản trị viên tải được bản gốc */
+  has_secret?: boolean; download_locked?: boolean; locked_message?: string
   ingest_status?: IngestStatus; page_count?: number | null; language?: string | null; doc_type?: string | null; text_review?: TextReview
 }
+export interface BizStat { column: string; count: number; sum: number; min: number; max: number }
 export interface ItemDetail extends ItemRow {
+  /** Nghiệp vụ (data_kind = business): ngày số liệu, cũ quá 30 ngày, tóm tắt bảng */
+  data_kind?: 'document' | 'process' | 'business' | null; data_as_of?: string | null; data_stale?: boolean
+  data_summary?: { sheets: number; rows: number; cols: number } | null
+  data_profile?: { sheets: { name: string; rows: number; cols: number; stats?: BizStat[] }[] } | null
   /** null là theo lĩnh vực */
   knowledge_level?: number | null; effective_knowledge_level?: number | null
   version?: VersionRef; content?: string | null; detail?: Record<string, any> | null; attachments?: Attachment[]
   last_rejection?: { reason: string; rejected_at: string; rejected_by: { id: number; name: string } | null; version: number | null } | null
   /** Kiểm soát tài liệu: bắt buộc xác nhận đã đọc bản hiện hành; ack_roles null = mọi người xem được tài liệu */
   require_ack?: boolean; ack_roles?: Role[] | null; ack?: import('./docControl').AckInfo
+  /** Quy trình (sop): độ đạt chuẩn tính ở máy chủ và chi tiết của bản đang chờ duyệt */
+  compliance?: import('./sopCompliance').Compliance; pending_detail?: Record<string, any> | null
 }
 export interface PromptVar { name: string; type?: 'string' | 'number' | 'text' | 'boolean'; description?: string; example?: string }
 export interface RunbookStep { action: string; expected: string; dangerous?: boolean }
@@ -43,7 +57,7 @@ export interface Notice { id: number; type: string; content: string; status: 'un
 export interface TimeLog { id: number; log_date: string; work_type: string; hours: string | number; claude_supported: boolean; notes?: string | null }
 export interface Cost { id: number; cost_item: string; amount: string | number; period: string; source: string; notes?: string | null }
 export interface Benchmark { id: number; batch: string; task_code: string; performer_id: number; minutes: string | number; success: boolean; notes?: string | null; measured_at: string }
-export interface AdminUser { id: number; name: string; email: string; role: Role; status: 'active' | 'locked' | 'pending'; audience?: Audience | null; totp_enabled?: boolean; knowledge_clearance?: number | null; created_at: string }
+export interface AdminUser { id: number; name: string; email: string; role: Role; status: 'active' | 'locked' | 'pending'; audience?: Audience | null; totp_enabled?: boolean; knowledge_clearance?: number | null; can_upload?: boolean; created_at: string }
 export interface Template { id: number; name: string; content?: string | null; created_by?: number; created_at?: string }
 export interface Synonym { id: number; word: string; synonym_with: string }
 
@@ -58,10 +72,12 @@ export interface SkillCategory { key: SkillCategoryKey; label: string; skills: S
 export interface SkillCatalog { categories: SkillCategory[]; total: number; limits: { max_skills_per_agent: number; max_custom_instructions_chars: number } }
 export interface AgentPreset { key: string; name: string; description: string; knowledge_mode: KnowledgeMode; skills: { id: number; slug: string; name: string }[] }
 export interface Agent {
-  id: number; name: string; description?: string | null; visibility: 'private' | 'team'; knowledge_mode: KnowledgeMode; model_tier: 'default' | 'fast'
+  id: number; name: string; description?: string | null; visibility: 'private' | 'team' | 'company'; knowledge_mode: KnowledgeMode; model_tier: 'default' | 'fast'
   source_policy?: SourcePolicy | null; use_memory?: boolean; memory_scope?: 'user' | 'agent'
   is_active: boolean; is_mine: boolean; owner: { id: number; name: string }; skills: { id: number; slug: string; name: string; category: SkillCategoryKey }[]
   skills_unavailable: number; custom_instructions?: string | null; created_at: string; updated_at: string
+  /** Trợ lý chuyên trách của công ty (do Admin tạo): phạm vi lĩnh vực, câu hỏi gợi ý, có sửa được không */
+  is_company?: boolean; can_edit?: boolean; space_ids?: number[]; spaces?: { id: number; name: string }[]; starter_questions?: string[]
 }
 export interface AgentToolUse { tool: string; args?: Record<string, unknown>; ok: boolean }
 export interface AgentConversation { id: number; title: string; created_at: string; updated_at: string; messages: number }

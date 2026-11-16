@@ -1,5 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { GatedOutlet } from '../components/StageGate'
 import clsx from 'clsx'
 import {
   FolderTree, Wand2, BookMarked, ChevronDown, Clock, Compass, LayoutDashboard, ListChecks, Siren, LogOut, Menu, MessageCircleQuestion, Minus, Plus, Route as RouteIcon, Search, Type, X,
@@ -7,6 +8,7 @@ import {
 import { ApiError, get, post } from '../lib/api'
 import { ROLE_LABEL, WORK_TYPE, num, todayStr } from '../lib/format'
 import { can } from '../lib/permissions'
+import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
 import { Modal } from '../components/ui'
 import { NavRail, NavRailItem } from '../components/layout/NavRail'
 import { useAuth } from '../store/auth'
@@ -20,6 +22,7 @@ import { useAdminOffice, usePersona } from '../lib/persona'
 import { TYPE_ICON, TYPE_PLAIN, addRecent, useReaderUi, useUiMode } from './common'
 import { useWorkspace } from './workspace'
 import { useMyOnboarding } from '../components/onboarding/MyPathBlock'
+import { avatarLetter } from '../lib/greet'
 
 // ---------------------------------------------------------------- Ghi giờ làm nhanh
 function TimeDialog({ onClose }: { onClose: () => void }) {
@@ -40,15 +43,15 @@ function TimeDialog({ onClose }: { onClose: () => void }) {
     } catch (e) { toast.error(e instanceof ApiError ? e.full : e) } finally { setBusy(false) }
   }
   return (
-    <Modal title="Ghi giờ làm" size="sm" onClose={onClose} footer={<><button className="rd-btn secondary sm" onClick={onClose}>Hủy</button><button className="rd-btn sm" disabled={busy || hours < 0.25 || date > todayStr()} onClick={save}>Ghi giờ</button></>}>
+    <Modal title="Ghi giờ làm" size="sm" onClose={onClose} footer={<><button type="button" className="btn outline" style={{ minHeight: 44, minWidth: 96 }} onClick={onClose}>Hủy</button><button type="button" className="btn" style={{ minHeight: 44, minWidth: 110 }} disabled={busy || hours < 0.25 || date > todayStr()} onClick={save}>Ghi giờ</button></>}>
       <div className="rd flex flex-col gap-4 !min-h-0 !bg-none" style={{ background: 'none' }}>
-        {today != null && <div className="rd-callout info !p-3 text-[0.92em]"><Clock size={18} className="shrink-0 mt-0.5" />Hôm nay bạn đã ghi <b>{num(today, 2)} giờ</b>.</div>}
+        {today != null && <div className="rd-callout info !p-3 text-[0.92em]"><Clock size={18} className="shrink-0 mt-0.5" /><span>Hôm nay bạn đã ghi <b>{num(today, 2)} giờ</b>.</span></div>}
         <div><div className="font-bold mb-2">Bạn làm bao lâu?</div>
-          <div className="flex gap-2 flex-wrap">{[0.5, 1, 2, 3, 4, 6, 8].map((h) => <button key={h} className={clsx('rd-btn sm', hours === h ? '' : 'secondary')} style={{ padding: '0 14px' }} onClick={() => setHours(h)}>{h} giờ</button>)}</div></div>
+          <div className="flex gap-2 flex-wrap">{[0.5, 1, 2, 3, 4, 6, 8].map((h) => <button key={h} className={clsx('rd-btn sm', hours === h ? '' : 'secondary')} style={{ padding: '0 14px', minHeight: 44 }} onClick={() => setHours(h)}>{String(h).replace('.', ',')} giờ</button>)}</div></div>
         <label className="flex flex-col gap-1.5"><span className="font-bold">Bạn làm việc gì?</span>
           <select className="select !h-[50px] !text-[1em]" value={type} onChange={(e) => setType(e.target.value)}>{Object.entries(WORK_TYPE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label className="flex flex-col gap-1.5"><span className="font-bold">Ngày làm</span><input type="date" className="input !h-[50px] !text-[1em]" max={todayStr()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label className="flex items-center gap-3 cursor-pointer font-semibold"><input type="checkbox" className="w-5 h-5 accent-[#7a2ee6]" checked={ai} onChange={(e) => setAi(e.target.checked)} />Có dùng trợ lý AI hỗ trợ</label>
+        <label className="flex items-center gap-3 cursor-pointer font-semibold min-h-[48px] -my-1 py-1"><input type="checkbox" className="w-6 h-6 accent-[#7a2ee6] shrink-0" checked={ai} onChange={(e) => setAi(e.target.checked)} />Có dùng trợ lý AI hỗ trợ</label>
         <label className="flex flex-col gap-1.5"><span className="font-bold">Ghi chú (không bắt buộc)</span><input className="input !h-[50px] !text-[1em]" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} /></label>
       </div>
     </Modal>)
@@ -59,6 +62,8 @@ const railOn = (path: string, to: string) => (to === '/' ? path === '/' : path =
 
 function Rail({ onClose }: { onClose: () => void }) {
   const role = useAuth((s) => s.user)?.role
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
   const path = useLocation().pathname
   const runs = useWorkspace((s) => Object.keys(s.runs).length)
   const favs = useWorkspace((s) => s.favs.length)
@@ -69,11 +74,11 @@ function Rail({ onClose }: { onClose: () => void }) {
     <aside className="rd-rail">
       <div className="rd-rail-head"><b>Menu</b><button onClick={onClose} aria-label="Đóng menu"><X size={20} /></button></div>
       <NavRail label="Điều hướng">
-        {item('/', <MessageCircleQuestion size={23} />, 'Hỏi đáp')}
+        {item('/', <MessageCircleQuestion size={23} />, stage >= 2 ? 'Hỏi đáp' : 'Trang chủ')}
         {item('/browse', <Compass size={23} />, 'Tra cứu')}
-        {item('/autofill', <Wand2 size={23} />, 'Điền giấy tờ')}
-        {item('/su-co', <Siren size={23} />, 'Báo lỗi')}
-        {(paths?.length ?? 0) > 0 && item('/lo-trinh', <RouteIcon size={23} />, 'Lộ trình')}
+        {isPathReleased('/autofill', role, stage, adminPreview) && item('/autofill', <Wand2 size={23} />, 'Điền giấy tờ')}
+        {isPathReleased('/su-co', role, stage, adminPreview) && item('/su-co', <Siren size={23} />, 'Báo lỗi')}
+        {isPathReleased('/lo-trinh', role, stage, adminPreview) && (paths?.length ?? 0) > 0 && item('/lo-trinh', <RouteIcon size={23} />, 'Lộ trình')}
         {item('/me', <ListChecks size={23} />, 'Của tôi', runs + favs)}
         {can(role, 'admin') && item('/kho-tep', <FolderTree size={23} />, 'Kho tệp')}
       </NavRail>
@@ -83,6 +88,10 @@ function Rail({ onClose }: { onClose: () => void }) {
 // ---------------------------------------------------------------- Ô tìm kiếm có gợi ý ngay khi gõ
 function SearchBox() {
   const nav = useNavigate(); const loc = useLocation(); const chat = useChat()
+  const role = useAuth((s) => s.user?.role)
+  const stage = useReleaseStage((s) => s.stage)
+  const stagePreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', role, stage, stagePreview)
   const [q, setQ] = useState('')
   const [sugg, setSugg] = useState<ItemRow[]>([])
   const [open, setOpen] = useState(false)
@@ -118,10 +127,10 @@ function SearchBox() {
             <button key={s.id} role="option" aria-selected={cur === i} className={clsx('row', cur === i && 'cur')} onMouseEnter={() => setCur(i)} onClick={() => { nav(`/items/${s.id}`); setOpen(false) }}>
               <span className="rd-ico md" style={{ width: 38, height: 38 }}><Ico size={19} /></span><span className="min-w-0 flex-1"><span className="block font-bold truncate">{s.title}</span><span className="block text-[0.8em] text-muted">{TYPE_PLAIN[s.type]}{s.space?.name ? ` · ${s.space.name}` : ''}</span></span></button>) })}
           {busy && sugg.length === 0 && <div className="px-4 py-3 text-muted text-[0.92em]">Đang tìm…</div>}
-          {!busy && sugg.length === 0 && <div className="px-4 py-3 text-muted text-[0.92em]">Chưa thấy bài khớp — thử hỏi trợ lý bên dưới.</div>}
+          {!busy && sugg.length === 0 && <div className="px-4 py-3 text-muted text-[0.92em]">{aiAllowed ? 'Chưa thấy bài khớp — thử hỏi trợ lý bên dưới.' : 'Chưa thấy bài khớp — bấm Xem tất cả kết quả để tìm rộng hơn.'}</div>}
           <div className="foot">
             <button onClick={() => go()}><Search size={16} />Xem tất cả kết quả cho “{q.trim()}”</button>
-            <button onClick={() => { setOpen(false); chat.setOpen(true); void chat.ask(q.trim(), 'documents'); setQ('') }}><MessageCircleQuestion size={16} />Hỏi trợ lý: “{q.trim().slice(0, 40)}”</button>
+            {aiAllowed && <button onClick={() => { setOpen(false); chat.setOpen(true); void chat.ask(q.trim(), 'documents'); setQ('') }}><MessageCircleQuestion size={16} />Hỏi trợ lý: “{q.trim().slice(0, 40)}”</button>}
           </div>
         </div>)}
     </div>)
@@ -130,6 +139,9 @@ function SearchBox() {
 export default function ReaderLayout() {
   const user = useAuth((s) => s.user)!
   const logout = useAuth((s) => s.logout)
+  const stage = useReleaseStage((s) => s.stage)
+  const stagePreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', user.role, stage, stagePreview)
   const { scale, setScale } = useReaderUi()
   const setSimple = useUiMode((s) => s.setSimple)
   const adminPreview = useAdminOffice((s) => s.on)
@@ -165,7 +177,7 @@ export default function ReaderLayout() {
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [chat.open, onHome]) // eslint-disable-line
-  const initials = useMemo(() => (user.name.trim().split(/\s+/).slice(-1)[0] || '').charAt(0).toUpperCase(), [user.name])
+  const initials = useMemo(() => avatarLetter(user.name), [user.name])
 
   return (
     <div className={clsx('rd rd-shell', navOpen && 'nav-open', dockOpen && 'dock-open')} style={{ ['--rd-scale' as string]: scale }}>
@@ -181,9 +193,9 @@ export default function ReaderLayout() {
             <span className="mark"><BookMarked size={24} /></span>
             <span className="t1 block">Memorable</span>
           </button>
-          {/* Trang chủ đã có một ô vừa tìm vừa hỏi: không lặp lại ở thanh trên */}
-          {onHome ? <span className="flex-1" /> : <SearchBox />}
-          {!onHome && <button className={clsx('rd-btn sm', !(chat.open && !onHome) && 'secondary')} onClick={toggleAssistant} aria-pressed={chat.open && !onHome} title="Mở / đóng trợ lý (Ctrl+J)" aria-label="Hỏi trợ lý"><MessageCircleQuestion size={19} /><span className="rd-hide-sm">Hỏi trợ lý</span></button>}
+          {/* Trang chủ ở Cấp độ 2+ đã có một ô vừa tìm vừa hỏi; ở Cấp độ 1 luôn hiện ô tìm kiếm chuẩn */}
+          {onHome && aiAllowed ? <span className="flex-1" /> : <SearchBox />}
+          {!onHome && aiAllowed && <button className={clsx('rd-btn sm', !(chat.open && !onHome) && 'secondary')} onClick={toggleAssistant} aria-pressed={chat.open && !onHome} title="Mở / đóng trợ lý (Ctrl+J)" aria-label="Hỏi trợ lý"><MessageCircleQuestion size={19} /><span className="rd-hide-sm">Hỏi trợ lý</span></button>}
           <NotificationBell reader allPath="/thong-bao" />
           <div className="relative" ref={menuRef}>
             <button className="flex items-center gap-2.5 h-[50px] pl-1.5 pr-3 rounded-lg border border-line bg-white cursor-pointer hover:bg-brand-50" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
@@ -211,7 +223,7 @@ export default function ReaderLayout() {
       <div className="rd-body">
         <Rail onClose={() => setNavOpen(false)} />
         {navOpen && <div className="rd-nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
-        <main className="rd-scroll"><div className="rd-main"><div className="rd-wrap"><Outlet /></div></div></main>
+        <main className="rd-scroll"><div className="rd-main"><div className="rd-wrap"><GatedOutlet /></div></div></main>
         {dockOpen && <aside className="rd-dock" aria-label="Trợ lý"><AssistantPanel onClose={() => chat.setOpen(false)} /></aside>}
       </div>
       {time && <TimeDialog onClose={() => setTime(false)} />}

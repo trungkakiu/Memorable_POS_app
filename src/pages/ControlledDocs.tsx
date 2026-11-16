@@ -2,14 +2,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { Download, Inbox, Loader2, Search } from 'lucide-react'
+import { BellRing, Download, Inbox, Loader2, Search } from 'lucide-react'
 import { ApiError, download, get } from '../lib/api'
 import { rowsOf } from '../lib/askExpert'
-import { ackPct, ackPendingCount, ControlledRow, pctText, versionNo } from '../lib/docControl'
+import { ackPct, ackPendingCount, ControlledRow, pctText, remindAcks, versionNo } from '../lib/docControl'
 import { dt, todayStr } from '../lib/format'
 import PageHead from '../components/layout/PageHead'
 import { ErrorBox } from '../components/shared'
-import { toast } from '../store/ui'
+import { confirmDialog, toast } from '../store/ui'
+import { useAuth } from '../store/auth'
+import { can } from '../lib/permissions'
 
 const full = (r: ControlledRow) => { const p = ackPct(r); const n = ackPendingCount(r); return !r.require_ack && p == null ? true : (n != null ? n === 0 : (p ?? 0) >= 100) }
 const overdue = (d?: string | null) => !!d && d.slice(0, 10) < todayStr()
@@ -34,11 +36,28 @@ export default function ControlledDocs() {
     catch (e) { toast.error(e instanceof ApiError ? e.full : String(e)) } finally { setBusy(false) }
   }
   const open = (id: number) => nav(`/items/${id}`)
+  const role = useAuth((u) => u.user?.role)
+  const toRemind = (rows || []).filter((r) => (ackPendingCount(r) ?? 0) > 0)
+  const people = toRemind.reduce((n, r) => n + (ackPendingCount(r) ?? 0), 0)
+  async function remindAll() {
+    if (!(await confirmDialog('Nhắc người chưa đọc', `Gửi thông báo nhắc đến những người chưa xác nhận đọc ở ${toRemind.length} tài liệu (khoảng ${people} lượt). Mỗi tài liệu chỉ nhắc được 1 lần mỗi 24 giờ.`, { okText: 'Nhắc tất cả' }))) return
+    setBusy(true)
+    let docs = 0; let persons = 0; let skipped = 0; let failed = 0
+    for (const r of toRemind) {
+      try { const x = await remindAcks(r.id); if (x.reminded) { docs += 1; persons += x.reminded } }
+      catch (e) { if (e instanceof ApiError && e.status === 429) skipped += 1; else failed += 1 }
+    }
+    setBusy(false)
+    const tail = `${skipped ? ` ${skipped} tài liệu đã nhắc trong 24 giờ qua nên bỏ qua.` : ''}${failed ? ` ${failed} tài liệu bị lỗi.` : ''}`
+    if (docs) toast.ok(`Đã nhắc ${persons} người ở ${docs} tài liệu.${tail}`); else toast.warn(`Chưa nhắc thêm ai.${tail}`)
+  }
 
   return (
     <div className="flex flex-col gap-4">
       <PageHead title="Tài liệu kiểm soát" desc="Bản hiện hành của tài liệu bắt buộc, hạn kiểm tra lại và ai đã đọc."
-        actions={<button className="btn" disabled={busy || !rows?.length} onClick={() => void exportCsv()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}Xuất danh mục</button>} />
+        actions={<>
+          {can(role, 'audit') && <button className="btn" disabled={busy || !toRemind.length} title={toRemind.length ? undefined : 'Mọi người đã đọc đủ'} onClick={() => void remindAll()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <BellRing size={16} />}Nhắc tất cả người chưa đọc{toRemind.length ? ` (${people})` : ''}</button>}
+          <button className="btn outline" disabled={busy || !rows?.length} onClick={() => void exportCsv()}><Download size={16} />Xuất danh mục</button></>} />
       <div className="cd-bar">
         <label className="search-box flex-1 min-w-[220px]"><Search size={17} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo mã, tên, lĩnh vực…" aria-label="Tìm tài liệu kiểm soát" /></label>
         <label className="check text-sm whitespace-nowrap"><input type="checkbox" checked={onlyShort} onChange={(e) => setOnlyShort(e.target.checked)} />Chưa đủ người đọc{rows ? ` (${shortCount})` : ''}</label>

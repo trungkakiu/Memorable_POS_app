@@ -1,10 +1,10 @@
 // Kiểu dữ liệu của Kho tệp, khớp với các đường /drive/* của máy chủ.
 import type { DataKind, FileState, Sens } from './common'
 
-export interface SpaceNode { id: number; name: string; default_sensitivity_level: Sens | null; file_count: number }
-export interface FolderNode { id: number; space_id: number; parent_id: number | null; name: string; created_by: number; file_count: number }
+export interface SpaceNode { id: number; name: string; default_sensitivity_level: Sens | null; file_count: number; total_count?: number }
+export interface FolderNode { id: number; space_id: number; parent_id: number | null; name: string; created_by: number; file_count: number; total_count?: number }
 export interface FileRow {
-  id: number; title: string; filename: string | null; filetype: string | null; filesize: number; data_kind: DataKind | null; data_as_of: string | null
+  id: number; title: string; filename: string | null; filetype: string | null; filesize: number; scope?: string | null; data_kind: DataKind | null; data_as_of: string | null
   sensitivity_level: Sens | null; intake: boolean; state: FileState; error: string | null; updated_at: string; can_edit: boolean; attachment_id?: number | null
   space_id?: number; folder_id?: number | null; path?: string
 }

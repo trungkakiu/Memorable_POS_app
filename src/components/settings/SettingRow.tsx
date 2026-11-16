@@ -58,7 +58,7 @@ function Control({ def, value, disabled, onChange }: { def: SettingDef; value: s
         {has && <button type="button" className="btn outline sm" disabled={disabled} onClick={() => onChange('')}>Mở lại ngay</button>}
       </span>)
   }
-  if (def.secret) return <input className="input st-text" type="password" autoComplete="new-password" aria-label={def.title} disabled={disabled} placeholder="Nhập giá trị mới" value={value} onChange={(e) => onChange(e.target.value)} />
+  if (def.secret) return <input className="input st-text" type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" aria-label={def.title} disabled={disabled} placeholder="Nhập giá trị mới" value={value} onChange={(e) => onChange(e.target.value)} />
   if (value.length > 60) return <textarea className="textarea st-list" aria-label={def.title} disabled={disabled} rows={3} value={value} onChange={(e) => onChange(e.target.value)} />
   return <input className="input st-text" aria-label={def.title} disabled={disabled} value={value} onChange={(e) => onChange(e.target.value)} />
 }

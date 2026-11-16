@@ -1,20 +1,24 @@
 // Dùng Claude ngay trong app khi máy chủ Memorable chưa bật AI (503). Chỉ chạy trong Electron có khóa ANTHROPIC_API_KEY trong .env.
 import { get } from './api'
-import { confirmDialog } from '../store/ui'
+import { useAuth } from '../store/auth'
 import type { CompareResult, ItemDetail, SourceTier } from './types'
 
-const CONSENT = 'memorable.claude.local.ok'
+const CFG = 'memorable.claude.local.enabled'
 
-/** Hỏi người dùng một lần mỗi phiên trước khi gửi câu hỏi / tài liệu ra ngoài cho Claude. */
+/** Cấu hình của quản trị viên (lưu trên máy này): có cho Claude trả lời thay máy chủ khi máy chủ chưa bật AI không. */
+export function claudeLocalEnabled(): boolean {
+  try { return localStorage.getItem(CFG) === '1' } catch { return false }
+}
+export function setClaudeLocalEnabled(on: boolean) {
+  try { if (on) localStorage.setItem(CFG, '1'); else localStorage.removeItem(CFG) } catch { /* bỏ qua */ }
+}
+
+/**
+ * Có dùng Claude trên máy này thay cho máy chủ không. Người dùng thường KHÔNG BAO GIỜ bị hỏi: đi thẳng đường mặc định (máy chủ).
+ * Chỉ quản trị viên đã bật trong Cài đặt mới dùng (không còn hộp hỏi).
+ */
 export async function askClaudeConsent(): Promise<boolean> {
-  try { if (sessionStorage.getItem(CONSENT) === '1') return true } catch { /* bỏ qua */ }
-  const ok = await confirmDialog(
-    'Dùng Claude thay cho máy chủ?',
-    'Máy chủ Memorable chưa bật AI. Nếu tiếp tục, câu hỏi của bạn (và các đoạn tài liệu công ty liên quan nếu có) sẽ được gửi cho Anthropic (Claude) bằng khóa cài trên máy này. Chỉ tiếp tục khi công ty cho phép dùng AI bên ngoài với tài liệu nội bộ.',
-    { okText: 'Tiếp tục' },
-  )
-  if (ok) { try { sessionStorage.setItem(CONSENT, '1') } catch { /* bỏ qua */ } }
-  return !!ok
+  return useAuth.getState().user?.role === 'admin' && claudeLocalEnabled()
 }
 
 /** Toàn bộ một mục (nội dung + các tệp đính kèm) dưới dạng Markdown. */

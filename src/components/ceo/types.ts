@@ -7,6 +7,8 @@ export interface SpaceHealth { space_id: number | null; name: string; documents:
 export interface Health {
   score: number | null; band: Band | null; delta_7d: number | null
   components: HealthComponent[]; by_space: SpaceHealth[]; trend: { date: string; score: number }[]
+  /** Một dòng giải thích bằng lời: hướng so với 7 ngày trước, lý do chính, thành phần thấp nhất */
+  explain?: { dir: 'up' | 'down' | 'flat' | null; text: string }
 }
 export interface KeyPerson { user_id: number; name: string; active: boolean; documents: number; share_pct: number; views_90d: number; sole_spaces: string[] }
 export interface SpaceRisk { space_id: number | null; name: string; documents: number; owner_name: string; share_pct: number }
@@ -54,8 +56,22 @@ export interface Directive {
   assignee?: { id: number; name: string; active: boolean }; overdue: boolean; to?: string | null
   /** Chỉ có ở /directives/mine: người giao thật (Giám đốc, hoặc người đóng sự cố với việc theo dõi sau sự cố) */
   creator?: { id: number; name: string; is_ceo: boolean } | null
+  /** Tài liệu kết quả khi báo xong (chỉ có khi người xem xem được tài liệu) */
+  result_item_id?: number | null; result_item?: { id: number; title: string } | null
 }
-export interface Assignee { id: number; name: string; role: string }
+export interface Assignee { id: number; name: string; role: string; group?: string | null }
+
+// Module 2: Phòng nào chậm, điểm mạnh/yếu, số trang chủ
+export interface DeptRow {
+  space_id: number; name: string; documents: number; pending: number; oldest_pending_days: number | null; past_review: number
+  ack_pct: number | null; ack_audience: number; late_directives: number; slow_points: number; level: 'slow' | 'watch' | 'ok'; reasons: string[]; to: string
+}
+export interface Departments { slow: number; watch: number; ack_pct: number | null; wait_sla_days: number; ack_target_pct: number; rows: DeptRow[] }
+export interface SoleRow { space_id: number; name: string; documents: number; held: number; share_pct: number; owner_id: number; owner_name: string; owner_active: boolean; to: string; directive: DirectivePreset }
+export interface HomeFigures { live: number; official: number; new_7d: number; unread: { people: number; documents: number; pct: number | null }; sole_owner: { count: number; rows: SoleRow[] } }
+export interface Weakness { key: string; kind: 'thin' | 'stale' | 'sole' | 'gap'; title: string; detail: string; action: string; to: string; directive: DirectivePreset }
+export interface Strength { key: string; title: string; items: { space_id: number; name: string; text: string; to: string }[] }
+export interface StrengthsData { strengths: Strength[]; weaknesses: Weakness[]; ai_note: string | null }
 
 // Luồng tri thức: GET /executive/knowledge-flow. Mỗi khối null khi máy chủ không tính được.
 export type FlowState = 'shortage' | 'unused' | 'balanced'

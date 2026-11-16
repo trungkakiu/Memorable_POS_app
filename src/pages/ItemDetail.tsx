@@ -18,14 +18,29 @@ import { itemState, StateBadge, tagText } from './ItemsParts'
 import { useIsOfficial, useOfficial } from '../components/Knowledge'
 import { useAuth } from '../store/auth'
 import { ChangesModal } from '../components/Changes'
+import { ApproveDialog } from '../components/ApproveDialog'
 import { loadView, saveView } from '../lib/viewState'
 import { confirmDialog, toast } from '../store/ui'
-import { AckBanner, AckStat } from '../components/AckBanner'
+import { AckBanner, AckFooter, AckStat } from '../components/AckBanner'
+import { PendingVersionBand, RequiredBadge } from '../components/DocBands'
+import { addReason, rejectReasonsFor } from '../lib/reviewReasons'
+import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
+import SopView, { SOP_TABS } from '../components/sop/SopView'
+import type { SopTab } from '../components/sop/SopView'
+import SopDiff from '../components/sop/SopDiff'
+import { ComplianceSheet } from '../components/sop/ComplianceBar'
+import { sopFromApi } from '../components/sop/sopModel'
+import { sopCompliance } from '../lib/sopCompliance'
 import { ackChanged, changeNoteText, reviewChanged } from '../lib/docControl'
+import { ModuleCount } from '../components/knowledge/ModuleCount'
+import { ScopeChanger } from '../components/knowledge/ScopeChanger'
+import { ResubmitDialog, ReturnedBanner } from '../components/Submissions'
 
 const arr = <T,>(v: unknown): T[] => { if (Array.isArray(v)) return v as T[]; if (typeof v === 'string') { try { const x = JSON.parse(v); return Array.isArray(x) ? x : [] } catch { return [] } } return [] }
-type Tab = 'content' | 'merged' | 'detail' | 'versions' | 'files' | 'tests' | 'run'
+type Tab = 'content' | 'merged' | 'detail' | 'versions' | 'files' | 'tests' | 'run' | SopTab
 const rememberedTab = (): Tab => { const t = loadView<Tab>('itemTab'); return t && t !== 'run' ? t : 'content' }
+
+import BusinessView from '../components/business/BusinessView'
 
 export default function ItemDetail() {
   const { id } = useParams()
@@ -36,7 +51,8 @@ export default function ItemDetail() {
   // ?tab=run&incident=ID (mở từ Trung tâm sự cố): vào thẳng chế độ chạy, lần chạy gắn với sự cố
   const [sp] = useSearchParams()
   const incidentId = Number(sp.get('incident')) || null
-  const [tab, setTab] = useState<Tab>(sp.get('tab') === 'run' ? 'run' : rememberedTab())
+  const [tab, setTab] = useState<Tab>(sp.get('tab') === 'run' ? 'run' : sp.get('so-do') === '1' ? 'sop-flow' : rememberedTab())
+  const [resub, setResub] = useState(false)
   const [chg, setChg] = useState(false)
   const [viewAtt, setViewAtt] = useState<Attachment | null>(null)
   const pickTab = (t: Tab) => { setTab(t); if (t !== 'run') saveView('itemTab', t) }
@@ -47,6 +63,10 @@ export default function ItemDetail() {
   const [reason, setReason] = useState('')
   const [tagEdit, setTagEdit] = useState<number[] | null>(null)
   const official = useIsOfficial(Number(id))
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', user.role, stage, adminPreview)
+  const [appDlg, setAppDlg] = useState(false)
   const [offDlg, setOffDlg] = useState(false)
   const [offNote, setOffNote] = useState('')
 
@@ -64,23 +84,34 @@ export default function ItemDetail() {
   const w = can(user.role, 'write'); const mod = can(user.role, 'moderate')
   const act = (path: string, body: unknown, ok: string) => run(async () => { const r = await post(path, body); await reload(); return r }, ok)
   const controlled = !!(it.require_ack || it.ack?.required)
+  const canWithdraw = w && (it.owner?.id === user.id || user.role === 'admin')
   async function submit() {
     setBusy2(true)
-    try { await post(`/items/${id}/submit`, {}); toast.ok(it!.risk_level === 'R1' ? 'Đã xuất bản' : 'Đã gửi duyệt'); reload() }
+    try { await post(`/items/${id}/submit`, {}); toast.ok(it!.risk_level === 'R1' ? 'Đã xuất bản' : 'Đã gửi duyệt'); reload(); reviewChanged() }
     catch (e) {
       const er = e as ApiError
       // Tài liệu kiểm soát: bản mới chưa ghi "Thay đổi gì" thì mở form sửa để ghi rồi gửi lại
-      if (er.status === 422 && controlled && /change_note/.test(er.full)) { toast.warn('Tài liệu kiểm soát: ghi rõ “Thay đổi gì” trước khi gửi duyệt'); nav(`/items/${id}/edit?resubmit=1`) }
+      if (er.status === 422 && er.code === 'sop_incomplete') { toast.warn('Quy trình còn thiếu phần bắt buộc — bổ sung rồi gửi duyệt lại'); nav(`/items/${id}/edit?resubmit=1`) }
+      else if (er.status === 422 && controlled && /change_note/.test(er.full)) { toast.warn('Tài liệu kiểm soát: ghi rõ “Thay đổi gì” trước khi gửi duyệt'); nav(`/items/${id}/edit?resubmit=1`) }
       else toast.error(er.full ?? String(e))
     } finally { setBusy2(false) }
   }
   // "Đã đọc x/y" chỉ có nghĩa khi đã có bản hiện hành (tài liệu chưa từng xuất bản thì chưa ai phải đọc)
   const seeAcks = controlled && it.ack?.has_current !== false && !!it.version && (it.owner?.id === user.id || mod || can(user.role, 'audit'))
 
-  async function approve() {
-    const r = await run(() => post<{ status: string; approvals: number; needed: number }>(`/items/${id}/approve`, {}), undefined)
+  // Duyệt luôn hỏi lại (xuất bản ngay, không hoàn tác được) và cho đóng dấu nguồn chính thống, giống hàng đợi Cần duyệt
+  function approve() { setAppDlg(true) }
+  function approved(r: { status: string; approvals: number; needed: number }, official: boolean) {
+    setAppDlg(false)
+    if (official) useOfficial.getState().set(Number(id), true)
     // Duyệt xong: tải lại chi tiết, khối "Đã đọc x/y" và số "Cần duyệt" trên thanh bên mà không cần tải lại trang
-    if (r) { toast.ok(r.status === 'approved' ? 'Đã duyệt & xuất bản' : `Đã ghi nhận duyệt (${r.approvals}/${r.needed}) — cần thêm người duyệt khác`); await reload(); ackChanged(); reviewChanged() }
+    toast.ok(r.status === 'approved' ? `Đã duyệt & xuất bản${official ? ' (Nguồn chính thống)' : ''}` : `Đã ghi nhận duyệt (${r.approvals}/${r.needed}) — cần thêm người duyệt khác`)
+    void reload(); ackChanged(); reviewChanged()
+  }
+  async function withdraw() {
+    if (!(await confirmDialog('Rút về nháp để sửa', 'Bài sẽ thôi chờ duyệt và quay về bản nháp để bạn sửa. Sửa xong bấm Gửi duyệt lại.', { okText: 'Rút về nháp' }))) return
+    await act(`/items/${id}/withdraw`, {}, 'Đã rút về nháp, bạn có thể sửa')
+    reviewChanged()
   }
   async function doReject() {
     if (!reason.trim()) return toast.warn('Nhập lý do từ chối')
@@ -107,8 +138,12 @@ export default function ItemDetail() {
 
   const x = (it.detail || {}) as Record<string, any>
   const hasDetail = it.type === 'prompt' || it.type === 'runbook'
+  const isSop = it.type === 'sop'
+  const sopDetail = isSop ? sopFromApi(it.detail) : null
   // 3 tab đầu luôn hiện; các tab còn lại nằm trong "Thêm"
-  const tabs: { v: Tab; l: string }[] = [
+  const tabs: { v: Tab; l: string }[] = isSop ? [
+    ...SOP_TABS, { v: 'files', l: `Tệp (${it.attachments?.length ?? 0})` }, { v: 'merged', l: 'Xem toàn bộ' }, { v: 'versions', l: 'Phiên bản' },
+  ] : [
     { v: 'content', l: 'Nội dung' }, { v: 'files', l: `Tệp (${it.attachments?.length ?? 0})` },
     ...(it.type === 'runbook' && can(user.role, 'run') ? [{ v: 'run' as Tab, l: 'Làm theo quy trình' }] : []),
     { v: 'merged', l: 'Xem toàn bộ' }, ...(hasDetail ? [{ v: 'detail' as Tab, l: it.type === 'prompt' ? 'Chi tiết câu lệnh' : 'Chi tiết quy trình' }] : []),
@@ -117,7 +152,7 @@ export default function ItemDetail() {
   ]
 
   // Tab đã nhớ có thể không có ở mục này (VD Kiểm thử chỉ có ở câu lệnh): về Nội dung
-  const curTab: Tab = tabs.some((t) => t.v === tab) ? tab : 'content'
+  const curTab: Tab = tabs.some((t) => t.v === tab) ? tab : tabs[0].v
   const rej = it.status === 'draft' ? it.last_rejection : null
 
   const st = itemState(it, official)
@@ -128,47 +163,45 @@ export default function ItemDetail() {
       : mod && it.status === 'pending' ? <button className="btn ls-grow" disabled={busy} onClick={approve}><CheckCircle2 size={15} />Duyệt</button>
         : w && (it.status === 'approved' || it.status === 'overdue') ? <button className="btn ls-grow" disabled={busy} onClick={() => act(`/items/${id}/renew`, {}, 'Đã gia hạn ngày kiểm tra lại')}><RefreshCw size={15} />Xác nhận còn đúng</button>
           : w && it.status === 'archived' ? <button className="btn ls-grow" disabled={busy} onClick={() => act(`/items/${id}/restore`, {}, 'Đã khôi phục về nháp')}><RotateCcw size={15} />Khôi phục</button>
-            : w ? <button className="btn outline ls-grow" onClick={() => nav(`/items/${id}/edit`)}><Pencil size={15} />Sửa</button> : null
-  const editIsPrimary = w && !['draft', 'approved', 'overdue', 'archived'].includes(it.status) && !(mod && it.status === 'pending')
+            : w && it.status === 'pending' ? (canWithdraw ? <button className="btn outline ls-grow" disabled={busy} onClick={() => void withdraw()}><RotateCcw size={15} />Rút về nháp để sửa</button> : null)
+              : w ? <button className="btn outline ls-grow" onClick={() => nav(`/items/${id}/edit`)}><Pencil size={15} />Sửa</button> : null
+  const editIsPrimary = w && !['draft', 'approved', 'overdue', 'archived'].includes(it.status) && it.status !== 'pending'
   const menu = [
-    { label: 'Sửa', icon: <Pencil size={15} />, hidden: !w || editIsPrimary, onClick: () => nav(`/items/${id}/edit`) },
+    { label: 'Sửa', icon: <Pencil size={15} />, hidden: !w || editIsPrimary || it.status === 'pending', onClick: () => nav(`/items/${id}/edit`) },
+    { label: 'Rút về nháp để sửa', icon: <RotateCcw size={15} />, hidden: !(canWithdraw && it.status === 'pending' && mod), disabled: busy, title: 'Bài đang chờ duyệt bị khóa sửa', onClick: () => void withdraw() },
     { label: 'Từ chối duyệt', icon: <XCircle size={15} />, hidden: !(mod && it.status === 'pending'), danger: true, disabled: busy, onClick: () => setReject(true) },
     { label: 'Xem thay đổi', icon: <GitCompare size={15} />, hidden: !((mod || it.owner?.id === user.id) && it.status === 'pending'), onClick: () => setChg(true) },
     { label: official ? 'Gỡ bản chính thức' : 'Xác nhận bản chính thức', icon: <ShieldCheck size={15} />, hidden: !(mod && it.status === 'approved'), disabled: busy, title: 'AI sẽ ưu tiên và tin cậy bản này', onClick: () => { setOffNote(''); setOffDlg(true) } },
     { label: 'Gán thẻ', icon: <Tag size={15} />, hidden: !w, onClick: () => setTagEdit((it.tags || []).map((t) => t.id)) },
-    { label: 'AI gắn thẻ', icon: <Bot size={15} />, hidden: !(w || mod), disabled: busy, onClick: () => void autoTag() },
-    { label: 'So sánh với bài khác', icon: <GitCompare size={15} />, hidden: !can(user.role, 'ask') || it.sensitivity_level === 'restricted', onClick: () => nav(`/compare?ids=${id}`) },
+    { label: 'AI gắn thẻ', icon: <Bot size={15} />, hidden: !aiAllowed || !(w || mod), disabled: busy, onClick: () => void autoTag() },
+    { label: 'So sánh với bài khác', icon: <GitCompare size={15} />, hidden: !aiAllowed || !can(user.role, 'ask') || it.sensitivity_level === 'restricted', onClick: () => nav(`/compare?ids=${id}`) },
     { label: 'Lưu trữ', icon: <Archive size={15} />, hidden: !(w && it.status !== 'archived'), danger: true, onClick: () => void archive() },
   ]
   // Ô thông tin: ô cuối giãn ra lấp hàng, không để ô lẻ một mình
   const kv: { k: string; v: React.ReactNode }[] = [
     { k: 'Lĩnh vực', v: it.space?.name }, { k: 'Chủ sở hữu', v: it.owner?.name },
     ...(it.effective_knowledge_level != null ? [{ k: 'Cấp kiến thức', v: levelName(it.effective_knowledge_level) }] : []),
+    { k: 'Kho tổng', v: <ScopeChanger itemId={Number(id)} scope={(it as { scope?: string | null }).scope} onDone={reload} /> },
     { k: 'Mức duyệt', v: RISK_LABEL[it.risk_level] || it.risk_level },
     { k: 'Hiệu lực từ', v: dt(it.effective_date, false) }, { k: 'Hạn kiểm tra lại', v: dt(it.next_review_date, false) },
     { k: 'Phiên bản', v: it.version ? `v${it.version.number} · ${dt(it.version.edited_at)}` : '—' },
     ...(seeAcks ? [{ k: 'Xác nhận đã đọc', v: <AckStat itemId={Number(id)} /> }] : []),
   ]
 
+  if (it.data_kind === 'business') return <BusinessView it={it} canWrite={w} onChanged={reload} />
+
   return (
     <div className="flex flex-col gap-4">
       {sp.get('from') === 'lo-trinh' && <button className="btn outline sm w-fit" onClick={() => nav('/lo-trinh')}><ArrowLeft size={15} />Quay lại lộ trình</button>}
       <AckBanner key={id} itemId={Number(id)} ack={it.ack} version={it.version?.number} isOwner={it.owner?.id === user.id} onAcked={reload} />
-      {rej && (
-        <div className="rounded-lg border border-red-300 bg-red-50 p-4 flex gap-3 items-start" role="alert">
-          <XCircle size={22} className="text-red-600 shrink-0 mt-0.5" />
-          <div className="flex-1 min-w-0">
-            <div className="font-extrabold text-red-800">Tài liệu này bị từ chối duyệt{rej.version ? ` (bản v${rej.version})` : ''}</div>
-            <div className="text-sm text-red-900 mt-1 whitespace-pre-wrap">{rej.reason || 'Người duyệt không ghi lý do.'}</div>
-            <div className="text-xs text-red-700 mt-1">{rej.rejected_by?.name ? `${rej.rejected_by.name} · ` : ''}{dt(rej.rejected_at)}</div>
-          </div>
-          {w && <button className="btn shrink-0" onClick={() => nav(`/items/${id}/edit?resubmit=1`)}><Pencil size={15} />Sửa và gửi lại</button>}
-        </div>)}
+      <PendingVersionBand it={it} />
+      {rej && <ReturnedBanner rej={rej} onResubmit={w ? () => nav(`/items/${id}/edit?resubmit=1`) : it.owner?.id === user.id ? () => setResub(true) : undefined} />}
+      {resub && <ResubmitDialog itemId={Number(id)} title={it.title} summary={it.summary} onClose={() => setResub(false)} onDone={() => { setResub(false); reload() }} />}
       <section className="panel">
         <div className="px-5 pt-4 pb-4 flex flex-col gap-3">
           {incidentId
             ? <button className="btn ghost sm w-fit !px-0" onClick={() => nav(`/incidents?open=${incidentId}`)}><ArrowLeft size={15} />Về sự cố #{incidentId}</button>
-            : <button className="btn ghost sm w-fit !px-0" onClick={() => nav('/items')}><ArrowLeft size={15} />Danh sách tài liệu</button>}
+            : <button className="btn ghost sm w-fit !px-0" onClick={() => nav('/kho-tri-thuc?kho=all&xem=ds')}><ArrowLeft size={15} />Danh sách tài liệu</button>}
           <div className="ls-head">
             <div className="ls-head-main">
               <h1 className="m-0 text-[22px] font-extrabold leading-snug text-ink">{it.title}</h1>
@@ -176,6 +209,7 @@ export default function ItemDetail() {
               <div className="ls-head-badges">
                 <StateBadge {...st} />
                 {it.sensitivity_level === 'restricted' ? <StateBadge label={SENS_LABEL.restricted} tone="bad" /> : it.type !== 'document' && <StateBadge label={TYPE_LABEL[it.type] || it.type} tone="info" />}
+                {controlled && <RequiredBadge />}
                 {tg.text && <span className="ls-tags" title={tg.all}>{tg.text}</span>}
               </div>
             </div>
@@ -196,10 +230,14 @@ export default function ItemDetail() {
       <div className="ls-tabs"><TabBar value={curTab} onChange={pickTab} max={tabs.length} options={tabs.map((t) => ({ value: t.v, label: t.l }))} /></div>
 
       {chg && <ChangesModal id={Number(id)} title={it.title} onClose={() => setChg(false)} />}
+      {isSop && mod && it.status === 'pending' && sopDetail && curTab === 'sop-overview' && <ComplianceSheet c={sopCompliance(sopFromApi(it.pending_detail || it.detail))} />}
+      {isSop && sopDetail && curTab.startsWith('sop-') && (
+        <SopView tab={curTab as SopTab} detail={sopDetail} onTab={(t) => pickTab(t)} showCompliance={w || mod}
+          meta={{ title: it.title, version: it.version?.number, effective: it.effective_date, owner: it.owner?.name, approver: official || it.status === 'approved' ? 'Đã được kiểm duyệt' : null, official, requireAck: controlled }} autoRun={sp.get('run') === '1' || sp.get('lam-theo') === '1'} startAt={Number(sp.get('buoc')) || undefined} />)}
       {curTab === 'content' && (
         <div className="grid xl:grid-cols-[1fr_380px] gap-5 items-start">
           <div className="flex flex-col gap-4 min-w-0">
-            {it.content ? <div className="card"><Md>{it.content}</Md></div>
+            {it.content ? <div className="card"><Md checklist={{ docId: it.id, version: it.version?.number }}>{it.content}</Md></div>
               : (it.attachments?.length ?? 0) > 0
                 // Bài trống nhưng có tệp: nội dung thật nằm trong tệp, mở ngay được
                 ? <div className="ls-empty-line flex-wrap"><Paperclip size={16} /><span className="flex-1 min-w-[180px]">Nội dung nằm trong tệp đính kèm</span>
@@ -213,14 +251,16 @@ export default function ItemDetail() {
           </div>
           <div className="flex flex-col gap-4 min-w-0">
             {it.type === 'prompt' && <PromptRender id={Number(id)} vars={arr<PromptVar>(x.variables)} />}
+            <ModuleCount id={Number(id)} />
             <RelatedPanel id={Number(id)} />
           </div>
         </div>)}
       {curTab === 'merged' && <Merged id={Number(id)} atts={it.attachments || []} restricted={it.sensitivity_level === 'restricted'} />}
       {curTab === 'detail' && <DetailPane it={it} x={x} />}
-      {curTab === 'versions' && <Versions id={Number(id)} canWrite={w} onRestored={reload} />}
+      {curTab === 'versions' && <Versions id={Number(id)} canWrite={w && it.status !== 'pending'} locked={it.status === 'pending'} onRestored={reload} />}
       {curTab === 'files' && <Files id={Number(id)} atts={it.attachments || []} canWrite={w} onChange={reload} />}
       {curTab === 'tests' && <Tests id={Number(id)} canWrite={w} />}
+      <AckFooter key={`f${id}`} itemId={Number(id)} ack={it.ack} version={it.version?.number} isOwner={it.owner?.id === user.id} onAcked={reload} />
       {curTab === 'run' && <RunbookRun id={Number(id)} incidentId={incidentId} />}
 
       {offDlg && (
@@ -232,9 +272,16 @@ export default function ItemDetail() {
             <Field label="Ghi chú (tùy chọn)"><textarea className="textarea" rows={3} maxLength={300} value={offNote} onChange={(e) => setOffNote(e.target.value)} placeholder="Đã đối chiếu với bản ký ngày…" /></Field>
           </div>
         </Modal>)}
+      {appDlg && <ApproveDialog id={Number(id)} title={it.title} onClose={() => setAppDlg(false)} onDone={approved} />}
       {reject && (
         <Modal title="Từ chối duyệt, trả mục về nháp" size="sm" onClose={() => setReject(false)} footer={<><button className="btn outline" onClick={() => setReject(false)}>Hủy</button><button className="btn danger" disabled={busy} onClick={doReject}>Từ chối</button></>}>
-          <Field label="Lý do (bắt buộc)"><textarea className="textarea" autoFocus rows={4} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+          <div className="flex flex-col gap-3">
+            <div>
+              <div className="text-xs font-bold text-muted mb-1.5">Chạm để chọn nhanh lý do thường gặp (không cần gõ tay):</div>
+              <div className="sop-reasons">{rejectReasonsFor(it.type, it.data_kind).map((q) => <button key={q} type="button" className="btn outline sm !text-xs" onClick={() => setReason((p) => addReason(p, q))}>+ {q}</button>)}</div>
+            </div>
+            <Field label="Lý do (bắt buộc)"><textarea className="textarea" autoFocus rows={4} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Chọn nhanh ở trên hoặc nhập chi tiết điểm cần bổ sung…" /></Field>
+          </div>
         </Modal>)}
       {tagEdit && (
         <Modal title="Gán thẻ cho mục" size="md" onClose={() => setTagEdit(null)} footer={<><button className="btn outline" onClick={() => setTagEdit(null)}>Hủy</button><button className="btn" disabled={busy} onClick={saveTags}>Lưu thẻ</button></>}>
@@ -307,7 +354,7 @@ function PromptRender({ id, vars }: { id: number; vars: PromptVar[] }) {
     </Section>)
 }
 
-function Versions({ id, canWrite, onRestored }: { id: number; canWrite: boolean; onRestored: () => void }) {
+function Versions({ id, canWrite, locked, onRestored }: { id: number; canWrite: boolean; locked?: boolean; onRestored: () => void }) {
   const { data, loading, error, reload } = useGet<{ current_version_id: number; versions: { id: number; version_number: number; edited_by: number; edited_at: string; change_note?: string; content_hash: string; editor?: { id: number; name: string } | null; approved_at?: string | null }[] }>(`/items/${id}/versions`)
   const [view, setView] = useState<any>(null)
   const [cmp, setCmp] = useState<{ from: number; to: number } | null>(null)
@@ -317,34 +364,48 @@ function Versions({ id, canWrite, onRestored }: { id: number; canWrite: boolean;
   if (error) return <ErrorBox error={error} onRetry={reload} />
   const vs = data?.versions || []
   const nums = vs.map((v) => v.version_number).sort((a, b) => a - b)
+  // Chưa chọn thì mặc định 2 bản mới nhất: bấm So sánh được ngay
+  const sel = cmp ?? (nums.length >= 2 ? { from: nums[nums.length - 2], to: nums[nums.length - 1] } : null)
   async function open(n: number) { const r = await run(() => get(`/items/${id}/versions/${n}`)); if (r) setView(r) }
-  async function compare() { if (!cmp) return; const r = await run(() => get(`/items/${id}/compare`, cmp)); if (r) setDiff(r) }
+  async function compare() { if (!sel) return; const r = await run(() => get(`/items/${id}/compare`, sel)); if (r) setDiff(r) }
   async function restore(n: number) {
-    if (!(await confirmDialog('Khôi phục phiên bản', `Tạo phiên bản mới từ nội dung của v${n}? Mục sẽ quay lại luồng duyệt.`))) return
+    if (!(await confirmDialog(`Khôi phục về v${n}?`, `Em sẽ tạo phiên bản mới có nội dung y hệt v${n}, thay vì bản đang dùng. Phiên bản mới phải qua duyệt lại. Các phiên bản cũ vẫn được giữ.`, { danger: true, okText: `Khôi phục về v${n}` }))) return
     const r = await run(() => post(`/items/${id}/versions/${n}/restore`, {}), `Đã khôi phục v${n} thành phiên bản mới`); if (r) { reload(); onRestored() }
   }
   return (
     <div className="flex flex-col gap-5">
       <Section title="Lịch sử phiên bản" right={nums.length >= 2 && (
         <div className="flex items-center gap-2"><GitCompare size={16} />
-          <select className="select !w-24 !py-1.5" value={cmp?.from ?? ''} onChange={(e) => setCmp({ from: Number(e.target.value), to: cmp?.to ?? nums[nums.length - 1] })}><option value="">Từ</option>{nums.map((n) => <option key={n} value={n}>v{n}</option>)}</select>→
-          <select className="select !w-24 !py-1.5" value={cmp?.to ?? ''} onChange={(e) => setCmp({ from: cmp?.from ?? nums[0], to: Number(e.target.value) })}><option value="">Đến</option>{nums.map((n) => <option key={n} value={n}>v{n}</option>)}</select>
-          <button className="btn sm" disabled={!cmp?.from || !cmp?.to || busy} onClick={compare}>So sánh</button></div>)}>
-        <div className="tbl-wrap max-h-[420px]"><table className="tbl"><thead><tr><th>Phiên bản</th><th>Người sửa</th><th>Duyệt lúc</th><th>Thay đổi gì</th><th /></tr></thead><tbody>
+          <select className="select !w-24 !py-1.5" value={sel?.from ?? ''} onChange={(e) => setCmp({ from: Number(e.target.value), to: sel?.to ?? nums[nums.length - 1] })}><option value="">Từ</option>{nums.map((n) => <option key={n} value={n}>v{n}</option>)}</select>→
+          <select className="select !w-24 !py-1.5" value={sel?.to ?? ''} onChange={(e) => setCmp({ from: sel?.from ?? nums[0], to: Number(e.target.value) })}><option value="">Đến</option>{nums.map((n) => <option key={n} value={n}>v{n}</option>)}</select>
+          <button className="btn sm" disabled={!sel?.from || !sel?.to || busy} onClick={compare}>So sánh</button></div>)}>
+        {locked && <div className="text-sm text-muted mb-2">Bài đang chờ duyệt nên không khôi phục được. Rút về nháp trước nếu cần.</div>}
+        <ul className="sm:hidden flex flex-col gap-2 m-0 p-0 list-none" aria-label="Lịch sử phiên bản">
+          {vs.map((v) => (
+            <li key={v.id} className="rounded-lg border border-line p-3 flex flex-col gap-1.5">
+              <div className="flex items-center gap-2"><b>v{v.version_number}</b>{v.id === data?.current_version_id && <Pill sm tone="ok">Hiện hành</Pill>}<span className="text-xs text-muted ml-auto">{v.approved_at ? `Duyệt ${dt(v.approved_at)}` : 'Chưa duyệt'}</span></div>
+              <div className="text-sm">{v.editor?.name || '—'} <span className="text-xs text-muted">· {dt(v.edited_at)}</span></div>
+              <div className="text-sm text-muted">{changeNoteText(v.change_note) || '—'}</div>
+              <div className="flex gap-2"><button className="btn outline sm" onClick={() => open(v.version_number)}><History size={13} />Xem</button>
+                {canWrite && v.id !== data?.current_version_id && <button className="btn ghost sm !text-red-700" onClick={() => restore(v.version_number)}><RotateCcw size={13} />Khôi phục</button>}</div>
+            </li>))}
+        </ul>
+        <div className="tbl-wrap max-h-[420px] max-sm:hidden"><table className="tbl"><thead><tr><th>Phiên bản</th><th>Người sửa</th><th>Duyệt lúc</th><th>Thay đổi gì</th><th /></tr></thead><tbody>
           {vs.map((v) => (
             <tr key={v.id}><td className="font-bold">v{v.version_number} {v.id === data?.current_version_id && <Pill sm tone="ok">Hiện hành</Pill>}</td><td><div className="whitespace-nowrap">{v.editor?.name || '—'}</div><div className="text-xs text-muted whitespace-nowrap">{dt(v.edited_at)}</div></td><td className="whitespace-nowrap">{v.approved_at ? dt(v.approved_at) : <span className="text-muted">Chưa duyệt</span>}</td><td>{changeNoteText(v.change_note) || '—'}</td>
-              <td className="num"><div className="flex gap-1 justify-end"><button className="btn outline sm" onClick={() => open(v.version_number)}><History size={13} />Xem</button>
-                {canWrite && v.id !== data?.current_version_id && <button className="btn outline sm" onClick={() => restore(v.version_number)}><RotateCcw size={13} />Khôi phục</button>}</div></td></tr>))}
+              <td className="num"><div className="flex gap-1 justify-end items-center"><button className="btn outline sm" onClick={() => open(v.version_number)}><History size={13} />Xem</button>
+                {canWrite && v.id !== data?.current_version_id && <button className="btn ghost sm !text-red-700 ml-8 sm:ml-12 border-l border-line !pl-3" title={`Tạo phiên bản mới từ v${v.version_number} (sẽ hỏi lại)`} onClick={() => restore(v.version_number)}><RotateCcw size={13} />Khôi phục</button>}</div></td></tr>))}
         </tbody></table></div>
       </Section>
       {diff && (
         <Section title={`So sánh v${diff.from} → v${diff.to}`} right={<span className="flex gap-2"><Pill sm tone="ok">+{diff.added}</Pill><Pill sm tone="bad">−{diff.removed}</Pill><button className="btn ghost sm" onClick={() => setDiff(null)}><X size={14} /></button></span>}>
-          {diff.truncated && <div className="text-amber-700 text-sm mb-2 font-semibold">Kết quả đã bị cắt bớt do quá dài.</div>}
-          <div className="font-mono text-[13px] border-[1.5px] border-line rounded-lg overflow-auto max-h-[480px]">
+          {diff.sop && <SopDiff diff={diff.sop} />}
+          {diff.truncated && !diff.sop && <div className="text-amber-700 text-sm mb-2 font-semibold">Kết quả đã bị cắt bớt do quá dài.</div>}
+          {!diff.sop && <div className="font-mono text-[13px] border-[1.5px] border-line rounded-lg overflow-auto max-h-[480px]">
             {diff.changes.map((c: { type: string; text: string }, i: number) => (
               <div key={i} className={clsx('px-3 py-0.5 whitespace-pre-wrap', c.type === 'added' && 'bg-green-100 text-green-900', c.type === 'removed' && 'bg-red-100 text-red-900 line-through decoration-red-300')}>
                 <span className="inline-block w-5 opacity-60">{c.type === 'added' ? '+' : c.type === 'removed' ? '−' : ' '}</span>{c.text}</div>))}
-          </div>
+          </div>}
         </Section>)}
       {view && (
         <Modal title={`Phiên bản v${view.version_number}`} size="lg" onClose={() => setView(null)}>

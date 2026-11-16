@@ -98,7 +98,7 @@ function TagGraphView() {
               return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={on ? '#a78bfa' : '#ece7f8'} strokeOpacity={on ? 0.75 : 0.5} strokeWidth={0.8 + (e.shared_items / layout.maxW) * 4} /> })}
             {layout.nodes.map((n) => { const p = layout.pos.get(n.id)!; const r = 5 + Math.sqrt(n.items / layout.maxItems) * 13; const c = n.kind === 'category' ? '#7a2ee6' : '#0891b2'
               return (
-                <g key={n.id} opacity={near(n.id) ? 1 : 0.25} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onClick={() => nav(`/items?tag=${n.id}`)} style={{ cursor: 'pointer' }}>
+                <g key={n.id} opacity={near(n.id) ? 1 : 0.25} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onClick={() => nav(`/kho-tri-thuc?kho=all&xem=ds&tag=${n.id}`)} style={{ cursor: 'pointer' }}>
                   <circle cx={p.x} cy={p.y} r={r} fill={c} fillOpacity={0.85} stroke="#fff" strokeWidth={2} />
                   <text x={p.x} y={p.y + r + 12} textAnchor="middle" fontSize={11} fontWeight={700} fill="#3b4254">{n.name.length > 18 ? n.name.slice(0, 17) + '…' : n.name}</text>
                   <title>{`#${n.name} · ${n.items} mục`}</title>
@@ -174,7 +174,7 @@ export function Tags() {
               <td className="num font-mono">{t.uses ?? '—'}</td>
               <td className="text-sm text-muted" title={t.description || ''}><div className="max-w-[320px] truncate">{t.description || '—'}</div></td>
               <td className="num"><div className="flex gap-1 justify-end">
-                <button className="btn ghost sm icon" title="Xem mục gắn thẻ" onClick={() => window.location.assign(`#/items?tag=${t.id}`)}><Share2 size={14} /></button>
+                <button className="btn ghost sm icon" title="Xem mục gắn thẻ" onClick={() => window.location.assign(`#/kho-tri-thuc?kho=all&xem=ds&tag=${t.id}`)}><Share2 size={14} /></button>
                 <button className="btn ghost sm icon" title="Thẻ hay đi cùng" onClick={() => setRel(t)}><Network size={14} /></button>
                 {w && t.origin === 'ai' && <button className="btn outline sm" disabled={busy} title="Xác nhận thẻ do AI tạo" onClick={() => void confirmAi(t)}>Xác nhận</button>}
                 {w && <button className="btn ghost sm icon" title="Gộp vào thẻ khác" onClick={() => setMerge(t)}><GitMerge size={14} /></button>}

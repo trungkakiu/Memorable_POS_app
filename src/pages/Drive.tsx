@@ -4,7 +4,7 @@
 import { DragEvent, MouseEvent as ReactMouse, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Copy, Eye, FilePlus, Files, FolderOpen, FolderPlus, FolderTree, LayoutGrid, List, RefreshCw, Rows3, Scissors, Search, Siren, Trash2, Upload, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Copy, Eye, FilePlus, Files, FolderOpen, FolderPlus, FolderTree, LayoutGrid, List, Lock, RefreshCw, Rows3, Scissors, Search, Siren, Trash2, Upload, X } from 'lucide-react'
 import { LocalFile, download, fromBrowserFile, get, pickLocalFiles, post } from '../lib/api'
 import { can } from '../lib/permissions'
 import { useAuth } from '../store/auth'
@@ -20,9 +20,11 @@ import PreviewPane from '../components/drive/PreviewPane'
 import PropertiesDialog, { PropsTarget } from '../components/drive/PropertiesDialog'
 import TrashView from '../components/drive/TrashView'
 import TreePane from '../components/drive/TreePane'
-import UploadDialog from '../components/drive/UploadDialog'
+import UploadHub from '../components/upload/UploadHub'
+import BusinessList from '../components/business/BusinessList'
 import { copyText, fmtSize, friendly, loadPref, savePref, usePhone } from '../components/drive/common'
 import { collectDropped } from '../components/drive/dropFiles'
+import type { Scope } from '../components/knowledge/scope'
 import { fileName, matchTyped, resolvePath, sortEntries, wouldNest } from '../components/drive/entries'
 import { MenuActs, blankMenu, itemMenu } from '../components/drive/menus'
 import type { Entry, FileEntry, FolderNode, ItemEntry, Listing, Loc, Manifest, Notice, SearchResult, Sort, SortKey, SpaceNode, Target, ViewMode } from '../components/drive/types'
@@ -48,11 +50,16 @@ function RenameInput({ value, onDone }: { value: string; onDone: (next: string |
       onBlur={(e) => finish(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') finish(e.currentTarget.value); if (e.key === 'Escape') finish(null) }} />)
 }
 
-export default function Drive() {
+/** `scope`: kho đang chọn ở trang Kho tri thức (máy chủ chỉ trả tài liệu thuộc kho đó); 'all' hoặc bỏ trống là Kho chung. */
+export default function Drive({ scope = 'all' }: { scope?: Scope | 'all' }) {
+  const apiScope = scope === 'all' ? undefined : scope
   const nav = useNavigate()
   const role = useAuth((s) => s.user?.role)
   const phone = usePhone()
-  const writable = can(role, 'write')
+  // Sắp xếp (thư mục mới, đổi tên, chuyển, chép, xóa, thùng rác): chỉ quản trị. Tải lên: mọi vai trò có quyền upload, kể cả Giám đốc
+  // (Giám đốc xem cây nhưng không sửa; tệp tải lên vào lĩnh vực đang mở, quản trị xếp thư mục khi duyệt).
+  const writable = can(role, 'admin')
+  const uploader = can(role, 'upload')
   const [spaces, setSpaces] = useState<SpaceNode[]>([])
   const [folders, setFolders] = useState<FolderNode[]>([])
   const [loc, setLoc] = useState<Loc>(ROOT)
@@ -73,6 +80,7 @@ export default function Drive() {
   const [findErr, setFindErr] = useState('')
   const [attentionOnly, setAttentionOnly] = useState(false)
   const [incoming, setIncoming] = useState<Incoming | null>(null)
+  const [hub, setHub] = useState<Target | null>(null)
   const [confirming, setConfirming] = useState<number | null>(null)
   const [clip, setClip] = useState<Clip | null>(null)
   const [refreshSignal, setRefreshSignal] = useState(0)
@@ -92,15 +100,15 @@ export default function Drive() {
 
   // ---- Tải dữ liệu
   const loadTree = useCallback(async () => {
-    const t = await get<{ spaces: SpaceNode[]; folders: FolderNode[] }>('/drive/tree')
+    const t = await get<{ spaces: SpaceNode[]; folders: FolderNode[] }>('/drive/tree', { scope: apiScope })
     setSpaces(t.spaces); setFolders(t.folders)
-  }, [])
+  }, [apiScope])
   const loadList = useCallback(async () => {
     if (loc.spaceId === null) { setListing(null); return }
     const id = ++seq.current
-    const r = await get<Listing>('/drive/files', { space_id: loc.spaceId, folder_id: loc.folderId ?? undefined })
+    const r = await get<Listing>('/drive/files', { space_id: loc.spaceId, folder_id: loc.folderId ?? undefined, scope: apiScope })
     if (id === seq.current) setListing(r)
-  }, [loc])
+  }, [loc, apiScope])
   const reload = useCallback(async () => {
     try {
       setError('')
@@ -119,14 +127,14 @@ export default function Drive() {
     setFindBusy(true)
     const t = setTimeout(async () => {
       try {
-        const r = await get<SearchResult>('/drive/search', { q: kw, space_id: loc.spaceId ?? undefined, folder_id: loc.folderId ?? undefined })
+        const r = await get<SearchResult>('/drive/search', { q: kw, space_id: loc.spaceId ?? undefined, folder_id: loc.folderId ?? undefined, scope: apiScope })
         if (on) { setFound(r); setFindErr('') }
       } catch (e) {
         if (on) { setFound({ folders: [], files: [], truncated: false }); setFindErr(friendly(e, 'Chưa tìm được lúc này. Hãy thử lại sau.')) }
       } finally { if (on) setFindBusy(false) }
     }, SEARCH_DEBOUNCE_MS)
     return () => { on = false; clearTimeout(t) }
-  }, [q, loc.spaceId, loc.folderId, loc.trash, refreshSignal])
+  }, [q, loc.spaceId, loc.folderId, loc.trash, refreshSignal, apiScope])
 
   // Còn tệp đang xử lý thì tự cập nhật trạng thái
   const busy = !!listing?.files.some((f) => f.state === 'saved' || f.state === 'reading')
@@ -164,12 +172,12 @@ export default function Drive() {
   }, [folders, folderById, loc])
 
   const trail = useMemo<Crumb[]>(() => {
-    if (loc.trash) return [{ name: 'Kho tệp', loc: ROOT }, { name: 'Thùng rác', loc: TRASH }]
+    if (loc.trash) return [{ name: 'Kho tri thức', loc: ROOT }, { name: 'Thùng rác', loc: TRASH }]
     const out: Crumb[] = []
     let cur = loc.folderId
     for (let guard = 0; cur && guard < 100; guard++) { const f = folderById.get(cur); if (!f) break; out.unshift({ name: f.name, loc: { spaceId: f.space_id, folderId: f.id } }); cur = f.parent_id }
     if (loc.spaceId !== null) out.unshift({ name: spaceById.get(loc.spaceId)?.name || '...', loc: { spaceId: loc.spaceId, folderId: null } })
-    return [{ name: 'Kho tệp', loc: ROOT }, ...out]
+    return [{ name: 'Kho tri thức', loc: ROOT }, ...out]
   }, [loc, folderById, spaceById])
 
   // ---- Danh sách ở khung giữa
@@ -190,6 +198,7 @@ export default function Drive() {
       ...(listing?.files || []).filter(attention).map((f): Entry => ({ kind: 'file', id: f.id, name: f.title, file: f, spaceId, parentId: loc.folderId })),
     ]
     return sortEntries(rows, sort, whereOf)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loc, spaces, listing, found, searching, attentionOnly, sort, whereOf])
   const keys = useMemo(() => entries.map(keyOf), [entries])
   const s = useSelection(keys)
@@ -245,7 +254,7 @@ export default function Drive() {
     if (r.loc.spaceId === null) return fail()
     // Phần cuối không phải thư mục: thử xem có phải tên tệp, nếu có thì mở thư mục chứa và chọn tệp đó
     try {
-      const l = await get<Listing>('/drive/files', { space_id: r.loc.spaceId, folder_id: r.loc.folderId ?? undefined })
+      const l = await get<Listing>('/drive/files', { space_id: r.loc.spaceId, folder_id: r.loc.folderId ?? undefined, scope: apiScope })
       const name = r.rest.join('/').toLowerCase()
       const f = l.files.find((x) => x.title.toLowerCase() === name)
       if (!f) return fail()
@@ -323,20 +332,22 @@ export default function Drive() {
     if (toHere && done.length) setPending(done)
   }
   function startUpload(files: LocalFile[], subPaths: string[][] | undefined, target: Target) {
-    if (!writable) return toast.warn('Tài khoản của bạn không có quyền tải tệp lên')
-    if (files.length) setIncoming({ files, subPaths, target })
+    if (!uploader) return toast.warn('Tài khoản của bạn không có quyền tải tệp lên')
+    // Không phải quản trị: không tạo thư mục, tệp vào thẳng lĩnh vực
+    if (files.length) setIncoming(writable ? { files, subPaths, target } : { files, subPaths: undefined, target: { ...target, folderId: null } })
   }
-  async function uploadPicked(t?: Target) {
+  function uploadPicked(t?: Target) {
     const dest = t ?? baseTarget
     if (!dest) return toast.warn('Mở một lĩnh vực rồi mới tải tệp lên được')
-    try { startUpload(await pickLocalFiles(), undefined, dest) } catch (e) { toast.error(friendly(e, 'Không mở được hộp chọn tệp.')) }
+    if (!uploader) return toast.warn('Tài khoản của bạn không có quyền tải tệp lên')
+    setHub(writable ? dest : { ...dest, folderId: null })
   }
   async function receiveFiles(list: File[], target: Target) {
     try { startUpload(await Promise.all(list.map(fromBrowserFile)), undefined, target) } catch { toast.warn('Không đọc được một số tệp. Hãy thử lại.') }
   }
   /** Tệp hoặc thư mục kéo từ máy tính. collectDropped phải chạy ngay trong sự kiện thả, trước mọi lệnh chờ. */
   async function dropFromComputer(dt: DataTransfer, target: Target | null) {
-    if (!writable) return toast.warn('Tài khoản của bạn không có quyền tải tệp lên')
+    if (!uploader) return toast.warn('Tài khoản của bạn không có quyền tải tệp lên')
     if (!target) return toast.warn('Mở một lĩnh vực rồi mới tải tệp lên được')
     try {
       const r = await collectDropped(dt)
@@ -395,7 +406,7 @@ export default function Drive() {
 
   // ---- Kéo thả
   const dnd = useDragDrop({
-    writable, folderById,
+    writable: uploader, folderById, // chỉ dùng cho tệp kéo từ máy tính; kéo để chuyển mục đã lọc theo editable
     dragSet: (e, solo) => {
       if (solo) return [e].filter(editable)
       if (s.sel.has(keyOf(e))) return selItems.filter(editable)
@@ -410,7 +421,7 @@ export default function Drive() {
 
   // ---- Menu chuột phải
   const acts: MenuActs = {
-    writable, canPaste: !!clip, searching, view, sort, editable,
+    writable, canUpload: uploader, canPaste: !!clip, searching, view, sort, editable,
     open: openEntry, openContaining,
     preview: (e) => { if (e.kind === 'file') setPreviewing(e) },
     download: (l) => void downloadItems(l), cut: (l) => { setClipboard('cut', l) }, copy: (l) => { setClipboard('copy', l) },
@@ -500,8 +511,9 @@ export default function Drive() {
   const emptyText = searching ? (findBusy && !found ? 'Đang tìm...' : findErr || 'Không tìm thấy mục nào khớp.')
     : attentionOnly ? 'Không có mục nào khớp.'
       : atRoot ? 'Chưa có lĩnh vực nào. Quản trị viên tạo lĩnh vực ở Danh mục > Lĩnh vực.'
-        : writable ? 'Thư mục trống. Kéo thả tệp vào đây hoặc bấm Tải lên.' : 'Thư mục trống.'
+        : uploader ? 'Thư mục trống. Kéo thả tệp vào đây hoặc bấm Tải lên.' : 'Thư mục trống.'
   const uploadSpace = incoming ? spaceById.get(incoming.target.spaceId) : undefined
+  const hubSpace = hub ? spaceById.get(hub.spaceId) : undefined
   const keepFocus = (e: ReactMouse) => { if ((e.target as HTMLElement).closest('button')) e.preventDefault() }
   const iconBtn = (title: string, Icon: typeof Copy, disabled: boolean, onClick: () => void, on = false) => (
     <button className={clsx('btn ghost sm icon', on && 'on')} title={title} aria-label={title} aria-pressed={on || undefined} disabled={disabled} onClick={onClick}><Icon size={15} /></button>)
@@ -509,7 +521,7 @@ export default function Drive() {
   const closeFind = () => { setQ(''); setFindOpen(false); refocus() }
   const searchBox = (
     <div className="dv-search"><Search size={14} />
-      <input ref={searchRef} maxLength={100} disabled={!!loc.trash} autoFocus={phone} placeholder={atRoot ? 'Tìm trong Kho tệp' : `Tìm trong ${here}`} aria-label="Tìm" value={q} onChange={(e) => setQ(e.target.value)}
+      <input ref={searchRef} maxLength={100} disabled={!!loc.trash} autoFocus={phone} placeholder={atRoot ? 'Tìm trong kho' : `Tìm trong ${here}`} aria-label="Tìm" value={q} onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') { e.preventDefault(); if (phone) closeFind(); else { setQ(''); refocus() } }
           if (e.key === 'Enter' || e.key === 'ArrowDown') { e.preventDefault(); refocus(); if (!s.focus && keys.length) s.moveTo(0) }
@@ -525,6 +537,7 @@ export default function Drive() {
   // Điện thoại: chỉ giữ Tải lên và Thư mục mới; ô tìm thành biểu tượng; các nút phụ vào menu "⋯"
   const phoneCmd = (
     <div className="dv-cmd dv-cmd-phone" onMouseDown={keepFocus}>
+      {!writable && uploader && <button className="btn sm" disabled={!baseTarget} title={baseTarget ? undefined : 'Mở một lĩnh vực trước khi tải tệp lên'} onClick={() => void uploadPicked()}><Upload size={15} />Tải lên</button>}
       {writable && <>
         <button className="btn sm" disabled={!baseTarget} title={baseTarget ? undefined : 'Mở một lĩnh vực trước khi tải tệp lên'} onClick={() => void uploadPicked()}><Upload size={15} />Tải lên</button>
         <button className="btn outline sm" onClick={() => void newFolder()}><FolderPlus size={15} />Thư mục mới</button>
@@ -542,110 +555,116 @@ export default function Drive() {
 
   return (
     <div className="dv-page">
-    {/* Tiêu đề gọn một hàng; khung tệp trừ đúng chiều cao này (styles/_drive.scss .dv-page) */}
-    <PageHead className="dv-ph" title="Kho tệp" desc="Tệp và thư mục theo lĩnh vực; kéo thả để sắp xếp, mở tệp để xem nhanh." />
-    <div className="dv" ref={box} tabIndex={0}
-      onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('input,textarea,.dv-pv-body')) e.preventDefault() }}
-      onDragOver={(e: DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'none' }}
-      onDrop={(e: DragEvent) => e.preventDefault()}>
-      {!loc.trash && phone && phoneCmd}
-      {!loc.trash && phone && writable && !baseTarget && <div className="dv-lockhint">Mở một lĩnh vực để tải tệp lên</div>}
-      {!loc.trash && phone && (findOpen || q) && <div className="dv-findrow">{searchBox}</div>}
-      {!loc.trash && !phone && (
-        <div className="dv-cmd" onMouseDown={keepFocus}>
-          {writable && <>
-            <button className="btn outline sm" onClick={() => void newFolder()}><FolderPlus size={15} />Thư mục mới</button>
-            <button className="btn sm" disabled={!baseTarget} title={baseTarget ? undefined : 'Mở một lĩnh vực trước khi tải tệp lên'} onClick={() => void uploadPicked()}><Upload size={15} />Tải lên</button>
-            <span className="dv-sep" />
-            {iconBtn('Cắt (Ctrl+X)', Scissors, !canCut, () => { setClipboard('cut', selItems) })}
-            {iconBtn('Sao chép (Ctrl+C)', Copy, !canCopy, () => { setClipboard('copy', selItems) })}
-            {iconBtn('Dán (Ctrl+V)', ClipboardPaste, !clip || !listTarget, () => void paste())}
-            {iconBtn('Xóa (Delete)', Trash2, !canCut, () => void remove(selItems))}
-          </>}
-          <MoreMenu triggerClass="btn outline sm" items={importItems} />
-          {attentionCount > 0 && <button className={clsx('btn sm', attentionOnly ? '' : 'outline')} onClick={() => setAttentionOnly((v) => !v)}>Cần xử lý ({attentionCount})</button>}
-          <span className="dv-cmd-end">
-            <MoreMenu label="Xem" triggerClass="btn ghost sm" icon={view === 'details' ? <List size={15} /> : view === 'icons' ? <LayoutGrid size={15} /> : <Rows3 size={15} />} items={[
-              { label: 'Chi tiết (Ctrl+Shift+1)', icon: <List size={15} />, on: view === 'details', onClick: () => setView('details') },
-              { label: 'Biểu tượng lớn (Ctrl+Shift+2)', icon: <LayoutGrid size={15} />, on: view === 'icons', onClick: () => setView('icons') },
-              { label: 'Danh sách (Ctrl+Shift+3)', icon: <Rows3 size={15} />, on: view === 'list', onClick: () => setView('list') },
-            ]} />
-            {iconBtn('Khung xem trước (Alt+P)', Eye, false, togglePreview, previewOn)}
-          </span>
-        </div>)}
+      {/* Tiêu đề gọn một hàng; khung tệp trừ đúng chiều cao này (styles/_drive.scss .dv-page) */}
+      <div className="dv" ref={box} tabIndex={0}
+        onContextMenu={(e) => { if (!(e.target as HTMLElement).closest('input,textarea,.dv-pv-body')) e.preventDefault() }}
+        onDragOver={(e: DragEvent) => { e.preventDefault(); e.dataTransfer.dropEffect = 'none' }}
+        onDrop={(e: DragEvent) => e.preventDefault()}>
+        {!loc.trash && phone && phoneCmd}
+        {!loc.trash && phone && uploader && !baseTarget && <div className="dv-lockhint">Mở một lĩnh vực để tải tệp lên</div>}
+        {!loc.trash && phone && uploader && !writable && <div className="dv-lockhint">Bạn xem và tải tệp lên được; sắp xếp thư mục do quản trị làm</div>}
+        {!loc.trash && phone && (findOpen || q) && <div className="dv-findrow">{searchBox}</div>}
+        {!loc.trash && !phone && (
+          <div className="dv-cmd" onMouseDown={keepFocus}>
+            {writable && <>
+              <button className="btn outline sm" onClick={() => void newFolder()}><FolderPlus size={15} />Thư mục mới</button>
+              <button className="btn sm" disabled={!baseTarget} title={baseTarget ? undefined : 'Mở một lĩnh vực trước khi tải tệp lên'} onClick={() => void uploadPicked()}><Upload size={15} />Tải lên</button>
+              <span className="dv-sep" />
+              {iconBtn('Cắt (Ctrl+X)', Scissors, !canCut, () => { setClipboard('cut', selItems) })}
+              {iconBtn('Sao chép (Ctrl+C)', Copy, !canCopy, () => { setClipboard('copy', selItems) })}
+              {iconBtn('Dán (Ctrl+V)', ClipboardPaste, !clip || !listTarget, () => void paste())}
+              {iconBtn('Xóa (Delete)', Trash2, !canCut, () => void remove(selItems))}
+            </>}
+            {!writable && uploader && <>
+              <button className="btn sm" disabled={!baseTarget} title={baseTarget ? undefined : 'Mở một lĩnh vực trước khi tải tệp lên'} onClick={() => void uploadPicked()}><Upload size={15} />Tải lên</button>
+              <span className="dv-viewonly" title="Tạo thư mục, đổi tên, chuyển, xóa do quản trị làm"><Lock size={13} />Bạn xem và tải tệp lên được; sắp xếp thư mục do quản trị làm</span>
+            </>}
+            {importItems.some((i) => !i.hidden) && <MoreMenu triggerClass="btn outline sm" items={importItems} />}
+            {attentionCount > 0 && <button className={clsx('btn sm', attentionOnly ? '' : 'outline')} onClick={() => setAttentionOnly((v) => !v)}>Cần xử lý ({attentionCount})</button>}
+            <span className="dv-cmd-end">
+              <MoreMenu label="Xem" triggerClass="btn ghost sm" icon={view === 'details' ? <List size={15} /> : view === 'icons' ? <LayoutGrid size={15} /> : <Rows3 size={15} />} items={[
+                { label: 'Chi tiết (Ctrl+Shift+1)', icon: <List size={15} />, on: view === 'details', onClick: () => setView('details') },
+                { label: 'Biểu tượng lớn (Ctrl+Shift+2)', icon: <LayoutGrid size={15} />, on: view === 'icons', onClick: () => setView('icons') },
+                { label: 'Danh sách (Ctrl+Shift+3)', icon: <Rows3 size={15} />, on: view === 'list', onClick: () => setView('list') },
+              ]} />
+              {iconBtn('Khung xem trước (Alt+P)', Eye, false, togglePreview, previewOn)}
+            </span>
+          </div>)}
 
-      <div className="dv-nav" onMouseDown={keepFocus}>
-        <button className={clsx('btn ghost sm icon dv-tree-btn', treeOpen && 'on')} title="Cây thư mục" aria-label="Cây thư mục" aria-expanded={treeOpen} onClick={() => setTreeOpen((v) => !v)}><FolderTree size={15} /></button>
-        {!phone && iconBtn('Quay lại (Alt+Trái)', ArrowLeft, !back.length, goBack)}
-        {!phone && iconBtn('Tiến (Alt+Phải)', ArrowRight, !fwd.length, goForward)}
-        {iconBtn('Lên một cấp (Alt+Lên)', ArrowUp, atRoot, goUp)}
-        <AddressBar trail={trail} dropOn={dnd.dropOn} editSignal={editSignal} onGo={go} onSubmit={submitPath} onDone={refocus} dropProps={dnd.dropProps} compact={phone} />
-        {!phone && searchBox}
+        <div className="dv-nav" onMouseDown={keepFocus}>
+          <button className={clsx('btn ghost sm icon dv-tree-btn', treeOpen && 'on')} title="Cây thư mục" aria-label="Cây thư mục" aria-expanded={treeOpen} onClick={() => setTreeOpen((v) => !v)}><FolderTree size={15} /></button>
+          {!phone && iconBtn('Quay lại (Alt+Trái)', ArrowLeft, !back.length, goBack)}
+          {!phone && iconBtn('Tiến (Alt+Phải)', ArrowRight, !fwd.length, goForward)}
+          {iconBtn('Lên một cấp (Alt+Lên)', ArrowUp, atRoot, goUp)}
+          <AddressBar trail={trail} dropOn={dnd.dropOn} editSignal={editSignal} onGo={go} onSubmit={submitPath} onDone={refocus} dropProps={dnd.dropProps} compact={phone} />
+          {!phone && searchBox}
+        </div>
+
+        {error && <div className="dv-error">{error}</div>}
+        {notice && (
+          <div className={clsx('dv-notice', notice.tone)}>
+            <div className="dv-notice-lines">{notice.lines.map((l, i) => <div key={i}>{l}</div>)}</div>
+            <button aria-label="Đóng thông báo" onClick={() => setNotice(null)}><X size={15} /></button>
+          </div>)}
+
+        {!loc.trash && loc.spaceId !== null && scope === 'business' && <BusinessList spaceId={loc.spaceId} />}
+        <div className={clsx('dv-body', previewOn && !loc.trash && 'pv', treeOpen && 'tree-open')}>
+          {treeOpen && <div className="dv-tree-dim" onClick={() => setTreeOpen(false)} aria-hidden />}
+          <TreePane spaces={spaces} childrenOf={childrenOf} open={open} loc={loc} dropOn={dnd.dropOn} cut={cutKeys} renaming={renaming} canEdit={writable} scoped={!!apiScope}
+            onToggle={toggle} onExpand={(k) => setOpen((o) => new Set(o).add(k))} onGo={go} onMenu={openTreeMenu}
+            dropProps={dnd.dropProps} dragProps={dnd.dragProps} renderRename={(e) => <RenameInput value={e.name} onDone={(v) => commitRename(e, v)} />} />
+
+          {loc.trash
+            ? <TrashView refreshSignal={refreshSignal} writable={writable} onRestore={ops.restore} />
+            : <ItemList entries={entries} view={view} sel={s.sel} focus={s.focus} cut={cutKeys} dropOn={dnd.dropOn} renaming={renaming} sort={sort} searching={searching} empty={emptyText} listRef={listRef}
+              listDrop={dnd.dropProps({ key: 'list', label: here, target: listTarget })}
+              itemDrop={(e) => { const t = targetOf(e); return t ? dnd.dropProps({ key: keyOf(e), label: e.name, target: t }) : {} }}
+              itemDrag={(e) => (editable(e) ? dnd.dragProps(e) : {})}
+              rowEvents={(e) => ({
+                onMouseDown: (ev) => { if (ev.button === 0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !s.sel.has(keyOf(e))) s.one(keyOf(e)) },
+                // Điện thoại: chạm một lần là mở, như ứng dụng tệp trên điện thoại
+                onClick: (ev) => { ev.stopPropagation(); const k = keyOf(e); if (phone && renaming !== k) { s.one(k); openEntry(e) } else if (ev.ctrlKey || ev.metaKey) s.toggle(k); else if (ev.shiftKey) s.range(k); else s.one(k) },
+                onDoubleClick: () => openEntry(e),
+                onContextMenu: (ev) => openItemMenu(ev, e),
+              })}
+              renderRename={(e) => <RenameInput value={e.name} onDone={(v) => commitRename(e, v)} />} whereOf={whereOf}
+              onSort={onSortCol} onBlankClick={s.clear} onBlankMenu={openBlankMenu} onBand={s.setMany}
+              phone={phone} onItemMenu={(ev, e) => {
+                ev.preventDefault(); s.one(keyOf(e))
+                const r = (ev.currentTarget as HTMLElement).getBoundingClientRect() // mở ngay dưới nút "⋯", menu tự dời vào trong màn hình
+                setMenu({ x: r.right, y: r.bottom, items: itemMenu([e], acts) })
+              }} />}
+
+          {previewOn && !loc.trash && <PreviewPane selected={selected} />}
+        </div>
+
+        {!loc.trash && (
+          <div className="dv-status">
+            <span>{entries.length} mục</span>
+            {selected.length > 0 && <span>Đã chọn {selected.length} mục{totalSel ? `, ${fmtSize(totalSel)}` : ''}</span>}
+            {single?.kind === 'file' && single.file.sensitivity_level === 'restricted' && <span>Hạn chế: không gửi cho AI</span>}
+            {single?.kind === 'file' && single.file.data_as_of && <span>Số liệu tính đến {single.file.data_as_of.split('-').reverse().join('/')}</span>}
+            {single?.kind === 'file' && single.file.error && <span className="dv-status-err">{single.file.error}</span>}
+            {searching && findBusy && <span>Đang tìm...</span>}
+            {searching && found?.truncated && <span>Chỉ hiện 200 kết quả đầu tiên</span>}
+            {!searching && listing?.truncated && <span>Chỉ hiện 500 tệp đầu tiên</span>}
+          </div>)}
+
+        {dnd.dragLayer}
+        {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+        {props && <PropertiesDialog target={props} onClose={() => setProps(null)} />}
+        {previewing?.file.attachment_id && <PreviewModal src={{ type: 'att', id: previewing.file.attachment_id, name: fileName(previewing), size: previewing.file.filesize }} onClose={() => setPreviewing(null)} />}
+        {zip && (
+          <Modal title="Đang chuẩn bị tải về" size="sm" closable={false} footer={<button className="btn outline" onClick={() => { zipCancel.current = true }}>Hủy</button>} onClose={() => undefined}>
+            <div className="dv-progress" role="progressbar" aria-valuenow={zip.pct} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${zip.pct}%` }} /></div>
+            <div className="text-muted mt-2">{zip.label} ({zip.pct}%)</div>
+          </Modal>)}
+        {confirming !== null && <ConfirmDialog id={confirming} onOpenFull={() => { const id = confirming; setConfirming(null); nav(`/items/${id}`) }} onClose={() => { setConfirming(null); void reload() }} />}
+        {incoming && uploadSpace && (
+          <UploadHub start={apiScope === 'process' ? undefined : apiScope} files={incoming.files} subPaths={incoming.subPaths} space={uploadSpace} folderId={incoming.target.folderId}
+            onClose={() => { setIncoming(null); void reload() }} />)}
+        {hub && hubSpace && <UploadHub start={apiScope} space={hubSpace} folderId={hub.folderId} onClose={() => { setHub(null); void reload() }} />}
       </div>
-
-      {error && <div className="dv-error">{error}</div>}
-      {notice && (
-        <div className={clsx('dv-notice', notice.tone)}>
-          <div className="dv-notice-lines">{notice.lines.map((l, i) => <div key={i}>{l}</div>)}</div>
-          <button aria-label="Đóng thông báo" onClick={() => setNotice(null)}><X size={15} /></button>
-        </div>)}
-
-      <div className={clsx('dv-body', previewOn && !loc.trash && 'pv', treeOpen && 'tree-open')}>
-        {treeOpen && <div className="dv-tree-dim" onClick={() => setTreeOpen(false)} aria-hidden />}
-        <TreePane spaces={spaces} childrenOf={childrenOf} open={open} loc={loc} dropOn={dnd.dropOn} cut={cutKeys} renaming={renaming} canEdit={writable}
-          onToggle={toggle} onExpand={(k) => setOpen((o) => new Set(o).add(k))} onGo={go} onMenu={openTreeMenu}
-          dropProps={dnd.dropProps} dragProps={dnd.dragProps} renderRename={(e) => <RenameInput value={e.name} onDone={(v) => commitRename(e, v)} />} />
-
-        {loc.trash
-          ? <TrashView refreshSignal={refreshSignal} writable={writable} onRestore={ops.restore} />
-          : <ItemList entries={entries} view={view} sel={s.sel} focus={s.focus} cut={cutKeys} dropOn={dnd.dropOn} renaming={renaming} sort={sort} searching={searching} empty={emptyText} listRef={listRef}
-            listDrop={dnd.dropProps({ key: 'list', label: here, target: listTarget })}
-            itemDrop={(e) => { const t = targetOf(e); return t ? dnd.dropProps({ key: keyOf(e), label: e.name, target: t }) : {} }}
-            itemDrag={(e) => (editable(e) ? dnd.dragProps(e) : {})}
-            rowEvents={(e) => ({
-              onMouseDown: (ev) => { if (ev.button === 0 && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !s.sel.has(keyOf(e))) s.one(keyOf(e)) },
-              // Điện thoại: chạm một lần là mở, như ứng dụng tệp trên điện thoại
-              onClick: (ev) => { ev.stopPropagation(); const k = keyOf(e); if (phone && renaming !== k) { s.one(k); openEntry(e) } else if (ev.ctrlKey || ev.metaKey) s.toggle(k); else if (ev.shiftKey) s.range(k); else s.one(k) },
-              onDoubleClick: () => openEntry(e),
-              onContextMenu: (ev) => openItemMenu(ev, e),
-            })}
-            renderRename={(e) => <RenameInput value={e.name} onDone={(v) => commitRename(e, v)} />} whereOf={whereOf}
-            onSort={onSortCol} onBlankClick={s.clear} onBlankMenu={openBlankMenu} onBand={s.setMany}
-            phone={phone} onItemMenu={(ev, e) => {
-              ev.preventDefault(); s.one(keyOf(e))
-              const r = (ev.currentTarget as HTMLElement).getBoundingClientRect() // mở ngay dưới nút "⋯", menu tự dời vào trong màn hình
-              setMenu({ x: r.right, y: r.bottom, items: itemMenu([e], acts) })
-            }} />}
-
-        {previewOn && !loc.trash && <PreviewPane selected={selected} />}
-      </div>
-
-      {!loc.trash && (
-        <div className="dv-status">
-          <span>{entries.length} mục</span>
-          {selected.length > 0 && <span>Đã chọn {selected.length} mục{totalSel ? `, ${fmtSize(totalSel)}` : ''}</span>}
-          {single?.kind === 'file' && single.file.sensitivity_level === 'restricted' && <span>Hạn chế: không gửi cho AI</span>}
-          {single?.kind === 'file' && single.file.data_as_of && <span>Số liệu tính đến {single.file.data_as_of.split('-').reverse().join('/')}</span>}
-          {single?.kind === 'file' && single.file.error && <span className="dv-status-err">{single.file.error}</span>}
-          {searching && findBusy && <span>Đang tìm...</span>}
-          {searching && found?.truncated && <span>Chỉ hiện 200 kết quả đầu tiên</span>}
-          {!searching && listing?.truncated && <span>Chỉ hiện 500 tệp đầu tiên</span>}
-        </div>)}
-
-      {dnd.dragLayer}
-      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
-      {props && <PropertiesDialog target={props} onClose={() => setProps(null)} />}
-      {previewing?.file.attachment_id && <PreviewModal src={{ type: 'att', id: previewing.file.attachment_id, name: fileName(previewing), size: previewing.file.filesize }} onClose={() => setPreviewing(null)} />}
-      {zip && (
-        <Modal title="Đang chuẩn bị tải về" size="sm" closable={false} footer={<button className="btn outline" onClick={() => { zipCancel.current = true }}>Hủy</button>} onClose={() => undefined}>
-          <div className="dv-progress" role="progressbar" aria-valuenow={zip.pct} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${zip.pct}%` }} /></div>
-          <div className="text-muted mt-2">{zip.label} ({zip.pct}%)</div>
-        </Modal>)}
-      {confirming !== null && <ConfirmDialog id={confirming} onOpenFull={() => { const id = confirming; setConfirming(null); nav(`/items/${id}`) }} onClose={() => { setConfirming(null); void reload() }} />}
-      {incoming && uploadSpace && (
-        <UploadDialog files={incoming.files} subPaths={incoming.subPaths} space={uploadSpace} folderId={incoming.target.folderId} where={namesOf(incoming.target.spaceId, incoming.target.folderId).join(' / ')}
-          onClose={() => { setIncoming(null); void reload() }} />)}
-    </div>
     </div>
   )
 }

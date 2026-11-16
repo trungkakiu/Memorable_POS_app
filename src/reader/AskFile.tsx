@@ -1,3 +1,4 @@
+import { useAnchorScroll } from '../components/chat/useAnchorScroll'
 import { ClipboardEvent, DragEvent, KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
@@ -41,7 +42,7 @@ function friendlyErr(e: unknown) {
   if (st === 415) return 'Loại tệp này trợ lý chưa đọc được. Hãy dùng ảnh, PDF, Word, Excel, PowerPoint, văn bản hoặc file ghi âm.'
   if (st === 422) return 'Trợ lý không dùng được tệp hoặc câu hỏi này — có thể tệp chứa mật khẩu, mã bí mật hoặc số điện thoại. ' + (er.message || '')
   if (st === 429) return 'Hôm nay trợ lý đã được dùng quá nhiều. Bạn thử lại sau ít phút nhé.'
-  if (st === 503) return 'Trợ lý đang tạm nghỉ (quản trị viên chưa bật tính năng này).'
+  if (st === 503) return 'Trợ lý AI đang tạm ngừng. Bạn có thể tìm trong tài liệu hoặc hỏi người biết.'
   if (st === 0) return 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.'
   return er?.message || String(e)
 }
@@ -59,7 +60,7 @@ export function ServerFileAsk() {
   const end = useRef<HTMLDivElement>(null)
   const general = chat.mode === 'hybrid'
 
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length, busy])
+  useAnchorScroll(end, msgs.length, busy)
   useEffect(() => { const q0 = takeQueued(); if (q0) { add(q0.files); if (q0.question) void ask(q0.question, q0.files) } }, []) // eslint-disable-line
 
   function add(list: LocalFile[]) {

@@ -3,7 +3,7 @@
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { Bell, ChevronRight, Ellipsis, Plus, Search as SearchIcon, ShieldCheck, Sparkles, UploadCloud, Wrench } from 'lucide-react'
+import { Bell, ChevronRight, Ellipsis, KeyRound, Plus, Search as SearchIcon, ShieldCheck, Sparkles, UploadCloud, Wrench } from 'lucide-react'
 import { ApiError, put, useGet } from '../lib/api'
 import { Empty, Field, Modal, PageHeader, SearchBox } from '../components/ui'
 import { ErrorBox, Loading } from '../components/shared'
@@ -11,12 +11,13 @@ import { toast } from '../store/ui'
 import { AiStatusLine, type AiStatus } from '../components/settings/AiStatusLine'
 import { NotifyInfo, SecurityInfo } from '../components/settings/InfoPanels'
 import { Maintenance } from '../components/settings/Maintenance'
+import { AiProviders } from '../components/settings/AiProviders'
 import { SettingRow } from '../components/settings/SettingRow'
 import { useLeaveGuard, type NextPath } from '../components/settings/useLeaveGuard'
 import { CATEGORIES, buildDefs, canon, effective, searchAll, toSend, validate, type CatId, type SettingDef, type SettingRowData } from '../components/settings/registry'
 
 const ICONS: Record<CatId, ReactNode> = {
-  ai: <Sparkles size={17} />, 'tim-kiem': <SearchIcon size={17} />, 'tai-len': <UploadCloud size={17} />, 'thong-bao': <Bell size={17} />,
+  ai: <Sparkles size={17} />, 'tro-ly-ai': <KeyRound size={17} />, 'tim-kiem': <SearchIcon size={17} />, 'tai-len': <UploadCloud size={17} />, 'thong-bao': <Bell size={17} />,
   'bao-mat': <ShieldCheck size={17} />, 'bao-tri': <Wrench size={17} />, khac: <Ellipsis size={17} />,
 }
 const catOf = (v: string | null): CatId => (CATEGORIES.some((c) => c.id === v) ? (v as CatId) : 'ai')
@@ -52,7 +53,7 @@ export default function Settings() {
   const rawOf = useMemo(() => new Map(rows.map((r) => [r.key_name, r])), [data])
   const defs = useMemo(() => buildDefs(rows, status.data?.features || []), [data, status.data])
   const defOf = useMemo(() => new Map(defs.map((d) => [d.key, d])), [defs])
-  const shown = useMemo(() => defs.filter((d) => d.cat === muc), [defs, muc])
+  const shown = useMemo(() => defs.filter((d) => d.cat === muc && !d.managed), [defs, muc])
   const groups = useMemo(() => Array.from(new Set(shown.map((d) => d.group))), [shown])
   const hits = useMemo(() => searchAll(defs, q), [defs, q])
   const cat = CATEGORIES.find((c) => c.id === muc)!
@@ -185,7 +186,7 @@ export default function Settings() {
               {muc === 'ai' && <AiStatusLine status={status.data} refreshKey={refreshKey} onGo={(c, k) => go(c, k)} />}
               {loading && !data && <Loading />}
               {muc === 'bao-tri' && data && <Maintenance conversationDays={Number(effective(defOf.get('ai_conversation_retention_days')!, rawOf.get('ai_conversation_retention_days')?.value))} memoryDays={Number(effective(defOf.get('ai_memory_retention_days')!, rawOf.get('ai_memory_retention_days')?.value))} />}
-              {muc !== 'bao-tri' && data && groups.map((g) => (
+              {muc !== 'bao-tri' && muc !== 'tro-ly-ai' && data && groups.map((g) => (
                 <section key={g} className="st-group">
                   <h3>{g}</h3>
                   <div className="st-rows">
@@ -193,6 +194,7 @@ export default function Settings() {
                       <SettingRow key={d.key} def={d} raw={rawOf.get(d.key)?.value} draft={drafts[d.key]} saveError={saveErrors[d.key]} disabled={saving} flash={flash === d.key} onChange={(v) => change(d, v)} />))}
                   </div>
                 </section>))}
+              {muc === 'tro-ly-ai' && <AiProviders />}
               {muc === 'thong-bao' && <NotifyInfo />}
               {muc === 'bao-mat' && <SecurityInfo />}
               {muc === 'khac' && data && (

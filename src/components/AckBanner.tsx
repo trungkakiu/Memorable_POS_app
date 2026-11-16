@@ -3,11 +3,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { BookCheck, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react'
+import { BellRing, BookCheck, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react'
 import { ApiError } from '../lib/api'
-import { ACK_CHANGED, AckInfo, AckList, ackChanged, ackItem, changeNoteText, listAcks, myPendingAcks, needsMyAck, PendingAck, versionNo } from '../lib/docControl'
+import { ACK_CHANGED, AckInfo, AckList, ackChanged, ackItem, changeNoteText, listAcks, remindAcks, whoLabel, myPendingAcks, needsMyAck, PendingAck, versionNo } from '../lib/docControl'
 import { dt } from '../lib/format'
 import { toast } from '../store/ui'
+import { useAuth } from '../store/auth'
+import { can } from '../lib/permissions'
 import { Modal } from './ui'
 
 type Variant = 'admin' | 'reader' | 'field'
@@ -26,6 +28,10 @@ export function AckBanner({ itemId, ack, version, variant = 'admin', isOwner = f
     } finally { setBusy(false) }
   }
   if (done) return <div className={clsx('ack-bar ok', variant)} role="status"><CheckCircle2 size={variant === 'field' ? 26 : 20} className="shrink-0" /><b>Đã xác nhận đọc{version ? ` bản v${version}` : ''}</b></div>
+  // Đã ký từ trước: một dòng nhắc rõ ngày đã xác nhận
+  if (ack?.required && ack.mine_required !== false && ack.mine_acked && !isOwner) {
+    return <div className={clsx('ack-bar ok', variant)} role="status"><CheckCircle2 size={variant === 'field' ? 26 : 20} className="shrink-0" /><b>✓ Bạn đã xác nhận đọc{ack.mine_acked_at ? ` ngày ${dt(ack.mine_acked_at, false)}` : ''}{version ? ` (bản v${version})` : ''}</b></div>
+  }
   if (!needsMyAck(ack, isOwner)) return null
   return (
     <div className={clsx('ack-bar', variant)} role="alert">
@@ -33,6 +39,22 @@ export function AckBanner({ itemId, ack, version, variant = 'admin', isOwner = f
       <div className="ack-m"><b>Có bản mới, vui lòng đọc và xác nhận</b>
         <small>Tài liệu này bắt buộc xác nhận đã đọc bản hiện hành{version ? ` (v${version})` : ''}. Đọc hết nội dung bên dưới rồi bấm xác nhận.</small></div>
       <button type="button" className={BTN[variant]} disabled={busy} onClick={() => void confirm()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={variant === 'field' ? 24 : 16} />}Tôi đã đọc</button>
+    </div>)
+}
+
+/** Nút lớn "Tôi đã đọc và hiểu" ở cuối trang (nổi ở đáy màn hình điện thoại) khi còn phải xác nhận */
+export function AckFooter({ itemId, ack, version, variant = 'admin', isOwner = false, onAcked }: { itemId: number; ack?: AckInfo; version?: number | null; variant?: Variant; isOwner?: boolean; onAcked?: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  if (done || !needsMyAck(ack, isOwner)) return null
+  async function confirm() {
+    setBusy(true)
+    try { await ackItem(itemId); setDone(true); toast.ok('Đã ghi nhận bạn đã đọc bản này'); ackChanged(); onAcked?.() }
+    catch (e) { toast.error(e instanceof ApiError ? e.full : String(e)) } finally { setBusy(false) }
+  }
+  return (
+    <div className="sop-readbtn-wrap sticky" role="region" aria-label="Xác nhận đã đọc">
+      <button type="button" className={clsx(BTN[variant], 'lg')} disabled={busy} onClick={() => void confirm()}>{busy ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={22} />}Tôi đã đọc và hiểu{version ? ` (bản v${version})` : ''}</button>
     </div>)
 }
 
@@ -56,14 +78,15 @@ export function AckStat({ itemId }: { itemId: number }) {
       <button type="button" className={clsx('ack-stat', data.pending.length > 0 && 'warn')} onClick={() => setOpen(true)} title="Xem ai đã đọc, ai chưa đọc">
         Đã đọc {data.acked.length}/{total}{data.pending.length > 0 ? ` · còn ${data.pending.length}` : ''}
       </button>
-      {open && <AckListModal data={data} onClose={() => setOpen(false)} />}
+      <RemindButton itemId={itemId} count={data.pending.length} className="btn outline sm ml-2" />
+      {open && <AckListModal itemId={itemId} data={data} onClose={() => setOpen(false)} />}
     </>)
 }
 
-function AckListModal({ data, onClose }: { data: AckList; onClose: () => void }) {
+function AckListModal({ itemId, data, onClose }: { itemId: number; data: AckList; onClose: () => void }) {
   const [tab, setTab] = useState<'pending' | 'acked'>(data.pending.length ? 'pending' : 'acked')
   return (
-    <Modal title={`Xác nhận đã đọc${data.version ? ` bản v${data.version.number}` : ''}`} size="sm" onClose={onClose} footer={<button className="btn outline" onClick={onClose}>Đóng</button>}>
+    <Modal title={`Xác nhận đã đọc${data.version ? ` bản v${data.version.number}` : ''}`} size="sm" onClose={onClose} footer={<><RemindButton itemId={itemId} count={data.pending.length} /><button className="btn outline" onClick={onClose}>Đóng</button></>}>
       <div className="flex flex-col gap-3">
         {data.version?.approved_at && <p className="m-0 text-sm text-muted">Bản này có hiệu lực từ {dt(data.version.approved_at)}.</p>}
         <div className="page-tabs" role="tablist">
@@ -71,8 +94,8 @@ function AckListModal({ data, onClose }: { data: AckList; onClose: () => void })
           <button role="tab" aria-selected={tab === 'acked'} className={clsx(tab === 'acked' && 'on')} onClick={() => setTab('acked')}>Đã đọc ({data.acked.length})</button>
         </div>
         <ul className="ack-people">
-          {tab === 'pending' && (data.pending.length ? data.pending.map((p) => <li key={p.id}>{p.name}</li>) : <li className="none">Mọi người đã đọc bản này.</li>)}
-          {tab === 'acked' && (data.acked.length ? data.acked.map((a) => <li key={a.user.id}>{a.user.name}<small>{dt(a.acked_at)}</small></li>) : <li className="none">Chưa ai xác nhận.</li>)}
+          {tab === 'pending' && (data.pending.length ? data.pending.map((p) => <li key={p.id}>{p.name}{whoLabel(p) && <small>{whoLabel(p)}</small>}</li>) : <li className="none">Mọi người đã đọc bản này.</li>)}
+          {tab === 'acked' && (data.acked.length ? data.acked.map((a) => <li key={a.user.id}>{a.user.name}<small>{[whoLabel(a.user), dt(a.acked_at)].filter(Boolean).join(' · ')}</small></li>) : <li className="none">Chưa ai xác nhận.</li>)}
         </ul>
       </div>
     </Modal>)
@@ -116,4 +139,18 @@ export function AcksPendingBlock({ variant = 'admin', max = 5 }: { variant?: Var
       </ul>
       {rows.length > max && <span className="text-xs text-muted">Còn {rows.length - max} tài liệu khác</span>}
     </section>)
+}
+
+/** "Nhắc tất cả người chưa đọc": tạo thông báo cho từng người chưa xác nhận; mỗi tài liệu 1 lần / 24 giờ */
+export function RemindButton({ itemId, count, className = 'btn' }: { itemId: number; count: number; className?: string }) {
+  const [busy, setBusy] = useState(false)
+  const role = useAuth((u) => u.user?.role)
+  if (!count || !can(role, 'audit')) return null
+  async function go() {
+    setBusy(true)
+    try { const r = await remindAcks(itemId); toast.ok(r.reminded ? `Đã nhắc ${r.reminded} người chưa đọc` : 'Không còn ai cần nhắc') }
+    catch (e) { toast[e instanceof ApiError && e.status === 429 ? 'warn' : 'error'](e instanceof ApiError && e.status === 429 ? 'Tài liệu này đã được nhắc trong 24 giờ qua, mai nhắc lại nhé' : e instanceof ApiError ? e.full : String(e)) }
+    finally { setBusy(false) }
+  }
+  return <button type="button" className={className} disabled={busy} onClick={() => void go()}>{busy ? <Loader2 size={15} className="animate-spin" /> : <BellRing size={15} />}Nhắc tất cả người chưa đọc ({count})</button>
 }

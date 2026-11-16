@@ -22,7 +22,7 @@ export function AnswerFeedback({ m }: { m: Msg }) {
 
   if (off) return null
   if (given) {
-    return <div className="text-[11.5px] text-muted">{given === 'up' ? 'Cảm ơn bạn đã đánh giá.' : 'Đã gửi phản hồi cho kiểm duyệt viên. Cảm ơn bạn.'}</div>
+    return <span className="fb-done">{given === 'up' ? 'Cảm ơn bạn.' : 'Đã gửi cho kiểm duyệt viên.'}</span>
   }
 
   const send = async (helpful: boolean) => {
@@ -35,14 +35,13 @@ export function AnswerFeedback({ m }: { m: Msg }) {
   const toggle = (r: string) => setChips((c) => (c.includes(r) ? c.filter((x) => x !== r) : [...c, r]))
 
   return (
-    <div className="text-[12px]">
-      <div className="flex flex-wrap items-center gap-2 text-muted">
-        <span>Câu trả lời này có hữu ích không?</span>
-        <button className="btn outline sm whitespace-nowrap" disabled={busy} onClick={() => void send(true)} title="Hữu ích"><ThumbsUp size={12} />Hữu ích</button>
-        <button className="btn outline sm whitespace-nowrap" disabled={busy} onClick={() => setForm((v) => !v)} title="Chưa hữu ích"><ThumbsDown size={12} />Chưa hữu ích</button>
-      </div>
+    <>
+      <span className="fb-bar">
+        <button className="ans-btn tiny" disabled={busy} onClick={() => void send(true)} title="Hữu ích" aria-label="Hữu ích"><ThumbsUp size={15} /></button>
+        <button className="ans-btn tiny" disabled={busy} onClick={() => setForm((v) => !v)} title="Chưa hữu ích" aria-label="Chưa hữu ích" aria-expanded={form}><ThumbsDown size={15} /></button>
+      </span>
       {form && (
-        <div className="mt-2 rounded-md border border-line bg-white p-2.5 flex flex-col gap-2">
+        <div className="basis-full text-[12px] rounded-md border border-line bg-white p-2.5 flex flex-col gap-2">
           <div className="flex flex-wrap gap-1.5">
             {REASONS.map((r) => (
               <button key={r} type="button" className={'cat-chip !py-0.5 !px-2 !text-[11px]' + (chips.includes(r) ? ' on' : '')} aria-pressed={chips.includes(r)} onClick={() => toggle(r)}>{r}</button>
@@ -55,6 +54,6 @@ export function AnswerFeedback({ m }: { m: Msg }) {
             <button className="btn outline sm" disabled={busy} onClick={() => setForm(false)}>Hủy</button>
           </div>
         </div>)}
-    </div>
+    </>
   )
 }

@@ -1,13 +1,16 @@
 import { ReactNode, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { Activity, Inbox, MoreHorizontal, Search, SlidersHorizontal, X } from 'lucide-react'
+import { Activity, ChevronRight, Inbox, MoreHorizontal, Search, SlidersHorizontal, X } from 'lucide-react'
 import { addDays, todayStr, ymd } from '../../lib/format'
 import { useUi } from '../../store/ui'
 import PageHead from '../layout/PageHead'
+import { Hint } from './Hint'
 
-export function Modal({ title, onClose, children, footer, size = 'md', closable = true }: {
-  title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl'; closable?: boolean
+export { Hint }
+
+export function Modal({ title, onClose, children, footer, size = 'md', closable = true, className }: {
+  title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl'; closable?: boolean; className?: string
 }) {
   useEffect(() => {
     if (!closable) return
@@ -17,7 +20,7 @@ export function Modal({ title, onClose, children, footer, size = 'md', closable 
   }, [onClose, closable])
   return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => { if (closable && e.target === e.currentTarget) onClose() }}>
-      <div className={clsx('modal', size)} role="dialog" aria-modal="true">
+      <div className={clsx('modal', size, className)} role="dialog" aria-modal="true">
         <div className="modal-head">
           <h3>{title}</h3>
           {closable && <button className="icon-btn" onClick={onClose} aria-label="Đóng"><X size={20} /></button>}
@@ -31,9 +34,8 @@ export function Modal({ title, onClose, children, footer, size = 'md', closable 
 export function Field({ label, children, className, hint }: { label: string; children: ReactNode; className?: string; hint?: string }) {
   return (
     <div className={clsx('field', className)}>
-      <label>{label}</label>
+      {hint ? <div className="field-lbl"><label>{label}</label><Hint text={hint} /></div> : <label>{label}</label>}
       {children}
-      {hint && <span className="text-xs text-muted">{hint}</span>}
     </div>
   )
 }
@@ -41,13 +43,15 @@ export function Field({ label, children, className, hint }: { label: string; chi
 export const Pill = ({ children, tone = '', sm = false }: { children: ReactNode; tone?: '' | 'soft' | 'ok' | 'warn' | 'bad' | 'gray'; sm?: boolean }) =>
   <span className={clsx('pill', tone, sm && 'sm')}>{children}</span>
 
-export function Stat({ label, value, unit, hint, hintTone, icon }: { label: string; value: ReactNode; unit?: string; hint?: ReactNode; hintTone?: 'up' | 'down'; icon?: ReactNode }) {
+/** Ô số. Có `onClick` thì cả ô là nút bấm (mở đúng danh sách hay việc ứng với con số), `action` là chữ gợi ý ở góc. */
+export function Stat({ label, value, unit, hint, hintTone, icon, onClick, action, disabled }: { label: string; value: ReactNode; unit?: string; hint?: ReactNode; hintTone?: 'up' | 'down'; icon?: ReactNode; onClick?: () => void; action?: string; disabled?: boolean }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className="stat">
-      <div className="stat-top"><span className="stat-ico">{icon ?? <Activity size={17} />}</span><span className="stat-label">{label}</span></div>
+    <Tag {...(onClick ? { type: 'button' as const, onClick, disabled, 'aria-label': `${label}: ${typeof value === 'string' || typeof value === 'number' ? value : ''}${action ? `. ${action}` : ''}` } : {})} className={clsx('stat', onClick && 'stat-btn')}>
+      <div className="stat-top"><span className="stat-ico">{icon ?? <Activity size={17} />}</span><span className="stat-label">{label}</span>{onClick && action && <span className="stat-go">{action}<ChevronRight size={14} aria-hidden /></span>}</div>
       <div className="stat-value">{value}{unit && <small>{unit}</small>}</div>
       <div className={clsx('stat-hint', hintTone)}>{hint ?? ' '}</div>
-    </div>
+    </Tag>
   )
 }
 
@@ -67,7 +71,8 @@ export function SearchBox({ value, onChange, placeholder = 'Tìm kiếm…', cla
   return (
     <div className={clsx('search-box', className)}>
       <Search size={17} />
-      <input ref={inputRef} className="input" value={value} placeholder={placeholder}
+      {/* type=search + tắt tự điền: tránh trình duyệt đổ email/tên đăng nhập vào ô tìm khi trang có ô mật khẩu (vd Cài đặt AI) */}
+      <input ref={inputRef} className="input" type="search" name="q-search" autoComplete="off" data-lpignore="true" data-1p-ignore="true" value={value} placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onEnter?.() }} />
     </div>
   )
@@ -162,7 +167,7 @@ export function Toasts() {
   const dismiss = useUi((s) => s.dismiss)
   return (
     <div className="toasts">
-      {toasts.map((t) => <div key={t.id} className={clsx('toast', t.kind)} onClick={() => dismiss(t.id)}>{t.text}</div>)}
+      {toasts.map((t) => <div key={t.id} className={clsx('toast', t.kind)} onClick={() => dismiss(t.id)}>{t.text}{t.action && <> — <button type="button" className="underline font-bold bg-transparent border-0 text-inherit cursor-pointer p-0 min-h-[32px]" onClick={(e) => { e.stopPropagation(); t.action!.onClick(); dismiss(t.id) }}>{t.action.label}</button></>}</div>)}
     </div>
   )
 }

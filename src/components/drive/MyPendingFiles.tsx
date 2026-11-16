@@ -1,14 +1,17 @@
 // Tệp người dùng đã tải lên và còn chờ họ xác nhận. Không có tệp hoặc lỗi tải thì không hiện gì.
+// Có thể tích nhiều tệp, chọn một lĩnh vực chung rồi "Xác nhận & gửi duyệt" một lượt (không gọi AI).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ChevronRight, FileText } from 'lucide-react'
-import { get } from '../../lib/api'
+import { CheckCircle2, ChevronRight, FileText, Loader2 } from 'lucide-react'
+import { ApiError, get, post } from '../../lib/api'
 import { can } from '../../lib/permissions'
 import { useAuth } from '../../store/auth'
-import { DRIVE_CHANGED, FileState } from './common'
+import { toast } from '../../store/ui'
+import { DRIVE_CHANGED, FileState, friendly } from './common'
 import ConfirmDialog from './ConfirmDialog'
 
 interface MineRow { id: number; title: string; filename: string | null; state: FileState; error: string | null; updated_at: string }
+interface BatchResult { ok: { id: number; title: string; published?: boolean; submitted?: boolean }[]; failed: { id: number; reason: string }[] }
 
 const NOTE: Partial<Record<FileState, { text: string; tone: string }>> = {
   saved: { text: 'Đang chờ đọc', tone: 'run' },
@@ -17,18 +20,28 @@ const NOTE: Partial<Record<FileState, { text: string; tone: string }>> = {
   unreadable: { text: 'Chưa đọc được', tone: 'warn' },
   error: { text: 'Đọc bị lỗi', tone: 'bad' },
 }
+const pickable = (f: MineRow) => f.state !== 'reading' // tệp đang được đọc thì chờ xong mới xác nhận được
 
 export default function MyPendingFiles() {
   const nav = useNavigate()
   const writable = can(useAuth((s) => s.user?.role), 'upload')
+  const spaces = useAuth((s) => s.spaces)
   const [files, setFiles] = useState<MineRow[]>([])
   const [opening, setOpening] = useState<number | null>(null)
+  const [sel, setSel] = useState<Set<number>>(new Set())
+  const [spaceId, setSpaceId] = useState<number | ''>('')
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<(BatchResult & { names: Record<number, string> }) | null>(null)
   const seq = useRef(0)
   const load = useCallback(async () => {
     const id = ++seq.current
     try {
       const r = await get<{ files: MineRow[] }>('/drive/mine')
-      if (id === seq.current) setFiles((r.files || []).filter((f) => NOTE[f.state]))
+      if (id === seq.current) {
+        const rows = (r.files || []).filter((f) => NOTE[f.state])
+        setFiles(rows)
+        setSel((s) => new Set([...s].filter((x) => rows.some((f) => f.id === x && pickable(f))))) // bỏ tích tệp không còn trong danh sách
+      }
     } catch { if (id === seq.current) setFiles([]) }
   }, [])
 
@@ -41,28 +54,84 @@ export default function MyPendingFiles() {
   }, [writable, load])
 
   // Còn tệp đang xử lý thì tự cập nhật trạng thái
-  const busy = files.some((f) => f.state === 'saved' || f.state === 'reading')
+  const busyReading = files.some((f) => f.state === 'saved' || f.state === 'reading')
   useEffect(() => {
-    if (!busy) return
+    if (!busyReading) return
     const t = setInterval(() => { void load() }, 4000)
     return () => clearInterval(t)
-  }, [busy, load])
+  }, [busyReading, load])
 
-  if (!writable || (!files.length && opening === null)) return null
+  const selectable = files.filter(pickable)
+  const allOn = selectable.length > 0 && selectable.every((f) => sel.has(f.id))
+  const toggle = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const toggleAll = () => setSel(allOn ? new Set() : new Set(selectable.map((f) => f.id)))
+
+  async function confirmBatch() {
+    if (!sel.size || spaceId === '') return
+    setBusy(true)
+    try {
+      const names = Object.fromEntries(files.map((f) => [f.id, f.title || f.filename || `Tệp ${f.id}`]))
+      const r = await post<BatchResult>('/drive/files/confirm-batch', { ids: [...sel].slice(0, 50), space_id: spaceId, submit: true })
+      setResult({ ...r, names })
+      setSel(new Set())
+      window.dispatchEvent(new Event(DRIVE_CHANGED))
+    } catch (e) { toast.error(e instanceof ApiError ? e.full : friendly(e)) } finally { setBusy(false) }
+  }
+
+  if (!writable || (!files.length && opening === null && !result)) return null
+
+  if (result) {
+    const sent = result.ok.filter((x) => x.submitted !== false)
+    return (
+      <section className="dv-mine" aria-live="polite">
+        <h2 className="dv-mine-h">Kết quả xác nhận</h2>
+        <div className="dv-mine-res">
+          <p className="dv-mine-res-ok"><CheckCircle2 size={20} aria-hidden /><span>Đã xác nhận <b>{result.ok.length}</b> tệp{sent.length ? `, ${sent.filter((x) => x.published).length ? 'có tệp đã vào kho' : 'đã gửi duyệt'}` : ''}.</span></p>
+          {result.ok.length > 0 && <ul className="dv-mine-res-list">{result.ok.slice(0, 6).map((x) => <li key={x.id}>{x.title}</li>)}{result.ok.length > 6 && <li>và {result.ok.length - 6} tệp khác</li>}</ul>}
+          {result.failed.length > 0 && (
+            <div className="dv-mine-res-bad">
+              <b>{result.failed.length} tệp chưa xác nhận được:</b>
+              <ul>{result.failed.map((f) => <li key={f.id}><span className="t">{result.names[f.id] || `Tệp ${f.id}`}</span> — {f.reason}</li>)}</ul>
+              <small>Các tệp này vẫn nằm trong danh sách chờ để bạn xử lý lại.</small>
+            </div>)}
+          <div className="dv-mine-res-act"><button type="button" className="btn" onClick={() => { setResult(null); void load() }}>Xong</button></div>
+        </div>
+      </section>)
+  }
+
   return (
     <section className="dv-mine">
       {files.length > 0 && <>
         <h2 className="dv-mine-h">Tệp chờ xác nhận của bạn</h2>
+        <p className="dv-mine-warn">Chưa xác nhận nên chưa tìm thấy được. Xác nhận xong và được duyệt, mọi người mới tìm thấy.</p>
+        <div className="dv-mine-bar">
+          <label className="dv-mine-all"><input type="checkbox" checked={allOn} disabled={!selectable.length || busy} onChange={toggleAll} /><span>Chọn tất cả</span></label>
+          {sel.size > 0 && <>
+            <select className="select" aria-label="Lĩnh vực chung cho các tệp đã chọn" value={spaceId} disabled={busy} onChange={(e) => setSpaceId(e.target.value ? Number(e.target.value) : '')}>
+              <option value="">Chọn lĩnh vực chung</option>
+              {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <button type="button" className="btn" disabled={busy || spaceId === ''} onClick={() => void confirmBatch()}>
+              {busy ? <Loader2 size={16} className="animate-spin" /> : null}Xác nhận & gửi duyệt ({sel.size})
+            </button>
+            {spaceId === '' && <span className="dv-mine-hint" role="status">Chọn lĩnh vực để tiếp tục</span>}
+          </>}
+        </div>
         <div className="dv-mine-list">
           {files.map((f) => {
             const note = NOTE[f.state]!
             return (
-              <button key={f.id} type="button" onClick={() => setOpening(f.id)}>
-                <FileText className="dv-mine-ico" aria-hidden />
-                <span className="dv-mine-t" title={f.filename || f.title}>{f.title || f.filename}</span>
-                <span className={`dv-state ${note.tone}`}>{note.text}</span>
-                <ChevronRight className="dv-mine-go" aria-hidden />
-              </button>)
+              <div key={f.id} className="dv-mine-row">
+                <label className="dv-mine-ck" aria-label={`Chọn ${f.title || f.filename}`}>
+                  <input type="checkbox" checked={sel.has(f.id)} disabled={!pickable(f) || busy} onChange={() => toggle(f.id)} />
+                </label>
+                <button type="button" onClick={() => setOpening(f.id)}>
+                  <FileText className="dv-mine-ico" aria-hidden />
+                  <span className="dv-mine-t" title={f.filename || f.title}>{f.title || f.filename}</span>
+                  <span className={`dv-state ${note.tone}`}>{note.text}</span>
+                  <ChevronRight className="dv-mine-go" aria-hidden />
+                </button>
+              </div>)
           })}
         </div>
       </>}

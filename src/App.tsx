@@ -1,15 +1,22 @@
 import { ReactElement, useEffect } from 'react'
+import { lazy, Suspense } from 'react'
 import { useAdminOffice, usePersona } from './lib/persona'
 import { toast } from './store/ui'
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/layout/Layout'
 import { ConfirmHost, Toasts } from './components/ui'
 import { OfflineBanner } from './components/OfflineBanner'
+import { BusyBanner } from './components/BusyBanner'
+import DocPreview from './components/chat/DocPreview'
+import { LiveNotices } from './components/Notifications'
 import { can, Cap } from './lib/permissions'
+import { isPathReleased, minStageForPath, useReleaseStage } from './lib/releaseStage'
+import { StageLocked } from './components/StageGate'
 import { useAuth } from './store/auth'
 import Login from './pages/Login'
+import NotFound from './pages/NotFound'
 import Dashboard from './pages/Dashboard'
-import Items from './pages/Items'
+import KnowledgeStore from './pages/KnowledgeStore'
 import ItemForm from './pages/ItemForm'
 import ItemDetail from './pages/ItemDetail'
 import Search from './pages/Search'
@@ -28,13 +35,10 @@ import DataHealth from './pages/DataHealth'
 import DataTransfer from './pages/DataTransfer'
 import Devices from './pages/Devices'
 import Executive from './pages/Executive'
-import HealthPage from './pages/ceo/Health'
-import KeyPeoplePage from './pages/ceo/KeyPeople'
-import ValuePage from './pages/ceo/ValuePage'
-import BlindSpotsPage from './pages/ceo/BlindSpots'
 import DirectivesPage from './pages/ceo/Directives'
-import KnowledgeFlowPage from './pages/ceo/KnowledgeFlow'
+import DrillPage from './pages/ceo/Drill'
 import WeeklyPage from './pages/ceo/Weekly'
+import KnowledgeHub from './pages/ceo/KnowledgeHub'
 import FlowNotice from './components/FlowNotice'
 import MyAssistant from './components/MyAssistant'
 // Giao diện Người đọc (thư viện tri thức đơn giản)
@@ -49,6 +53,7 @@ import { AdminTranscribePage, ReaderTranscribePage } from './components/Transcri
 import { CompareDocs } from './pages/KnowledgePages'
 import ImportHub from './pages/ImportHub'
 import Drive from './pages/Drive'
+import KnowledgeModules from './pages/KnowledgeModules'
 import AdminHub from './pages/AdminHub'
 import WebSources from './pages/WebSources'
 import { AdminAutofillPage, ReaderAutofillPage } from './components/Autofill'
@@ -62,17 +67,30 @@ import FieldReport from './field/FieldReport'
 import FieldGuides from './field/FieldGuides'
 import FieldFarm from './field/FieldFarm'
 import AskExperts from './pages/AskExperts'
+import KnowledgeGaps from './pages/KnowledgeGaps'
 import CaptureList from './pages/capture/CaptureList'
 import CaptureSession from './pages/capture/CaptureSession'
 import MyPath from './pages/onboarding/MyPath'
 import OnboardingPaths from './pages/onboarding/Paths'
 import ControlledDocs from './pages/ControlledDocs'
+import AiActionsPage from './pages/AiActions'
+import ResearchPage from './pages/Research'
+import AgentsCenter from './pages/AgentsCenter'
+import CompanyAssistants from './pages/CompanyAssistants'
+import AutomationRules from './pages/AutomationRules'
+import FieldExperience from './field/FieldExperience'
 import { MyQuestions } from './components/chat/AskExpert'
+// Bộ não tri thức 3D: nạp lười để thư viện 3D không làm nặng các trang khác
+const KnowledgeBrainPage = lazy(() => import('./pages/KnowledgeBrain'))
 
 function Guard({ cap, children }: { cap: Cap; children: ReactElement }) {
   const user = useAuth((s) => s.user)
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const loc = useLocation()
   if (!user) return <Navigate to="/login" replace />
   if (!can(user.role, cap)) return <Navigate to="/" replace />
+  if (!isPathReleased(loc.pathname, user.role, stage, adminPreview)) return <StageLocked need={minStageForPath(loc.pathname)} now={user.role === 'admin' && adminPreview ? adminPreview : stage} />
   return children
 }
 
@@ -95,6 +113,15 @@ function useApplyPersona() {
       useUiMode.getState().setSimple(false)
     } else useUiMode.getState().setSimple(user.role !== 'ceo' && persona === 'office')
   }, [user?.id]) // eslint-disable-line
+}
+
+/** Đường dẫn cũ /items: chuyển về Kho tri thức ở cách xem Danh sách, giữ nguyên bộ lọc (status, type, space_id…). */
+function OldItemsRedirect() {
+  const { search } = useLocation()
+  const n = new URLSearchParams(search)
+  if (!n.get("kho")) n.set("kho", "all")
+  n.set("xem", "ds")
+  return <Navigate to={`/kho-tri-thuc?${n.toString()}`} replace />
 }
 
 export default function App() {
@@ -139,6 +166,8 @@ export default function App() {
               <Route path="rut-tri-thuc" element={<CaptureList />} />
               <Route path="rut-tri-thuc/:id" element={<CaptureSession />} />
               <Route path="chi-dao" element={<DirectivesPage />} />
+              <Route path="ai-de-xuat" element={<AiActionsPage />} />
+              <Route path="ghi-kinh-nghiem" element={<FieldExperience />} />
               <Route path="tro-ly" element={<div className="flex flex-col gap-5"><h1 className="fd-title">Trợ lý của tôi</h1><MyAssistant variant="field" /><section className="flex flex-col gap-3"><h2 className="fd-cap">Câu hỏi của tôi</h2><MyQuestions variant="field" /></section></div>} />
               <Route path="connection" element={<Navigate to="/tro-ly" replace />} />
             </Route>
@@ -166,6 +195,7 @@ export default function App() {
               <Route path="rut-tri-thuc" element={<CaptureList />} />
               <Route path="rut-tri-thuc/:id" element={<CaptureSession />} />
               <Route path="chi-dao" element={<DirectivesPage />} />
+              <Route path="ai-de-xuat" element={<AiActionsPage />} />
               <Route path="thong-bao" element={<NotificationsPage reader />} />
               <Route path="lo-trinh" element={<MyPath variant="reader" />} />
               <Route path="connection" element={<Navigate to="/me?tab=ai" replace />} />
@@ -174,11 +204,13 @@ export default function App() {
             <Route element={user ? <Layout /> : <Navigate to="/login" replace />}>
               <Route index element={<Dashboard />} />
               <Route path="notifications" element={<NotificationsPage />} />
-              <Route path="items" element={<Items />} />
+              <Route path="items" element={<OldItemsRedirect />} />
               <Route path="items/new" element={g('write', <ItemForm />)} />
               <Route path="quan-tri" element={<AdminHub />} />
               <Route path="import-knowledge" element={g('write', <ImportHub />)} />
-              <Route path="kho-tep" element={g('admin', <Drive />)} />
+              <Route path="kho-tep" element={<Navigate to="/kho-tri-thuc?kho=all&xem=cay" replace />} />
+              <Route path="kho-tri-thuc" element={g('read', <KnowledgeStore />)} />
+              <Route path="kho-kien-thuc" element={g('modules', <KnowledgeModules />)} />
               <Route path="transcribe" element={g('ask', <AdminTranscribePage />)} />
               <Route path="autofill" element={g('ask', <AdminAutofillPage />)} />
               <Route path="web-sources" element={g('moderate', <WebSources />)} />
@@ -198,6 +230,7 @@ export default function App() {
               <Route path="agents/:id/chat" element={g('ask', <AgentChat />)} />
               <Route path="agents/:id/edit" element={g('ask', <AgentForm />)} />
               <Route path="reviews" element={g('moderate', <ReviewQueue />)} />
+              <Route path="cau-hoi-chua-co-dap-an" element={g('gaps', <KnowledgeGaps />)} />
               <Route path="hoi-nguoi-biet" element={g('ask', <AskExperts />)} />
               <Route path="rut-tri-thuc" element={g('ask', <CaptureList />)} />
               <Route path="rut-tri-thuc/:id" element={g('ask', <CaptureSession />)} />
@@ -214,12 +247,22 @@ export default function App() {
               <Route path="audit" element={g('audit', <Audit />)} />
               <Route path="dieu-hanh" element={g('executive', <Executive />)} />
               <Route path="ban-tin" element={g('executive', <WeeklyPage />)} />
-              <Route path="luong-tri-thuc" element={g('command', <KnowledgeFlowPage />)} />
-              <Route path="suc-khoe" element={g('command', <HealthPage />)} />
-              <Route path="nguoi-chu-chot" element={g('command', <KeyPeoplePage />)} />
-              <Route path="gia-tri" element={g('command', <ValuePage />)} />
-              <Route path="diem-mu" element={g('command', <BlindSpotsPage />)} />
+              <Route path="tri-thuc" element={g('command', <KnowledgeHub />)} />
+              <Route path="bo-nao-tri-thuc" element={g('executive', <Suspense fallback={<div className="km-empty" role="status">Đang mở vũ trụ tri thức…</div>}><KnowledgeBrainPage /></Suspense>)} />
+              {/* Đường dẫn cũ: chuyển về đúng tab của Tri thức công ty */}
+              <Route path="luong-tri-thuc" element={<Navigate to="/tri-thuc?tab=luong" replace />} />
+              <Route path="suc-khoe" element={<Navigate to="/tri-thuc?tab=suc-khoe" replace />} />
+              <Route path="nguoi-chu-chot" element={<Navigate to="/tri-thuc?tab=nguoi" replace />} />
+              <Route path="gia-tri" element={<Navigate to="/tri-thuc?tab=gia-tri" replace />} />
+              <Route path="diem-mu" element={<Navigate to="/tri-thuc?tab=diem-mu" replace />} />
+              <Route path="dieu-hanh/chi-tiet/:kind" element={g('command', <DrillPage />)} />
+              <Route path="dieu-hanh/chi-tiet/:kind/:id" element={g('command', <DrillPage />)} />
               <Route path="chi-dao" element={<DirectivesPage />} />
+              <Route path="ai-de-xuat" element={<AiActionsPage />} />
+              <Route path="nghien-cuu" element={g('ask', <ResearchPage />)} />
+              <Route path="trung-tam-agent" element={g('agents', <AgentsCenter />)} />
+              <Route path="tro-ly-chuyen-trach" element={g('admin', <CompanyAssistants />)} />
+              <Route path="quy-tac-tu-dong" element={g('admin', <AutomationRules />)} />
               <Route path="tags" element={<Tags />} />
               <Route path="synonyms" element={<Synonyms />} />
               <Route path="spaces" element={<Spaces />} />
@@ -232,12 +275,14 @@ export default function App() {
               <Route path="connection" element={<Connection />} />
             </Route>
           )}
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
+        <LiveNotices />
       </HashRouter>
-      <OfflineBanner /><Toasts />
+      <OfflineBanner /><BusyBanner /><Toasts />
       <FlowNotice />
       <ConfirmHost />
+      <DocPreview />
     </>
   )
 }

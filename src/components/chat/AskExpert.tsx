@@ -52,7 +52,7 @@ export function AskExpertCard({ question, expert, variant = 'admin', children }:
 }
 
 /** Hộp xác nhận: sửa lại câu hỏi cho rõ rồi gửi */
-function AskExpertDialog({ question, expert, onClose, onSent }: { question: string; expert: ExpertInfo; onClose: () => void; onSent: (name: string) => void }) {
+export function AskExpertDialog({ question, expert, onClose, onSent }: { question: string; expert: ExpertInfo; onClose: () => void; onSent: (name: string) => void }) {
   const [q, setQ] = useState(question.slice(0, 1000))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)

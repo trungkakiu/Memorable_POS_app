@@ -4,8 +4,10 @@ import clsx from 'clsx'
 import { AlertTriangle, BookCheck, CalendarClock, ChevronRight, ClipboardCheck, Clock, FileEdit, Siren } from 'lucide-react'
 import { ApiError, get } from '../lib/api'
 import { can } from '../lib/permissions'
+import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
 import { KPI_NAME } from './Reports'
 import { num, pct } from '../lib/format'
+import { greetingLine } from '../lib/greet'
 import { fmtMinutes, type IncidentStats } from '../lib/incident'
 import { ErrorBox } from '../components/shared'
 import UploadButtons from '../components/drive/UploadButtons'
@@ -14,10 +16,11 @@ import SystemHealth, { useSystemOverview } from '../components/SystemHealth'
 import HomeChat from '../reader/HomeChat'
 import { useAuth } from '../store/auth'
 import CeoHome from './CeoHome'
-import AdminOverview from '../components/overview/AdminOverview'
+import AdminOverview, { QuickBar } from '../components/overview/AdminOverview'
 import TodoList, { type Todo } from '../components/overview/TodoList'
 import { MyPathBlock } from '../components/onboarding/MyPathBlock'
-import { ACK_CHANGED, myPendingAcks, type PendingAck } from '../lib/docControl'
+import { type ControlledRow } from '../lib/docControl'
+import { SponsorValue } from '../components/overview/HomeBlocks'
 
 type Tone = 'bad' | 'warn'
 interface KpiVal { numerator: number; denominator: number; value: number | null; target: number }
@@ -51,7 +54,13 @@ export default function Dashboard() {
 
 function ManagerHome() {
   const user = useAuth((s) => s.user)!
-  const report = can(user.role, 'report'); const write = can(user.role, 'write'); const moderate = can(user.role, 'moderate')
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', user.role, stage, adminPreview)
+  const incAllowed = isPathReleased('/incidents', user.role, stage, adminPreview)
+  const learnAllowed = isPathReleased('/lo-trinh', user.role, stage, adminPreview)
+  const report = can(user.role, 'report') && isPathReleased('/reports', user.role, stage, adminPreview)
+  const write = can(user.role, 'write'); const moderate = can(user.role, 'moderate')
   // Lãnh đạo (xem báo cáo, không soạn, không duyệt): trang chủ chỉ giữ số liệu hiệu quả; menu và quyền không đổi.
   // Vai trò lãnh đạo mới có đúng các quyền này sẽ tự vào nhánh này; bố cục nằm ở phần `leader ?` cuối tệp.
   const leader = report && !write && !moderate
@@ -65,14 +74,8 @@ function ManagerHome() {
   const [queue, setQueue] = useState<number | null>(null)
   const [rbDrafts, setRbDrafts] = useState<number | null>(null)
   const [tasks, setTasks] = useState<number | null>(null)
-  // Tài liệu kiểm soát mình chưa xác nhận đọc bản hiện hành (một dòng trong Việc cần xử lý; danh sách đầy đủ ở Việc của tôi)
-  const [acks, setAcks] = useState<PendingAck[] | null>(null)
-  useEffect(() => {
-    const load = () => myPendingAcks().then(setAcks).catch(() => setAcks([]))
-    void load()
-    window.addEventListener(ACK_CHANGED, load)
-    return () => window.removeEventListener(ACK_CHANGED, load)
-  }, [])
+  // Ba con số giá trị cho người bảo trợ / lãnh đạo: tài liệu chính thống, % ký đọc (nếu vai trò xem được danh mục kiểm soát)
+  const [ackPct, setAckPct] = useState<number | null | false>(null)
   const [kpi, setKpi] = useState<Kpi | null>(null)
   const [aiUse, setAiUse] = useState<AiUse | false | null>(null) // false: không tải được, chỉ làm trống ô chi phí AI
   // Lỗi tải số liệu: báo rõ thay vì hiện như thể "chưa có dữ liệu"
@@ -88,6 +91,11 @@ function ManagerHome() {
     if (report && !fromOverview) { setAiUse(null); get<AiUse>('/ai/usage').then(setAiUse).catch(() => setAiUse(false)) }
     if (leader) {
       get<Kpi>('/reports/kpi').then(setKpi).catch(fail)
+      if (!can(user.role, 'audit')) setAckPct(false) // người bảo trợ không có quyền xem danh mục kiểm soát: không gọi (tránh 403)
+      else get<{ items?: ControlledRow[] }>('/items/controlled').then((r) => {
+        const v = (r.items || []).map((x) => x.ack_pct ?? x.pct).filter((x): x is number => typeof x === 'number')
+        setAckPct(v.length ? v.reduce((a, b) => a + b, 0) / v.length : false)
+      }).catch(() => setAckPct(false))
       return
     }
     if (!fromOverview) {
@@ -115,36 +123,44 @@ function ManagerHome() {
     tone={aiRatio != null && aiRatio >= 0.8 ? 'warn' : undefined} note={leader && aiRatio != null ? `${Math.round(aiRatio * 100)}% ngân sách` : null} />
 
   // Thứ tự trong mảng là thứ tự ưu tiên; việc gấp được đưa lên đầu, tối đa MAX_TODOS dòng
-  const todos: Todo[] = [
+  const allTodos: Todo[] = [
     { key: 'inc', icon: <Siren size={18} />, label: 'Sự cố đang mở', value: openInc, urgent: fromOverview ? !!backlog?.incidents_unclaimed : !!inc?.open, to: '/incidents' },
-    { key: 'overdue', icon: <AlertTriangle size={18} />, label: 'Quá hạn kiểm tra lại', value: (fromOverview ? backlog?.items_overdue : stats?.overdue) ?? null, urgent: true, to: '/items?freshness=overdue' },
+    { key: 'overdue', icon: <AlertTriangle size={18} />, label: 'Quá hạn kiểm tra lại', value: (fromOverview ? backlog?.items_overdue : stats?.overdue) ?? null, urgent: true, to: '/kho-tri-thuc?kho=all&xem=ds&freshness=overdue' },
     ...(moderate ? [{ key: 'queue', icon: <ClipboardCheck size={18} />, label: 'Chờ bạn duyệt', value: fromOverview ? backlog?.review_pending ?? null : queue, urgent: false, to: '/reviews' }] : []),
-    { key: 'acks', icon: <BookCheck size={18} />, label: 'Cần xác nhận đã đọc', value: acks ? acks.length : null, urgent: false, to: acks?.length === 1 ? `/items/${acks[0].id}` : '/tasks', note: acks?.length === 1 ? acks[0].title : null },
     { key: 'tasks', icon: <CalendarClock size={18} />, label: 'Việc kiểm tra lại của tôi', value: tasks, urgent: false, to: '/tasks' },
-    ...(write ? [{ key: 'rb', icon: <FileEdit size={18} />, label: 'Quy trình chưa gửi duyệt', value: rbDrafts, urgent: false, to: '/items?type=runbook&status=draft' }] : []),
-    { key: 'soon', icon: <Clock size={18} />, label: 'Sắp đến hạn kiểm tra lại', value: dueSoon, urgent: false, to: '/items?freshness=due_soon' },
+    ...(write ? [{ key: 'rb', icon: <FileEdit size={18} />, label: 'Quy trình chưa gửi duyệt', value: rbDrafts, urgent: false, to: '/kho-tri-thuc?kho=all&xem=ds&type=runbook&status=draft' }] : []),
+    { key: 'soon', icon: <Clock size={18} />, label: 'Sắp đến hạn kiểm tra lại', value: dueSoon, urgent: false, to: '/kho-tri-thuc?kho=all&xem=ds&freshness=due_soon' },
   ]
+  const todos = allTodos.filter((t) => isPathReleased(t.to, user.role, stage, adminPreview))
 
   return (
     <div className="hm">
       <ErrorBox error={loadErr} onRetry={() => setReloadKey((k) => k + 1)} />
-      <h1 className="hm-hello">{greeting()}, {user.name.trim().split(/\s+/).slice(-1)[0] || user.name}</h1>
+      <h1 className="hm-hello">{greetingLine(user.name)}</h1>
 
-      {/* Lớp rd: ô hỏi dùng chung kiểu với giao diện Văn phòng */}
-      {can(user.role, 'ask') && <div className="rd hm-ask"><HomeChat manager /></div>}
-      {can(user.role, 'upload') && <div className="hm-upload"><UploadButtons /></div>}
+      {/* Ở Cấp độ 2+ hiện khung Hỏi đáp AI; ở Cấp độ 1 hiện thanh Tìm kiếm tài liệu & Tải tệp chuẩn */}
+      {can(user.role, 'ask') && aiAllowed ? (
+        <>
+          <div className="rd hm-ask"><HomeChat manager /></div>
+          {can(user.role, 'upload') && <div className="hm-upload"><UploadButtons /></div>}
+        </>
+      ) : (
+        <QuickBar />
+      )}
       {/* Tình trạng hệ thống đứng trước danh sách tệp chờ để Admin thấy ngay, không phải cuộn */}
       {overview && <SystemHealth data={sys.data} loading={sys.loading} failed={sys.failed} onRefresh={sys.refresh} />}
       {can(user.role, 'upload') && <div className="hm-upload"><MyPendingFiles /></div>}
-      {can(user.role, 'learn') && <MyPathBlock variant="admin" />}
+      {can(user.role, 'learn') && learnAllowed && <MyPathBlock variant="admin" />}
 
+      {leader && <SponsorValue />}
       {leader ? (
         <section className="hm-sec">
           <h2 className="hm-h">Hiệu quả vận hành</h2>
           <div className="hm-kpis">
-            <NumTile to="/incidents" label="Sự cố đang mở" value={count(openInc)} loading={!failed} />
-            <NumTile to="/incidents" label="Thời gian khắc phục sự cố" value={mttr == null ? null : fmtMinutes(mttr)} loading={!failed && !inc} tone={trend != null && trend > 0 ? 'warn' : undefined} note={trendText} />
-            {aiTile}
+            {ackPct !== false && <NumTile to="/tai-lieu-kiem-soat" label="Tài liệu bắt buộc đọc đã ký" value={ackPct === null ? null : pct(ackPct / 100)} loading={!failed && ackPct === null} />}
+            {incAllowed && <NumTile to="/incidents" label="Sự cố đang mở" value={count(openInc)} loading={!failed} />}
+            {incAllowed && <NumTile to="/incidents" label="Thời gian khắc phục sự cố" value={mttr == null ? null : fmtMinutes(mttr)} loading={!failed && !inc} tone={trend != null && trend > 0 ? 'warn' : undefined} note={trendText} />}
+            {aiAllowed && aiTile}
             <NumTile to="/reports" label={KPI_NAME.K5} value={kpi && rate(kpi.K5_weekly_active_users)} loading={!failed && !kpi} tone={kpi ? kpiTone(kpi.K5_weekly_active_users) : undefined} note={kpi && `Mục tiêu ${pct(kpi.K5_weekly_active_users.target)}`} />
             <NumTile to="/reports" label={KPI_NAME.K2} value={kpi && rate(kpi.K2_search_helpful)} loading={!failed && !kpi} tone={kpi ? kpiTone(kpi.K2_search_helpful) : undefined} note={kpi && `Mục tiêu ${pct(kpi.K2_search_helpful.target)}`} />
             <NumTile to="/reports?tab=fresh" label={KPI_NAME.K6} value={kpi && rate(kpi.K6_fresh_owned_items)} loading={!failed && !kpi} tone={kpi ? kpiTone(kpi.K6_fresh_owned_items) : undefined} note={kpi && `Mục tiêu ${pct(kpi.K6_fresh_owned_items.target)}`} />
@@ -156,9 +172,9 @@ function ManagerHome() {
         <section className="hm-sec" aria-label={fromOverview ? undefined : 'Số liệu nhìn nhanh'}>
           {!fromOverview && (
             <div className="hm-nums">
-              <NumTile to="/items?status=approved" label="Tài liệu đang dùng" value={count(stats?.approved)} loading={!failed} />
-              <NumTile to="/items?status=pending" label="Chờ duyệt" value={count(stats?.pending)} loading={!failed} />
-              <NumTile to="/incidents" label="Sự cố đang mở" value={count(openInc)} loading={!failed} />
+              <NumTile to="/kho-tri-thuc?kho=all&xem=ds&status=approved" label="Tài liệu đang dùng" value={count(stats?.approved)} loading={!failed} />
+              <NumTile to="/kho-tri-thuc?kho=all&xem=ds&status=pending" label="Chờ duyệt" value={count(stats?.pending)} loading={!failed} />
+              {incAllowed && <NumTile to="/incidents" label="Sự cố đang mở" value={count(openInc)} loading={!failed} />}
               {report && aiTile}
             </div>)}
           {report && (

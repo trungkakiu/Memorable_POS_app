@@ -1,19 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Copy, Eye, FileText, Plus, Save, Sparkles, Trash2, Wand2 } from 'lucide-react'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Copy, Eye, FileText, Plus, Save, Send, Sparkles, Trash2, Wand2 } from 'lucide-react'
 import { ApiError, get, post, put, UPLOAD_MB } from '../lib/api'
 import { RISK_LABEL, ROLE_LABEL, SENS_LABEL, SEVERITY_LABEL, TYPE_LABEL, todayStr } from '../lib/format'
 import { LEVELS, levelName } from '../lib/knowledgeLevel'
+import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
 import type { Attachment, ItemDetail, ItemType, PromptVar, Role, RunbookStep, Template } from '../lib/types'
 
 const ACK_ROLES: Role[] = ['reader', 'contributor', 'moderator', 'admin', 'ceo']
 import { runbookMissing, runbookMissingText } from '../lib/incident'
 import type { LocalFile } from '../lib/api'
+import { peekSopSource, stashSopSource } from '../components/upload/uploadApi'
 import { AttachmentGrid, PendingFiles, Uploader, uploadPending } from '../components/Attachments'
-import { Field, Modal, PageHeader, Pill } from '../components/ui'
+import { Field, Hint, Modal, PageHeader, Pill } from '../components/ui'
 import { ErrorBox, Loading, Md, Section, TagPicker, useBusy } from '../components/shared'
 import { useAuth } from '../store/auth'
 import { toast } from '../store/ui'
+import { reviewChanged } from '../lib/docControl'
+import { sopCompliance } from '../lib/sopCompliance'
+import type { Compliance } from '../lib/sopCompliance'
+import { ComplianceBar, jumpToSopField } from '../components/sop/ComplianceBar'
+import SopEditor from '../components/sop/SopEditor'
+import SopFlow from '../components/sop/SopFlow'
+import { blankSop, sopFromApi, sopToBody } from '../components/sop/sopModel'
+import type { SopDetail } from '../components/sop/sopModel'
 
 interface Form {
   type: ItemType; space_id: number | ''; title: string; summary: string; content: string
@@ -23,6 +33,8 @@ interface Form {
   usage_guide: string; example_input: string; example_output: string; limitations: string
   symptom: string; affected_system: string; severity_level: '' | 'low' | 'medium' | 'high' | 'critical'; prerequisites: string
   steps: RunbookStep[]; verification: string; rollback: string; contact_info: string
+  /** Quy trình chuẩn (type = sop) */
+  sop: SopDetail; sopFromFile: string[]
   confirm_masked: boolean; allow_duplicate: boolean; minor_edit: boolean
   require_ack: boolean; ack_roles: Role[] | null
   /** Đã có bản hiện hành: bản mới của tài liệu kiểm soát phải ghi "Thay đổi gì" */
@@ -32,7 +44,7 @@ const blank = (): Form => ({
   type: 'article', space_id: '', title: '', summary: '', content: '', risk_level: 'R2', sensitivity_level: 'internal', knowledge_level: '',
   effective_date: todayStr(), next_review_date: '', tags: [], change_note: '', purpose: '', model_used: '', variables: [], version_label: '',
   usage_guide: '', example_input: '', example_output: '', limitations: '', symptom: '', affected_system: '', severity_level: '', prerequisites: '',
-  steps: [{ action: '', expected: '', dangerous: false }], verification: '', rollback: '', contact_info: '',
+  steps: [{ action: '', expected: '', dangerous: false }], verification: '', rollback: '', contact_info: '', sop: blankSop(), sopFromFile: [],
   confirm_masked: false, allow_duplicate: false, minor_edit: false, require_ack: false, ack_roles: null, published: false,
 })
 const arr = <T,>(v: unknown): T[] => { if (Array.isArray(v)) return v as T[]; if (typeof v === 'string') { try { const x = JSON.parse(v); return Array.isArray(x) ? x : [] } catch { return [] } } return [] }
@@ -50,6 +62,7 @@ function fromDetail(d: ItemDetail): Form {
     symptom: s(x.symptom), affected_system: s(x.affected_system), severity_level: s(x.severity_level) as Form['severity_level'], prerequisites: s(x.prerequisites),
     steps: arr<RunbookStep>(x.steps).length ? arr<RunbookStep>(x.steps).map((st) => ({ action: s(st.action), expected: s(st.expected), dangerous: !!st.dangerous })) : b.steps,
     verification: s(x.verification), rollback: s(x.rollback), contact_info: s(x.contact_info),
+    sop: d.type === 'sop' ? sopFromApi(d.detail) : b.sop,
     published: !!d.current_version, require_ack: !!d.require_ack, ack_roles: Array.isArray(d.ack_roles) && d.ack_roles.length ? d.ack_roles : null,
   }
 }
@@ -74,19 +87,40 @@ function buildBody(f: Form, edit: boolean) {
       steps: f.steps.filter((st) => st.action.trim() && st.expected.trim()).map((st) => ({ action: st.action.trim(), expected: st.expected.trim(), dangerous: !!st.dangerous })),
     })
   }
-  if (edit) { if (f.minor_edit) o.minor_edit = true; o.require_ack = f.require_ack; o.ack_roles = f.require_ack && f.ack_roles?.length ? f.ack_roles : null } else { o.type = f.type; o.space_id = Number(f.space_id); if (f.allow_duplicate) o.allow_duplicate = true }
+  if (f.type === 'sop') {
+    delete o.content // nội dung của quy trình do máy chủ sinh từ các phần đã nhập
+    o.sop = sopToBody(f.sop)
+    o.summary = f.summary.trim() || undefined
+  }
+  o.require_ack = f.require_ack
+  o.ack_roles = f.require_ack && f.ack_roles?.length ? f.ack_roles : null
+  if (edit) { if (f.minor_edit) o.minor_edit = true } else { o.type = f.type; o.space_id = Number(f.space_id); if (f.allow_duplicate) o.allow_duplicate = true }
   return o
+}
+
+/** Tự động rút trích tóm tắt ngắn gọn từ nội dung (bỏ ký tự Markdown) để người dùng không phải gõ lại bằng tay. */
+function autoSummaryFromContent(content: string, fallbackTitle: string): string {
+  const clean = content
+    .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, ' ') // dòng gạch ngăn của bảng
+    .replace(/^\s*\|.*\|\s*$/gm, (row) => row.replace(/\|/g, ' ')) // dòng bảng: chỉ giữ chữ
+    .replace(/^#+\s+/gm, '')
+    .replace(/[*_`>|-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (clean.length >= 10) return clean.slice(0, 260)
+  return fallbackTitle.trim()
 }
 
 function validate(f: Form, edit: boolean) {
   const e: string[] = []
   if (f.title.trim().length < 3) e.push('Tiêu đề tối thiểu 3 ký tự')
   if (!edit && !f.space_id) e.push('Chọn lĩnh vực')
-  if ((f.type === 'document' || f.type === 'article') && !f.summary.trim()) e.push('Tài liệu/bài viết bắt buộc có tóm tắt')
+  if ((f.type === 'document' || f.type === 'article') && !f.summary.trim() && !f.content.trim()) e.push('Tài liệu/bài viết cần có tóm tắt hoặc nội dung')
   if (f.type === 'article' && f.content.trim().length < 50) e.push('Bài viết cần nội dung tối thiểu 50 ký tự')
+  if (f.type === 'sop' && edit && !f.change_note.trim() && f.published) e.push('Sửa quy trình đã duyệt: ghi rõ “Thay đổi gì” để người duyệt biết điểm khác')
   if (f.type === 'prompt' && f.risk_level === 'R1') e.push('Câu lệnh AI phải có ít nhất 1 người duyệt')
   if (f.type === 'prompt' && edit && !f.change_note.trim()) e.push('Sửa câu lệnh AI bắt buộc có ghi chú thay đổi')
-  if (edit && f.require_ack && f.ack_roles && !f.ack_roles.length) e.push('Chọn ít nhất một vai trò cần đọc')
+  if (f.require_ack && f.ack_roles && !f.ack_roles.length) e.push('Chọn ít nhất một vai trò cần đọc')
   if (edit && f.require_ack && f.published && (f.change_note.trim().length < 5 || ['Updated', 'Minor edit', 'Initial version'].includes(f.change_note.trim()))) e.push('Tài liệu bắt buộc xác nhận đã đọc: ghi rõ “Thay đổi gì” (ít nhất 5 ký tự)')
   if (f.type === 'runbook') runbookMissing(f).filter((k) => k !== 'title').forEach((k) => e.push(runbookMissingText(k)))
   return e
@@ -96,12 +130,27 @@ export default function ItemForm() {
   const { id } = useParams()
   const edit = !!id
   const nav = useNavigate()
-  const { spaces, tags } = useAuth()
-  // ?type=runbook (từ trang Nhập hướng dẫn xử lý sự cố): mở sẵn đúng loại nội dung
+  const { user, spaces, tags } = useAuth()
+  const stage = useReleaseStage((s) => s.stage)
+  const adminPreview = useReleaseStage((s) => s.adminPreview)
+  const aiAllowed = isPathReleased('/ai', user?.role, stage, adminPreview)
+  // ?type=runbook hoặc ?title=...&summary=... (từ trang Chỉ đạo của CEO): mở sẵn đúng nội dung không cần gõ lại
   const [sp] = useSearchParams()
+  const loc = useLocation()
+  const sopImport = (loc.state as { sopImport?: { title: string; detail: SopDetail; filled: string[] } } | null)?.sopImport
   const preType = sp.get('type')
+  const preTitle = sp.get('title') || ''
+  const preSummary = sp.get('summary') || ''
   const resubmit = edit && sp.get('resubmit') === '1' // từ nút "Sửa và gửi lại" của mục bị từ chối
-  const [f, setF] = useState<Form>(() => ({ ...blank(), ...(preType && ['article', 'document', 'prompt', 'runbook'].includes(preType) ? { type: preType as Form['type'] } : {}) }))
+  const [f, setF] = useState<Form>(() => ({
+    ...blank(),
+    ...(preType && ['article', 'document', 'prompt', 'runbook', 'sop'].includes(preType) ? { type: preType as Form['type'] } : {}),
+    ...(preTitle ? { title: preTitle, type: 'document' as const } : {}),
+    ...(preSummary ? { summary: preSummary } : {}),
+    ...(sopImport ? (() => { const d = sopFromApi(sopImport.detail); if (d.steps.length < 2) d.steps = [...d.steps, ...blankSop().steps].slice(0, Math.max(2, d.steps.length)); return { type: 'sop' as const, sop: d, sopFromFile: sopImport.filled || [], title: sopImport.title || '', summary: d.purpose.slice(0, 300) } })() : {}),
+  }))
+  const [sopStep, setSopStep] = useState<2 | 3>(2)
+  const [dupHit, setDupHit] = useState(false)
   const [loading, setLoading] = useState(edit)
   const [err, setErr] = useState<ApiError | null>(null)
   const [templates, setTemplates] = useState<Template[]>([])
@@ -111,7 +160,10 @@ export default function ItemForm() {
   const { busy, run } = useBusy()
   const [formErr, setFormErr] = useState<string[]>([])
   const [serverHint, setServerHint] = useState('')
-  const [pending, setPending] = useState<LocalFile[]>([])
+  const [similarItems, setSimilarItems] = useState<{ id: number; title: string }[]>([])
+  useEffect(() => { if (dupHit || serverHint) window.setTimeout(() => document.querySelector('.wiz-err')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50) }, [dupHit, serverHint])
+  const [pending, setPending] = useState<LocalFile[]>(() => { const src = sopImport ? peekSopSource() : null; return src ? [src] : [] })
+  const [lockedPending, setLockedPending] = useState(false) // bài đang chờ duyệt: khóa sửa, phải rút về nháp
   const [atts, setAtts] = useState<Attachment[]>([])
   const reloadAtts = () => get<Attachment[]>(`/items/${id}/attachments`).then(setAtts).catch(() => undefined)
 
@@ -119,35 +171,49 @@ export default function ItemForm() {
   useEffect(() => { get<Template[]>('/templates').then(setTemplates).catch(() => undefined) }, [])
   useEffect(() => {
     if (!id) return
-    get<ItemDetail>(`/items/${id}`).then((d) => { setF(fromDetail(d)); setAtts(d.attachments || []) }).catch((e) => setErr(e)).finally(() => setLoading(false))
+    get<ItemDetail>(`/items/${id}`).then((d) => { setF(fromDetail(d)); setAtts(d.attachments || []); setLockedPending(d.status === 'pending') }).catch((e) => setErr(e)).finally(() => setLoading(false))
   }, [id])
   useEffect(() => { if (!edit && !f.space_id && spaces[0]) up('space_id', spaces[0].id) }, [spaces]) // eslint-disable-line
   useEffect(() => { if ((f.type === 'prompt' || f.type === 'runbook') && f.risk_level === 'R1') up('risk_level', 'R2') }, [f.type]) // eslint-disable-line
-
+  const comp: Compliance | null = useMemo(() => (f.type === 'sop' ? sopCompliance(f.sop) : null), [f.type, f.sop])
   const aiPayload = useMemo(() => ({ ...(edit ? { item_id: Number(id) } : {}), type: f.type, title: f.title || undefined, summary: f.summary || undefined, content: f.content || undefined }), [f.type, f.title, f.summary, f.content, id, edit])
 
-  async function saveWithHints() {
-    const errs = validate(f, edit); setFormErr(errs); setServerHint('')
+  async function saveWithHints(submitNow = false, allowDup = false) {
+    const nextForm: Form = (!f.summary.trim() && (f.type === 'document' || f.type === 'article') && (f.content.trim() || f.title.trim()))
+      ? { ...f, summary: autoSummaryFromContent(f.content, f.title) }
+      : (!f.summary.trim() && f.type === 'sop' && f.sop.purpose.trim()) ? { ...f, summary: f.sop.purpose.replace(/\s+/g, ' ').trim().slice(0, 300) } : f
+    if (nextForm !== f) setF(nextForm)
+    const errs = validate(nextForm, edit); setFormErr(errs); setServerHint(''); setDupHit(false); setSimilarItems([])
     if (errs.length) return toast.warn(errs[0])
     try {
-      const body = buildBody(f, edit)
+      const body = buildBody(allowDup ? { ...nextForm, allow_duplicate: true } : nextForm, edit)
       const r = edit ? await put<{ id: number }>(`/items/${id}`, body) : await post<{ id: number; warnings?: string[] }>('/items', body)
-      toast.ok(edit ? 'Đã lưu — tạo phiên bản mới' : 'Đã tạo tài liệu (trạng thái nháp)')
+      const targetId = edit ? Number(id) : (r as { id: number }).id
+      toast.ok(edit ? 'Đã lưu thay đổi' : 'Đã lưu')
       if (!edit && pending.length) {
-        const u = await uploadPending((r as { id: number }).id, pending, f.confirm_masked)
+        const u = await uploadPending(targetId, pending, nextForm.confirm_masked)
+        stashSopSource(null)
         if (u.ok) toast.ok(`Đã tải lên ${u.ok} tệp đính kèm`)
         if (u.errors.length) toast.warn(`Một số tệp chưa tải được — thêm lại ở tab Tệp: ${u.errors.join(' · ')}`)
       }
       const w = (r as { warnings?: string[] }).warnings
       if (w?.length) toast.warn(w.join(' · '))
-      if (resubmit) {
-        try { await post(`/items/${id}/submit`, {}); toast.ok('Đã gửi duyệt lại') } catch (e2) { toast.warn(`Đã lưu nhưng chưa gửi duyệt được: ${e2 instanceof ApiError ? e2.full : (e2 as Error).message}. Bấm "Gửi duyệt" ở trang mục.`) }
+      if (resubmit || submitNow) {
+        try { await post(`/items/${targetId}/submit`, {}); toast.ok(resubmit ? 'Đã gửi duyệt lại' : 'Đã tạo và gửi duyệt ngay') } catch (e2) { if (e2 instanceof ApiError && e2.code === 'sop_incomplete') { toast.warn('Đã lưu nháp. Quy trình còn thiếu phần bắt buộc nên chưa gửi duyệt được — bổ sung rồi gửi lại.'); nav(`/items/${targetId}/edit`); return }
+          toast.warn(`Đã lưu nhưng chưa gửi duyệt được: ${e2 instanceof ApiError ? e2.full : (e2 as Error).message}. Bấm "Gửi duyệt" ở trang mục.`) }
       }
-      nav(`/items/${edit ? id : r.id}`)
+      nav(`/items/${targetId}`)
     } catch (e) {
       const m = e instanceof ApiError ? e.full : (e as Error).message
+      if (e instanceof ApiError && e.status === 409 && f.type === 'sop' && /Mã quy trình/.test(m)) { setServerHint(m); toast.error('Mã quy trình này đã được dùng. Hãy đổi mã khác.'); jumpToSopField('code'); return }
+      if (e instanceof ApiError && e.code === 'item_pending_review') { setLockedPending(true); return }
+      if (e instanceof ApiError && e.status === 409 && /Similar items|allow_duplicate/i.test(m)) { setDupHit(true); setServerHint(m); setSimilarItems(e.similar || []); return }
       setServerHint(m); toast.error(m)
     }
+  }
+  async function withdrawToDraft() {
+    const r = await run(() => post(`/items/${id}/withdraw`, {}), 'Đã rút về nháp, bạn có thể sửa')
+    if (r !== undefined) { setLockedPending(false); reviewChanged() }
   }
 
   async function askSuggest() { const r = await run(() => post('/ai/suggest', aiPayload)); if (r) setSugg(r) }
@@ -164,13 +230,101 @@ export default function ItemForm() {
   if (loading) return <Loading />
   if (err) return <ErrorBox error={err} />
   const T = f.type
+  if (edit && lockedPending) {
+    return (
+      <div className="flex flex-col gap-4 max-w-[720px]">
+        <PageHeader title={`Sửa tài liệu #${id}`} subtitle="Bài đang chờ duyệt nên tạm khóa sửa" />
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-5 flex flex-col gap-3" role="alert">
+          <div className="font-extrabold text-amber-900">Bài đang chờ duyệt, chưa sửa được</div>
+          <p className="m-0 text-sm text-amber-900">Người duyệt đang xem đúng bản này, nên bài bị khóa để họ không duyệt nhầm bản đã đổi. Muốn sửa, hãy rút về nháp; sửa xong gửi duyệt lại.</p>
+          <div className="flex gap-2 flex-wrap"><button className="btn" disabled={busy} onClick={() => void withdrawToDraft()}>Rút về nháp để sửa</button><button className="btn outline" onClick={() => nav(`/items/${id}`)}>Quay lại bài</button></div>
+        </div>
+      </div>)
+  }
+
+  const optionsBlock = (
+    <details className="sopg-blk" id="sop-field-options">
+      <summary>Tùy chọn ▾</summary>
+      <div className="sopg-b">
+        <div className="grid md:grid-cols-2 gap-3">
+          <Field label="Lĩnh vực"><select className="select" value={f.space_id} disabled={edit} onChange={(e) => up('space_id', Number(e.target.value))}>
+            <option value="">Chọn</option>{spaces.map((sp) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}</select></Field>
+          <Field label="Mức duyệt" hint="Quyết định số người duyệt"><select className="select" value={f.risk_level} onChange={(e) => up('risk_level', e.target.value as Form['risk_level'])}>
+            {Object.entries(RISK_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Độ nhạy cảm" hint="Hạn chế = không gửi cho AI"><select className="select" value={f.sensitivity_level} onChange={(e) => up('sensitivity_level', e.target.value as Form['sensitivity_level'])}>
+            {Object.entries(SENS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Cấp kiến thức" hint="Người dưới cấp này không xem được và AI không dùng để trả lời họ"><select className="select" value={f.knowledge_level} onChange={(e) => up('knowledge_level', e.target.value === '' ? '' : Number(e.target.value))}>
+            <option value="">Theo lĩnh vực{f.space_id !== '' ? ` (${levelName(spaces.find((sp) => sp.id === f.space_id)?.default_knowledge_level ?? 1)})` : ''}</option>{LEVELS.map((l) => <option key={l} value={l}>{levelName(l)}</option>)}</select></Field>
+          <Field label="Ngày hiệu lực"><input type="date" className="input" value={f.effective_date} onChange={(e) => up('effective_date', e.target.value)} /></Field>
+          <Field label="Kiểm tra lại" hint="Bỏ trống = mặc định theo loại"><input type="date" className="input" value={f.next_review_date} onChange={(e) => up('next_review_date', e.target.value)} /></Field>
+          <Field label={edit ? (f.require_ack && f.published ? 'Thay đổi gì *' : 'Ghi chú thay đổi') : 'Ghi chú'} className="md:col-span-2"><input className="input" maxLength={1000} value={f.change_note} onChange={(e) => up('change_note', e.target.value)} placeholder="Đã sửa gì" /></Field>
+        </div>
+        <label className="check"><input type="checkbox" checked={f.require_ack} onChange={(e) => up('require_ack', e.target.checked)} />Bắt buộc đọc<Hint text="Khi được duyệt, nhân viên thuộc đối tượng phải mở đọc và bấm “Tôi đã đọc”. Dùng cho SOP, HACCP, ISO." /></label>
+        {f.require_ack && (
+          <div className="ack-ctl-who">
+            <label className="check text-sm"><input type="radio" name="ack-who" checked={!f.ack_roles} onChange={() => up('ack_roles', null)} />Mọi người</label>
+            <label className="check text-sm"><input type="radio" name="ack-who" checked={!!f.ack_roles} onChange={() => up('ack_roles', f.ack_roles ?? ['reader', 'contributor'])} />Một số vai</label>
+            {f.ack_roles && <div className="flex gap-x-4 gap-y-2 flex-wrap pl-6">{ACK_ROLES.map((r) => (
+              <label key={r} className="check text-sm"><input type="checkbox" checked={f.ack_roles!.includes(r)} onChange={(e) => up('ack_roles', e.target.checked ? [...f.ack_roles!, r] : f.ack_roles!.filter((x) => x !== r))} />{ROLE_LABEL[r]}</label>))}</div>}
+          </div>)}
+        <Field label="Thẻ"><TagPicker all={tags} value={f.tags} onChange={(v) => up('tags', v)} /></Field>
+        <label className="check"><input type="checkbox" checked={f.confirm_masked} onChange={(e) => up('confirm_masked', e.target.checked)} />Đã che thông tin nhạy cảm</label>
+        {edit && <label className="check"><input type="checkbox" checked={f.minor_edit} onChange={(e) => up('minor_edit', e.target.checked)} />Sửa nhỏ, khỏi duyệt lại</label>}
+      </div>
+    </details>)
+  const sopBlocked = !!comp && !comp.ready && (!edit || resubmit)
+  if (T === 'sop') {
+    const step = edit ? 2 : sopStep
+    return (
+      <div className="flex flex-col gap-3 max-w-[900px] w-full">
+        <PageHeader title={edit ? 'Sửa quy trình' : 'Soạn quy trình'} />
+        {!edit && (
+          <ol className="wiz-dots" aria-label="Các bước">
+            <li className="done"><i />Chọn cách</li><li className={step === 2 ? 'on' : 'done'}><i />Soạn</li><li className={step === 3 ? 'on' : ''}><i />Xem lại</li>
+          </ol>)}
+        {(formErr.length > 0 || serverHint) && (
+          <div className="wiz-err" role="alert">
+            {formErr.length > 0 && <ul className="m-0 pl-5">{formErr.map((x) => <li key={x}>{x}</li>)}</ul>}
+            {serverHint && <div>{dupHit ? <>Đã có mục tên gần giống{similarItems.length > 0 && <>: {similarItems.slice(0, 3).map((s, i) => <span key={s.id}>{i > 0 && ', '}<a href={`#/items/${s.id}`} target="_blank" rel="noreferrer" className="underline font-bold">{s.title}</a></span>)}</>}.</> : serverHint}{dupHit && <> <button type="button" className="btn outline sm" style={{ minHeight: 44 }} disabled={busy} onClick={() => void saveWithHints(true, true)}>Vẫn gửi</button></>}</div>}
+          </div>)}
+        {comp && <ComplianceBar c={comp} onJump={(field) => { if (step === 3) { setSopStep(2); window.setTimeout(() => jumpToSopField(field), 120) } else jumpToSopField(field) }} />}
+        {step === 2 && (
+          <SopEditor value={f.sop} onChange={(d) => up('sop', d)} fromFile={new Set(f.sopFromFile)} title={f.title} onTitle={(t) => up('title', t)} extra={<>{optionsBlock}
+            {edit && <details className="sopg-blk"><summary>{`Tệp đính kèm (${atts.length})`}</summary><div className="sopg-b">
+              <Uploader itemId={Number(id)} compact onUploaded={reloadAtts} />
+              <AttachmentGrid atts={atts} canWrite onChange={reloadAtts} onInsert={() => undefined} /></div></details>}</>} />)}
+        {step === 3 && (
+          <div className="sopg-review">
+            <div className="text-lg font-extrabold">{f.title || 'Chưa đặt tên'}{f.sop.code && <small className="text-muted font-bold"> · {f.sop.code}</small>}</div>
+            <SopFlow detail={f.sop} />
+          </div>)}
+        <div className="sopg-bar">
+          {step === 3
+            ? <>
+              <button className="btn outline" onClick={() => setSopStep(2)}>Quay lại</button>
+              <span className="flex-1" />
+              {sopBlocked && comp && <span className="text-sm text-amber-800 font-bold" role="status">Còn thiếu: {comp.missing.map((m) => m.label).join(', ')}</span>}
+              <button className="btn outline" disabled={busy} onClick={() => void saveWithHints(false)}><Save size={16} />Lưu nháp</button>
+              <button className="btn" disabled={busy || sopBlocked} title={sopBlocked && comp ? `Còn thiếu: ${comp.missing.map((m) => m.label).join(', ')}` : undefined} onClick={() => void saveWithHints(true)}><Send size={16} />Gửi duyệt</button>
+            </>
+            : <>
+              <button className="btn outline" onClick={() => nav(-1)}>Hủy</button>
+              <span className="flex-1" />
+              {edit
+                ? <button className="btn" disabled={busy || sopBlocked} onClick={() => void saveWithHints(false)}><Save size={16} />{resubmit ? 'Lưu, gửi lại' : 'Lưu'}</button>
+                : <button className="btn" onClick={() => { setFormErr([]); setSopStep(3) }}>Tiếp</button>}
+            </>}
+        </div>
+      </div>)
+  }
 
   return (
     <div className="flex flex-col gap-5 max-w-[1200px]">
-      <PageHeader title={edit ? `Sửa tài liệu #${id}` : 'Tạo tài liệu mới'} subtitle={edit ? 'Mỗi lần lưu tạo một phiên bản mới; mục đã duyệt sẽ quay lại luồng duyệt' : 'Mục mới ở trạng thái nháp; vào chi tiết để gửi duyệt'}
+      <PageHeader title={edit ? `Sửa ${TYPE_LABEL[T] || 'tài liệu'}` : `Soạn ${(TYPE_LABEL[T] || 'tài liệu').toLowerCase()}`}
         actions={<>
           <button className="btn outline" onClick={() => nav(-1)}>Hủy</button>
-          <button className="btn" disabled={busy} onClick={saveWithHints}><Save size={16} />{resubmit ? 'Lưu và gửi duyệt lại' : edit ? 'Lưu thay đổi' : 'Tạo tài liệu'}</button>
+          {!edit && <button className="btn outline" disabled={busy} onClick={() => void saveWithHints(false)}><Save size={16} />Lưu nháp</button>}
+          <button className="btn" disabled={busy} onClick={() => void saveWithHints(!edit)}>{!edit ? <Send size={16} /> : <Save size={16} />}{resubmit ? 'Lưu, gửi lại' : edit ? 'Lưu' : 'Gửi duyệt'}</button>
         </>} />
       {(formErr.length > 0 || serverHint) && (
         <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 p-4 text-sm">
@@ -179,11 +333,13 @@ export default function ItemForm() {
         </div>
       )}
 
+      <div className="contents">
+      <div className="flex flex-col gap-5 min-w-0">
       <Section title="Thông tin chung">
         <div className="grid md:grid-cols-4 gap-4">
-          <Field label="Loại nội dung" className="md:col-span-1">
+          {(edit || !preType) && <Field label="Loại" className="md:col-span-1">
             <select className="select" value={f.type} disabled={edit} onChange={(e) => up('type', e.target.value as ItemType)}>
-              {Object.entries(TYPE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+              {Object.entries(TYPE_LABEL).filter(([v]) => v !== 'sop' && (v !== 'prompt' || aiAllowed)).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>}
           <Field label="Lĩnh vực" className="md:col-span-1">
             <select className="select" value={f.space_id} disabled={edit} onChange={(e) => up('space_id', Number(e.target.value))}>
               <option value="">— Chọn —</option>{spaces.map((sp) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}</select></Field>
@@ -195,31 +351,37 @@ export default function ItemForm() {
             <option value="">Theo lĩnh vực{f.space_id !== '' ? ` (${levelName(spaces.find((sp) => sp.id === f.space_id)?.default_knowledge_level ?? 1)})` : ''}</option>{LEVELS.map((l) => <option key={l} value={l}>{levelName(l)}</option>)}</select></Field>
           <Field label="Tiêu đề *" className="md:col-span-4" hint="Nên theo quy ước “Hệ thống hoặc chủ đề: việc cần làm hoặc triệu chứng”">
             <input className="input" value={f.title} maxLength={255} onChange={(e) => up('title', e.target.value)} placeholder="Cổng thanh toán: lỗi timeout khi gọi bên thứ ba" /></Field>
-          <Field label={`Tóm tắt${T === 'document' || T === 'article' ? ' *' : ''}`} className="md:col-span-4" hint="1–3 câu, hiện trong kết quả tìm kiếm">
-            <textarea className="textarea" rows={2} maxLength={2000} value={f.summary} onChange={(e) => up('summary', e.target.value)} /></Field>
+          <Field label="Tóm tắt" className="md:col-span-4" hint="Để trống, hệ thống tự rút từ nội dung bên dưới">
+            <div className="flex flex-col gap-1.5">
+              <textarea className="textarea" rows={2} maxLength={2000} value={f.summary} onChange={(e) => up('summary', e.target.value)} placeholder="1–3 câu" />
+              {f.content.trim().length > 10 && (
+                <div><button type="button" className="btn ghost sm" onClick={() => up('summary', autoSummaryFromContent(f.content, f.title))}><Wand2 size={13} />Tự rút</button></div>
+              )}
+            </div>
+          </Field>
           <Field label="Ngày hiệu lực"><input type="date" className="input" value={f.effective_date} onChange={(e) => up('effective_date', e.target.value)} /></Field>
           <Field label="Hạn kiểm tra lại tiếp theo" hint="Bỏ trống = mặc định theo loại"><input type="date" className="input" value={f.next_review_date} onChange={(e) => up('next_review_date', e.target.value)} /></Field>
           <Field label={edit ? (f.require_ack && f.published ? 'Thay đổi gì *' : `Ghi chú thay đổi${T === 'prompt' ? ' *' : ''}`) : 'Ghi chú phiên bản'} className="md:col-span-2"
             hint={edit && f.require_ack && f.published ? 'Mọi người sẽ được báo đọc lại bản mới; ghi rõ điểm khác.' : undefined}>
             <input className="input" maxLength={1000} value={f.change_note} onChange={(e) => up('change_note', e.target.value)} placeholder="Đã sửa gì và vì sao" /></Field>
-          {edit && (
-            <div className="md:col-span-4 ack-ctl">
-              <label className="check"><input type="checkbox" checked={f.require_ack} onChange={(e) => up('require_ack', e.target.checked)} /><b>Bắt buộc xác nhận đã đọc</b></label>
-              <span className="text-xs text-muted">Mỗi khi bản mới được duyệt, người xem được tài liệu phải đọc và bấm “Tôi đã đọc”. Dùng cho quy trình HACCP, ISO.</span>
-              {f.require_ack && (
-                <div className="ack-ctl-who">
-                  <span className="text-xs font-bold text-muted">Ai cần đọc</span>
-                  <label className="check text-sm"><input type="radio" name="ack-who" checked={!f.ack_roles} onChange={() => up('ack_roles', null)} />Mọi người xem được tài liệu</label>
-                  <label className="check text-sm"><input type="radio" name="ack-who" checked={!!f.ack_roles} onChange={() => up('ack_roles', f.ack_roles ?? ['reader', 'contributor'])} />Chỉ một số vai trò</label>
-                  {f.ack_roles && <div className="flex gap-x-4 gap-y-2 flex-wrap pl-6">{ACK_ROLES.map((r) => (
-                    <label key={r} className="check text-sm"><input type="checkbox" checked={f.ack_roles!.includes(r)} onChange={(e) => up('ack_roles', e.target.checked ? [...f.ack_roles!, r] : f.ack_roles!.filter((x) => x !== r))} />{ROLE_LABEL[r]}</label>))}</div>}
-                </div>)}
-            </div>)}
+          <div className="md:col-span-4 ack-ctl">
+            <label className="check"><input type="checkbox" checked={f.require_ack} onChange={(e) => up('require_ack', e.target.checked)} /><b>Bắt buộc đọc</b><Hint text="Khi được duyệt, nhân viên thuộc đối tượng phải mở đọc và bấm “Tôi đã đọc”. Dùng cho quy trình SOP, HACCP, ISO." /></label>
+            
+            {f.require_ack && (
+              <div className="ack-ctl-who">
+                <span className="text-xs font-bold text-muted">Ai cần đọc</span>
+                <label className="check text-sm"><input type="radio" name="ack-who" checked={!f.ack_roles} onChange={() => up('ack_roles', null)} />Mọi người xem được tài liệu</label>
+                <label className="check text-sm"><input type="radio" name="ack-who" checked={!!f.ack_roles} onChange={() => up('ack_roles', f.ack_roles ?? ['reader', 'contributor'])} />Chỉ một số vai trò</label>
+                {f.ack_roles && <div className="flex gap-x-4 gap-y-2 flex-wrap pl-6">{ACK_ROLES.map((r) => (
+                  <label key={r} className="check text-sm"><input type="checkbox" checked={f.ack_roles!.includes(r)} onChange={(e) => up('ack_roles', e.target.checked ? [...f.ack_roles!, r] : f.ack_roles!.filter((x) => x !== r))} />{ROLE_LABEL[r]}</label>))}</div>}
+              </div>)}
+          </div>
         </div>
         <div className="mt-4"><Field label="Thẻ (tối đa 20)"><TagPicker all={tags} value={f.tags} onChange={(v) => up('tags', v)} /></Field></div>
       </Section>
 
-      <Section title={T === 'prompt' ? 'Nội dung câu lệnh (dùng {{ten_bien}})' : 'Nội dung (Markdown)'}
+
+      {<Section title={T === 'prompt' ? 'Nội dung câu lệnh (dùng {{ten_bien}})' : 'Nội dung (Markdown)'}
         right={<div className="flex gap-2 flex-wrap">
           {templates.length > 0 && (
             <select className="select !w-auto !py-1.5" value="" onChange={(e) => { const t = templates.find((x) => x.id === Number(e.target.value)); if (t) up('content', (f.content ? f.content + '\n\n' : '') + (t.content || '')) }}>
@@ -229,7 +391,7 @@ export default function ItemForm() {
         {preview ? <div className="min-h-[260px] border-[1.5px] border-line rounded-lg p-4"><Md>{f.content || '*Chưa có nội dung*'}</Md></div>
           : <textarea className="textarea font-mono text-[13px]" rows={14} maxLength={200000} value={f.content} onChange={(e) => up('content', e.target.value)} placeholder="## Triệu chứng&#10;..." />}
         <div className="text-xs text-muted mt-1 text-right">{f.content.length.toLocaleString('vi-VN')} / 200.000 ký tự</div>
-      </Section>
+      </Section>}
 
       {T === 'prompt' && (
         <Section title="Chi tiết prompt">
@@ -303,7 +465,7 @@ export default function ItemForm() {
       )}
 
       <Section title={edit ? `Tệp & ảnh đính kèm (${atts.length})` : 'Tệp & ảnh đính kèm'}
-        right={<span className="text-xs text-muted">Tối đa {UPLOAD_MB} MB/tệp · AI chỉ đọc txt, md, csv</span>}>
+        right={<Hint text={`Tối đa ${UPLOAD_MB} MB mỗi tệp. AI chỉ đọc txt, md, csv.`} />}>
         {edit ? (
           <div className="flex flex-col gap-4">
             <Uploader itemId={Number(id)} compact onUploaded={reloadAtts} />
@@ -312,18 +474,23 @@ export default function ItemForm() {
         ) : <PendingFiles files={pending} onChange={setPending} />}
       </Section>
 
-      <Section title="Trợ lý AI & tùy chọn nâng cao">
-        <div className="flex gap-3 flex-wrap mb-4">
-          <button className="btn outline" disabled={busy} onClick={askSuggest}><Sparkles size={15} />Gợi ý tóm tắt · thẻ · rủi ro</button>
-          <button className="btn outline" disabled={busy} onClick={askDups}><Copy size={15} />Phát hiện trùng / mâu thuẫn</button>
-          <span className="text-xs text-muted self-center">AI chỉ gợi ý nháp; mục “Hạn chế” không bao giờ được gửi cho AI.</span>
-        </div>
+      <Section title={aiAllowed ? 'Trợ lý AI & tùy chọn nâng cao' : 'Tùy chọn kiểm soát nâng cao'}>
+        {aiAllowed && (
+          <div className="flex gap-3 flex-wrap mb-4">
+            <button className="btn outline" disabled={busy} onClick={askSuggest}><Sparkles size={15} />Gợi ý tóm tắt · thẻ · rủi ro</button>
+            <button className="btn outline" disabled={busy} onClick={askDups}><Copy size={15} />Phát hiện trùng / mâu thuẫn</button>
+            <Hint text="AI chỉ gợi ý nháp; mục Hạn chế không bao giờ được gửi cho AI." />
+          </div>
+        )}
         <div className="flex gap-6 flex-wrap">
           <label className="check"><input type="checkbox" checked={f.confirm_masked} onChange={(e) => up('confirm_masked', e.target.checked)} />Tôi đã che các thông tin nhạy cảm (mật khẩu, số tài khoản…)</label>
           {!edit && <label className="check"><input type="checkbox" checked={f.allow_duplicate} onChange={(e) => up('allow_duplicate', e.target.checked)} />Vẫn tạo dù đã có bài tên gần giống</label>}
           {edit && <label className="check"><input type="checkbox" checked={f.minor_edit} onChange={(e) => up('minor_edit', e.target.checked)} />Chỉ sửa nhỏ (không cần duyệt lại)</label>}
         </div>
       </Section>
+
+      </div>
+      </div>
 
       {sugg && (
         <Modal title="Gợi ý từ AI" size="md" onClose={() => setSugg(null)} footer={<><button className="btn outline" onClick={() => setSugg(null)}>Bỏ qua</button><button className="btn" onClick={applySuggest}>Áp dụng</button></>}>

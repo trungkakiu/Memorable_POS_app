@@ -36,7 +36,7 @@ export const INSIGHT_NAME: Record<InsightKey, string> = {
 
 const docLines = (samples: DocSample[], note?: (s: DocSample) => string | undefined): SampleLine[] =>
   samples.map((s) => ({ key: `d${s.id}`, text: s.title, note: [s.space?.name, note?.(s)].filter(Boolean).join(' · '), to: `/items/${s.id}` }))
-const spaceTo = (s: SpaceRef | null) => (s ? `/items?space_id=${s.id}` : undefined)
+const spaceTo = (s: SpaceRef | null) => (s ? `/kho-tri-thuc?kho=all&xem=ds&space_id=${s.id}` : undefined)
 
 function build(key: InsightKey, d: Insights): Omit<Finding, 'key' | 'level' | 'count'> | null {
   switch (key) {

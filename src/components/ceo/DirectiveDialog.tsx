@@ -1,5 +1,5 @@
 // Hộp thoại giao Chỉ đạo dùng chung: mở trống hoặc điền sẵn từ decisions[].directive và các nút "Giao việc".
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiError, post, useGet } from '../../lib/api'
 import { addDays, ROLE_LABEL } from '../../lib/format'
 import { toast } from '../../store/ui'
@@ -12,7 +12,7 @@ export const vnDay = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { time
 const DEFAULT_DAYS = 7
 
 export const AssigneeOptions = ({ rows }: { rows: Assignee[] }) =>
-  <>{rows.map((a) => <option key={a.id} value={a.id}>{a.name} ({ROLE_LABEL[a.role] || a.role})</option>)}</>
+  <>{rows.map((a) => <option key={a.id} value={a.id}>{a.name} ({[a.group, ROLE_LABEL[a.role] || a.role].filter(Boolean).join(', ')})</option>)}</>
 
 export function DirectiveDialog({ preset, onClose, onDone }: { preset: DirectivePreset; onClose: () => void; onDone: (d: Directive) => void }) {
   const people = useGet<Assignee[]>('/executive/assignees')
@@ -23,6 +23,16 @@ export function DirectiveDialog({ preset, onClose, onDone }: { preset: Directive
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const rows = people.data ?? []
+  // Điện thoại: tiêu đề điền sẵn mà tự lấy tiêu điểm thì ô cuộn về cuối, mất phần đầu tiêu đề; chỉ tự focus khi ô trống hoặc màn hình rộng
+  const [autoFocusTitle] = useState(() => !preset.title || !(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches))
+  const titleRef = useRef<HTMLInputElement>(null)
+  // Máy tính: tiêu đề điền sẵn vẫn focus nhưng đặt con trỏ ở đầu để thấy phần đầu tiêu đề
+  useEffect(() => {
+    const el = titleRef.current
+    if (!el || !autoFocusTitle || !preset.title) return
+    const id = requestAnimationFrame(() => { try { el.setSelectionRange(0, 0); el.scrollLeft = 0 } catch { /* bỏ qua */ } })
+    return () => cancelAnimationFrame(id)
+  }, []) // eslint-disable-line
   // Người gợi ý chỉ được chọn sẵn khi còn trong danh sách người nhận hợp lệ
   const suggested = rows.some((a) => a.id === preset.suggested_assignee_id) ? String(preset.suggested_assignee_id) : ''
   const assignee = picked ?? suggested
@@ -50,7 +60,7 @@ export function DirectiveDialog({ preset, onClose, onDone }: { preset: Directive
       </>}>
       <div className="ceo-form">
         {err && <div className="ov-error" role="alert">{err}</div>}
-        <Field label="Tiêu đề"><input className="input" value={title} maxLength={255} autoFocus onChange={(e) => setTitle(e.target.value)} /></Field>
+        <Field label="Tiêu đề"><input ref={titleRef} className="input" value={title} maxLength={255} autoFocus={autoFocusTitle} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="Ghi chú"><textarea className="textarea" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <div className="ceo-form-2">
           <Field label="Người nhận">

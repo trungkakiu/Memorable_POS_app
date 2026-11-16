@@ -1,5 +1,6 @@
 import { PolicySelect } from '../components/Knowledge'
 import { MemoryPanel } from '../components/Memory'
+import { NotebookPanel } from '../components/Notebook'
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
@@ -14,9 +15,10 @@ import type { Agent, AgentConversation, AgentMemoryUse, AgentMessageRow, AgentPr
 import { Empty, Field, Modal, PageHeader, Pill, Seg } from '../components/ui'
 import { ErrorBox, Loading, Section, useBusy } from '../components/shared'
 import { Messages } from '../components/chat/Chat'
+import type { AiActionBrief } from '../lib/aiActions'
 import { useAiFeature } from '../components/AttachAi'
 import { useAuth } from '../store/auth'
-import { Msg, useChat } from '../store/chat'
+import { Msg, errText, useChat } from '../store/chat'
 import { confirmDialog, toast } from '../store/ui'
 
 const CAT_COLOR: Record<string, string> = { role: 'bg-violet-100 text-violet-800', style: 'bg-pink-100 text-pink-800', reasoning: 'bg-sky-100 text-sky-800', format: 'bg-amber-100 text-amber-800', quality: 'bg-green-100 text-green-800', task: 'bg-slate-200 text-slate-800' }
@@ -75,7 +77,7 @@ export function AgentList() {
       {loading && !data && <Loading />}
       {data && data.length === 0 && <Empty text={scope === 'team' ? 'Chưa có Agent nào được đồng nghiệp chia sẻ' : 'Bạn chưa có Agent nào — hãy tạo từ một mẫu dựng sẵn'} icon={<Bot size={36} strokeWidth={1.5} />} />}
       <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4">
-        {data?.map((a) => (
+        {data?.filter((a) => a.visibility !== 'company').map((a) => ( // trợ lý công ty do Admin quản lý ở trang riêng
           <div key={a.id} className={clsx('panel', !a.is_active && 'opacity-70')}>
             <div className="p-4 flex flex-col gap-3 flex-1">
               <div className="flex items-start gap-3">
@@ -177,6 +179,7 @@ export function AgentForm() {
   useEffect(() => {
     if (!id) return
     get<Agent>(`/agents/${id}`).then((a) => {
+      if (a.visibility === 'company') { nav('/tro-ly-chuyen-trach', { replace: true }); return } // trợ lý công ty sửa ở trang riêng của quản trị
       if (!a.is_mine) { toast.warn('Chỉ chủ Agent mới sửa được — hãy nhân bản'); nav('/agents', { replace: true }); return }
       setF({ name: a.name, description: a.description || '', skill_ids: a.skills.map((s) => s.id), custom_instructions: a.custom_instructions || '', knowledge_mode: a.knowledge_mode, model_tier: a.model_tier, visibility: a.visibility, source_policy: a.source_policy || '', use_memory: a.use_memory !== false, memory_scope: a.memory_scope || 'user' })
     }).catch((e) => setLoadErr(e)).finally(() => setLoaded(true))
@@ -310,13 +313,13 @@ export function AgentChat() {
     setQ(''); if (ta.current) ta.current.style.height = 'auto'
     setMsgs((m) => [...m, { id: ++mseq, role: 'user', text }]); setBusy(true)
     try {
-      const r = await post<{ conversation_id: number; answer: string; mode: KnowledgeMode; grounded: boolean; sources: never[]; consulted: number[]; tools_used: never[]; steps: number; warnings: string[]; model: string; cost_usd: number; memory?: AgentMemoryUse }>(`/agents/${aid}/chat`, { message: text.slice(0, 2000), ...(convId ? { conversation_id: convId } : {}) })
+      const r = await post<{ conversation_id: number; answer: string; mode: KnowledgeMode; grounded: boolean; sources: never[]; consulted: number[]; tools_used: never[]; steps: number; warnings: string[]; model: string; cost_usd: number; memory?: AgentMemoryUse; actions?: AiActionBrief[] }>(`/agents/${aid}/chat`, { message: text.slice(0, 2000), ...(convId ? { conversation_id: convId } : {}) })
       setConvId(r.conversation_id)
-      setMsgs((m) => [...m, { id: ++mseq, role: 'ai', text: r.answer, agentName: agent?.name, ans: { mode: r.mode as never, answer: r.answer, grounded: r.grounded, sources: r.sources, consulted: r.consulted, tools_used: r.tools_used, steps: r.steps, warnings: r.warnings, model: r.model, cost_usd: r.cost_usd, agentName: agent?.name, memory: r.memory } }])
+      setMsgs((m) => [...m, { id: ++mseq, role: 'ai', text: r.answer, agentName: agent?.name, ans: { mode: r.mode as never, answer: r.answer, grounded: r.grounded, sources: r.sources, consulted: r.consulted, tools_used: r.tools_used, steps: r.steps, warnings: r.warnings, model: r.model, cost_usd: r.cost_usd, agentName: agent?.name, memory: r.memory, actions: r.actions } }])
       convs.reload()
     } catch (e) {
       const er = e as ApiError
-      const m = er.status === 429 ? 'Đã hết hạn mức AI (10 yêu cầu mỗi phút, hạn mức ngày hoặc ngân sách tháng).' : er.status === 503 ? 'AI chưa bật hoặc tính năng Agent đang bị tắt.' : er.status === 409 ? (/đầy|full/i.test(er.message) ? 'Hội thoại đã đầy (200 tin) — hãy bắt đầu hội thoại mới.' : 'Agent đang tắt.') : er.status === 422 ? `Tin nhắn bị từ chối: ${er.full}` : errMsg(e)
+      const m = er.code ? errText(er.status, er.message, er) : er.status === 429 ? 'Bạn đã dùng hết lượt hỏi AI trong thời gian này, hoặc hệ thống đang bận. Bạn thử lại sau ít phút nhé.' : er.status === 503 ? 'AI chưa bật hoặc tính năng Agent đang bị tắt.' : er.status === 409 ? (/đầy|full/i.test(er.message) ? 'Hội thoại đã đầy (200 tin) — hãy bắt đầu hội thoại mới.' : 'Agent đang tắt.') : er.status === 422 ? `Tin nhắn bị từ chối: ${er.full}` : errMsg(e)
       if (er.status === 404) setConvId(null)
       setMsgs((x) => [...x, { id: ++mseq, role: 'ai', text: '', err: m, agentName: agent?.name }])
     } finally { setBusy(false) }
@@ -373,7 +376,7 @@ export function AgentChat() {
         </div>
         <div className="chat-panel !static !w-full !h-auto min-h-0 !animate-none" style={{ position: 'relative', inset: 'auto' }}>
           <div className="chat-body !p-5">
-            <Messages msgs={msgs} busy={busy} onPick={(t) => setQ(t)} onAsk={() => undefined} onOpenItem={(i) => nav(`/items/${i}`)} />
+            <Messages msgs={msgs} busy={busy} onPick={(t) => setQ(t)} onAsk={(t) => setQ(t)} onOpenItem={(i) => nav(`/items/${i}`)} />
             {msgs.length === 0 && !busy && <div className="text-center text-xs text-muted -mt-2">Agent tự tra cứu kho tri thức, đọc tài liệu và tệp đính kèm, xem ảnh/PDF theo quyền của bạn và trích nguồn <code>[doc:ID]</code>.</div>}
           </div>
           <div className="chat-foot">
@@ -409,7 +412,7 @@ function SummaryModal({ s, onClose }: { s: ConvSummary; onClose: () => void }) {
 // ====================================================================
 export function AgentMemoryPage() {
   const nav = useNavigate()
-  const [tab, setTab] = useState<'memory' | 'search'>('memory')
+  const [tab, setTab] = useState<'memory' | 'search' | 'notebook'>('memory')
   const { data: agents } = useGet<Agent[]>('/agents', { scope: 'mine' })
   const [q, setQ] = useState('')
   const [agentId, setAgentId] = useState('')
@@ -430,8 +433,8 @@ export function AgentMemoryPage() {
     <div className="flex flex-col gap-4">
       <AgentTabs />
       <PageHeader title="Trí nhớ và hội thoại" subtitle="Trí nhớ dài hạn được chắt lọc từ các cuộc trò chuyện với Agent. Chỉ bạn xem được; có thể sửa, ghim, xóa từng ký ức hoặc tìm lại hội thoại cũ theo nghĩa." />
-      <Seg value={tab} onChange={setTab} options={[{ value: 'memory', label: 'Trí nhớ dài hạn' }, { value: 'search', label: 'Tìm lại hội thoại và ký ức' }]} />
-      {tab === 'memory' ? <MemoryPanel agents={agents || []} /> : (
+      <Seg value={tab} onChange={setTab} options={[{ value: 'memory', label: 'Trí nhớ dài hạn' }, { value: 'notebook', label: 'Sổ tay của tôi' }, { value: 'search', label: 'Tìm lại hội thoại và ký ức' }]} />
+      {tab === 'notebook' ? <NotebookPanel /> : tab === 'memory' ? <MemoryPanel agents={agents || []} /> : (
         <div className="flex flex-col gap-4">
           <form className="card !p-4 grid md:grid-cols-[1fr_220px_auto] gap-3 items-end" onSubmit={(e) => { e.preventDefault(); void search() }}>
             <Field label="Nội dung cần tìm"><input className="input" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} placeholder="Hôm trước mình đã bàn gì về hạn mức chi?" /></Field>

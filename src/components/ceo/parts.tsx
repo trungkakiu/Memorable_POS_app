@@ -1,5 +1,5 @@
 // Phần dùng chung của Bàn điều hành: đầu trang, thẻ số, nhãn Ước tính, chân trang cách tính, thang điểm. Số null luôn hiện "Chưa đủ dữ liệu", không hiện 0.
-import { ReactNode } from 'react'
+import { createContext, ReactNode, useContext } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { ArrowDownRight, ArrowUpRight, Info, RefreshCw } from 'lucide-react'
@@ -34,14 +34,18 @@ export const Basis = ({ kind }: { kind: 'measured' | 'estimated' }) =>
   kind === 'estimated' ? <span className="ceo-basis estimated" title="Tính từ giả định ở trang Giá trị đầu tư">Ước tính</span> : null
 export const NoData = () => <span className="ceo-nodata">{NO_DATA}</span>
 
+/** Trang nằm trong một tab của trang lớn hơn (Tri thức công ty): bỏ tiêu đề trùng, chỉ giữ câu hỏi và nút điều khiển. */
+export const CeoEmbedded = createContext(false)
+
 // TODO(vòng sau): đổi sang PageHead dùng chung của khung khi đã có; giữ cùng bố cục tiêu đề + mô tả một dòng + điều khiển bên phải.
 export function CeoHead({ title, question, days, onDays, at, loading, onRefresh, actions }: {
   title: ReactNode; question?: string; days?: number; onDays?: (d: number) => void; at?: string | null; loading?: boolean; onRefresh?: () => void; actions?: ReactNode
 }) {
+  const embedded = useContext(CeoEmbedded)
   return (
-    <div className="ceo-head">
+    <div className={clsx('ceo-head', embedded && 'embedded')}>
       <div className="ceo-head-t">
-        <h1>{title}</h1>
+        {!embedded && <h1>{title}</h1>}
         {question && <p className="ceo-q">{question}</p>}
       </div>
       <div className="ceo-head-c">
@@ -61,7 +65,7 @@ export function CeoFoot({ children }: { children?: ReactNode }) {
   return (
     <p className="ceo-foot">
       <Info size={14} aria-hidden />
-      <span>{children ?? <>Số đếm trực tiếp từ dữ liệu của hệ thống. Số có nhãn Ước tính dựa trên giả định, xem cách tính ở <Link to="/gia-tri">Giá trị đầu tư</Link>.</>}</span>
+      <span>{children ?? <>Số đếm trực tiếp từ dữ liệu của hệ thống. Số có nhãn Ước tính dựa trên giả định, xem cách tính ở <Link to="/tri-thuc?tab=gia-tri">Giá trị đầu tư</Link>.</>}</span>
     </p>)
 }
 

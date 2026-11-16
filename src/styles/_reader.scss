@@ -40,8 +40,8 @@
   .rd-sub { color: $muted; margin: 0 0 16px; font-size: .95em; }
   .rd-card { background: #fff; border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-card; transition: transform .15s, box-shadow .15s, border-color .15s;
     &.click { cursor: pointer; text-align: left; font-family: inherit; color: inherit; &:hover { transform: translateY(-3px); border-color: $brand-line; box-shadow: 0 18px 30px -18px rgba(98, 40, 200, .5); } &:active { transform: none; } } }
-  .rd-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 26px; border: 2px solid transparent; border-radius: $r-md; font-weight: 800; font-size: 1em; cursor: pointer; font-family: inherit; background: $gradient; color: #fff; box-shadow: 0 8px 16px -10px rgba(98, 40, 200, .9); transition: all .15s;
-    &:hover:not(:disabled) { filter: brightness(1.07); } &:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
+  .rd-btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 26px; border: 2px solid transparent; border-radius: $r-md; font-weight: 800; font-size: 1em; cursor: pointer; font-family: inherit; background: $brand-dark; color: #fff; box-shadow: 0 8px 16px -10px rgba(98, 40, 200, .9); transition: all .15s;
+    &:hover:not(:disabled) { filter: brightness(1.12); } &:disabled { opacity: .5; cursor: not-allowed; box-shadow: none; }
     &.secondary { background: #fff; color: $brand-dark; border-color: $brand-line; box-shadow: none; &:hover:not(:disabled) { background: $brand-soft; border-color: $brand; filter: none; } }
     &.good { background: $success; box-shadow: 0 8px 16px -10px rgba(18, 161, 80, .9); } &.warn { background: #d97706; box-shadow: none; } &.bad { background: $danger; box-shadow: none; }
     &.sm { min-height: 40px; padding: 0 16px; font-size: .9em; } &.block { width: 100%; } &.lg { min-height: 58px; font-size: 1.1em; padding: 0 34px; } }
@@ -203,4 +203,15 @@
   .rd .rd-paper.rd-read { padding: 18px 14px; gap: 18px; border-radius: $r-md; }
   .rd .rd-read h1.doc { font-size: 1.6em; }
   .rd .rd-topics button { min-height: 32px; }
+}
+
+// Trang chủ người đọc khi chưa trò chuyện: khối hỏi đặt giữa màn hình, ô hỏi vừa phải (không kéo cao ô trống)
+@media (min-width: 768px) {
+  .rd .rd-home:has(.hc:not(.active)) { min-height: calc(100dvh - 76px - 160px); justify-content: center; padding-bottom: 6vh; }
+  .rd .rd-home:has(.hc:not(.active)) .rd-home-title { font-size: 2.1em; text-align: center; margin-bottom: 6px; }
+  .rd .rd-home:has(.hc:not(.active)) .rd-home-chips { justify-content: center; text-align: center; }
+  .rd .rd-home:has(.hc:not(.active)) .fc-box textarea { min-height: 120px; font-size: 1.06em; padding: 18px 22px 8px; }
+}
+@media (max-width: 767px) {
+  .rd .rd-home:has(.hc:not(.active)) .fc-box textarea { min-height: 112px; }
 }

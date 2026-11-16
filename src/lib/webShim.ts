@@ -94,13 +94,17 @@ export function installWebShim() {
         if (body !== undefined && body !== null) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
         const res = await doFetch(apiUrl(path, query), { method, headers, body: payload })
         const text = await res.text(); const json = parseJson(text)
-        return ok({ status: res.status, ok: res.ok, json, text: json ? undefined : text.slice(0, 2000) })
+        const ra = Number(res.headers.get('retry-after')); const reset = Number(res.headers.get('ratelimit-reset'))
+        return ok({ status: res.status, ok: res.ok, json, text: json ? undefined : text.slice(0, 2000), retryAfter: res.status === 429 ? (ra > 0 ? ra : reset > 0 ? reset : undefined) : undefined })
       } catch (e) { return fail((e as Error).message) }
     },
 
-    download: async ({ path, query, token, filename }) => {
+    download: async ({ method = 'GET', body, path, query, token, filename }) => {
       try {
-        const res = await doFetch(apiUrl(path, query), { headers: authHeaders(token) }, DOWNLOAD_TIMEOUT_MS)
+        const headers: Record<string, string> = { ...authHeaders(token) }
+        let payload: string | undefined
+        if (body !== undefined && body !== null) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
+        const res = await doFetch(apiUrl(path, query), { method, headers, body: payload }, DOWNLOAD_TIMEOUT_MS)
         if (!res.ok) return ok({ ok: false, status: res.status, error: await errMsg(res) })
         const name = filenameOf(res, filename || 'tai-xuong')
         saveBlob(await res.blob(), name)
@@ -165,7 +169,8 @@ export function installWebShim() {
       try {
         const res = await doFetch(apiUrl('/'), { headers: { Accept: 'application/json' } })
         const json = parseJson(await res.text()) as { RM?: string } | null
-        return ok({ online: res.ok, ms: Date.now() - t, message: json?.RM })
+        // Máy chủ có trả lời (kể cả 429 vì giới hạn lượt gọi) nghĩa là vẫn kết nối được
+        return ok({ online: res.status < 500, ms: Date.now() - t, message: json?.RM })
       } catch { return ok({ online: false, ms: Date.now() - t }) }
     },
 

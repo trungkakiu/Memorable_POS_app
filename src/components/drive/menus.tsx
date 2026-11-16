@@ -5,7 +5,7 @@ import type { Entry, ItemEntry, Sort, SortKey, Target, ViewMode } from './types'
 import { isItem, targetOf } from './types'
 
 export interface MenuActs {
-  writable: boolean; canPaste: boolean; searching: boolean; view: ViewMode; sort: Sort
+  writable: boolean; canUpload: boolean; canPaste: boolean; searching: boolean; view: ViewMode; sort: Sort
   editable: (e: Entry) => boolean
   open: (e: Entry) => void; preview: (e: Entry) => void; openContaining: (e: Entry) => void
   download: (list: ItemEntry[]) => void; cut: (list: ItemEntry[]) => void; copy: (list: ItemEntry[]) => void
@@ -37,7 +37,7 @@ export function itemMenu(list: Entry[], a: MenuActs, inTree = false): MenuItem[]
     a.writable && into && { label: 'Dán vào đây', shortcut: inTree ? undefined : 'Ctrl+V', icon: <ClipboardPaste size={15} />, disabled: !a.canPaste, onClick: () => a.paste(into) },
     'sep',
     a.writable && into && inTree && { label: 'Thư mục mới', icon: <FolderPlus size={15} />, onClick: () => a.newFolder(into) },
-    a.writable && single?.kind === 'space' && { label: 'Tải lên', icon: <Upload size={15} />, onClick: () => a.upload(into!) },
+    a.canUpload && single?.kind === 'space' && { label: 'Tải lên', icon: <Upload size={15} />, onClick: () => a.upload(into!) },
     single && a.editable(single) && { label: 'Đổi tên', shortcut: inTree ? undefined : 'F2', icon: <Pencil size={15} />, onClick: () => a.rename(single, inTree) },
     allEditable && { label: list.length > 1 ? `Xóa ${list.length} mục` : 'Xóa', shortcut: inTree ? undefined : 'Delete', danger: true, icon: <Trash2 size={15} />, onClick: () => a.remove(items) },
     'sep',
@@ -67,7 +67,7 @@ export function blankMenu(a: MenuActs, inSpace: boolean): MenuItem[] {
   const canAdd = a.writable && inSpace && !a.searching
   return cleanMenu([
     canAdd && { label: 'Thư mục mới', shortcut: 'Ctrl+Shift+N', icon: <FolderPlus size={15} />, onClick: () => a.newFolder() },
-    canAdd && { label: 'Tải lên', icon: <Upload size={15} />, onClick: () => a.upload() },
+    a.canUpload && inSpace && !a.searching && { label: 'Tải lên', icon: <Upload size={15} />, onClick: () => a.upload() },
     canAdd && { label: 'Dán', shortcut: 'Ctrl+V', icon: <ClipboardPaste size={15} />, disabled: !a.canPaste, onClick: () => a.paste() },
     'sep',
     { label: 'Chọn tất cả', shortcut: 'Ctrl+A', icon: <List size={15} />, onClick: a.selectAll },

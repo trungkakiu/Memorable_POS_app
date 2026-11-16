@@ -1,31 +1,32 @@
-// Ba nút tải tài liệu lên ở trang chủ: bấm để chọn tệp hoặc kéo thả tệp lên nút.
-// Mặc định là ba thẻ lớn; `compact` là một hàng nút thấp (Tổng quan Admin), mô tả loại tệp nằm trong chú thích khi rê chuột.
+// Ba thẻ tải lên ở trang chủ (Quy trình · Nghiệp vụ · Tài liệu): chỉ biểu tượng và một từ; bấm vào đi thẳng luồng tương ứng.
+// Kéo thả tệp lên thẻ cũng được. `compact`: một hàng ba nút (trang chủ Admin, Giám đốc, Văn phòng).
 import { DragEvent, useState } from 'react'
 import clsx from 'clsx'
-import { FileSpreadsheet, FileText, Workflow } from 'lucide-react'
+import { FileSpreadsheet, FileText, TrendingUp, Workflow } from 'lucide-react'
 import { LocalFile, fromBrowserFile, pickLocalFiles } from '../../lib/api'
 import { can } from '../../lib/permissions'
 import { useAuth } from '../../store/auth'
 import { toast } from '../../store/ui'
 import { DataKind, KIND_LABEL } from './common'
-import UploadDialog from './UploadDialog'
+import UploadHub from '../upload/UploadHub'
 
-const CARDS: { kind: DataKind; Icon: typeof FileText; desc: string }[] = [
-  { kind: 'business', Icon: FileSpreadsheet, desc: 'Bảng số liệu Excel, CSV' },
-  { kind: 'process', Icon: Workflow, desc: 'Các bước làm việc dạng CSV, Markdown' },
-  { kind: 'document', Icon: FileText, desc: 'Văn bản, ảnh, ghi âm' },
+const CARDS: { kind: DataKind; Icon: typeof FileText }[] = [
+  { kind: 'process', Icon: Workflow },
+  { kind: 'business', Icon: FileSpreadsheet },
+  { kind: 'document', Icon: FileText },
 ]
 
 export default function UploadButtons({ compact = false }: { compact?: boolean } = {}) {
   const role = useAuth((s) => s.user?.role)
-  const [incoming, setIncoming] = useState<{ files: LocalFile[]; kind: DataKind } | null>(null)
+  const [incoming, setIncoming] = useState<{ files?: LocalFile[]; kind: DataKind } | null>(null)
   const [dropOn, setDropOn] = useState<DataKind | null>(null)
   if (!can(role, 'upload')) return null
 
   async function pick(kind: DataKind) {
+    if (kind === 'process') return setIncoming({ kind })
     try {
       const files = await pickLocalFiles()
-      if (files.length) setIncoming({ files, kind })
+      setIncoming({ files: files.length ? files : undefined, kind })
     } catch (e) { toast.error(e) }
   }
   async function drop(e: DragEvent, kind: DataKind) {
@@ -38,22 +39,25 @@ export default function UploadButtons({ compact = false }: { compact?: boolean }
 
   return (
     <>
-      <div className={compact ? 'up-row' : 'dv-up'} role="group" aria-label="Tải tài liệu lên">
-        {compact && <span className="up-row-l" aria-hidden>Tải lên</span>}
-        {CARDS.map(({ kind, Icon, desc }) => (
+      <div className={compact ? 'up-row' : 'dv-up'} role="group" aria-label="Tải lên">
+        {CARDS.map(({ kind, Icon }) => (
           <button key={kind} type="button" className={clsx(compact ? 'up-row-btn' : 'dv-up-card', dropOn === kind && 'drop')} onClick={() => void pick(kind)}
-            title={compact ? `${KIND_LABEL[kind]}: ${desc}. Bấm để chọn tệp hoặc kéo thả tệp vào đây` : undefined}
-            aria-label={compact ? `Tải lên ${KIND_LABEL[kind]}: ${desc}` : undefined}
+            aria-label={`Tải lên ${KIND_LABEL[kind].toLowerCase()}`}
             onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropOn(kind) } }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropOn((k) => (k === kind ? null : k)) }}
             onDrop={(e) => { if (e.dataTransfer.types.includes('Files')) void drop(e, kind) }}>
-            <Icon className="dv-up-ico" aria-hidden />
-            <span className="dv-up-name">{KIND_LABEL[kind]}</span>
-            {!compact && <span className="dv-up-desc">{desc}</span>}
+            {compact
+              ? <><span className="up-row-ico" aria-hidden><Icon /></span><span className="up-row-t"><b>{KIND_LABEL[kind]}</b></span></>
+              : <><Icon className="dv-up-ico" aria-hidden /><span className="dv-up-name">{KIND_LABEL[kind]}</span></>}
           </button>
         ))}
+        {/* Thị trường: chỗ để sẵn, chưa phát triển */}
+        {compact && (
+          <button type="button" className="up-row-btn soon" onClick={() => toast.info('Mục Thị trường đang được chuẩn bị, sẽ có sau.')} aria-label="Thị trường, sắp có">
+            <span className="up-row-ico" aria-hidden><TrendingUp /></span><span className="up-row-t"><b>Thị trường</b><small className="up-soon">Sắp có</small></span>
+          </button>)}
       </div>
-      {incoming && <UploadDialog files={incoming.files} kind={incoming.kind} onClose={() => setIncoming(null)} />}
+      {incoming && <UploadHub start={incoming.kind} files={incoming.files} onClose={() => setIncoming(null)} />}
     </>
   )
 }

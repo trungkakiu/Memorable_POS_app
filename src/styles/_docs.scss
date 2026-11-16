@@ -1,0 +1,73 @@
+// Tài liệu AI soạn trong chat: thẻ dưới câu trả lời (DocCard) và khung xem trước (DocPreview)
+@use "tokens" as *;
+
+// ---- Thẻ tài liệu ----
+.doc-card { margin-top: 10px; padding: 12px; border: 1.5px solid $line; border-radius: $r-lg; background: #fff; box-shadow: $shadow-xs; max-width: 100%; min-width: 0;
+  &.on { border-color: $brand; background: $brand-tint; }
+  .doc-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .doc-card-ico { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: $r-lg; background: $brand-soft; color: $brand-dark; }
+  .doc-card-t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px;
+    b { font-size: 14.5px; font-weight: 800; color: $ink; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    small { font-size: 12.5px; color: $muted; } }
+  .doc-card-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } }
+.doc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: $r-lg; border: 1.5px solid $brand-line; background: #fff; color: $brand-deep; font-size: 14px; font-weight: 700; cursor: pointer; flex: 1 1 auto; white-space: nowrap;
+  &:hover:not(:disabled) { background: $brand-soft; }
+  &:disabled { opacity: .6; cursor: default; }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 2px; }
+  &.primary { background: $brand; border-color: $brand; color: #fff; &:hover:not(:disabled) { background: $brand-dark; } } }
+
+// ---- Khung xem trước ----
+.docp { position: fixed; z-index: 100; display: flex; flex-direction: column; background: $surface; color: $ink; box-shadow: $shadow-pop; min-width: 0;
+  &.docp-side { top: 0; right: 0; bottom: 0; width: var(--docp-w, min(46vw, 720px)); border-left: 1px solid $line; animation: docp-in .18s ease both; }
+  &.docp-full { top: 0; left: 0; right: 0; width: 100%; height: 100vh; height: 100dvh; animation: docp-up .2s ease both; } }
+@keyframes docp-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes docp-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.docp-head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; min-height: 56px; background: #fff; border-bottom: 1px solid $line; flex: none;
+  .docp-ico { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: $r-lg; background: $brand-soft; color: $brand-dark; }
+  .docp-title { flex: 1; min-width: 0; display: flex; flex-direction: column;
+    b { font-size: 15px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    small { font-size: 12px; color: $muted; } }
+  .docp-x { flex: none; width: 44px; height: 44px; border: 0; border-radius: $r-lg; background: transparent; color: $ink-2; cursor: pointer; display: grid; place-items: center;
+    &:hover { background: $brand-soft; } &:focus-visible { outline: 2px solid $brand; } } }
+.docp-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: #fff; border-bottom: 1px solid $line; flex: none; }
+.docp-b { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: $r-lg; border: 1.5px solid $line; background: #fff; color: $ink-2; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  &:hover:not(:disabled) { background: $brand-soft; border-color: $brand-line; }
+  &:disabled { opacity: .6; cursor: default; }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 1px; }
+  &.on { background: $brand-soft; border-color: $brand; color: $brand-deep; }
+  &.ok { background: #e8f7ee; border-color: #9fd9b6; color: #0b6b36; }
+  &.primary { background: $brand; border-color: $brand; color: #fff; margin-left: auto; &:hover:not(:disabled) { background: $brand-dark; } } }
+.docp-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px; }
+.docp-paper { max-width: 794px; margin: 0 auto; background: #fff; border: 1px solid $line; border-radius: $r-md; box-shadow: $shadow-card; min-width: 0; }
+.docp-sheet-in { padding: 36px 40px 44px; min-width: 0; overflow-wrap: anywhere;
+  .docp-h1 { margin: 0 0 .7em; font-size: 1.7em; line-height: 1.25; font-weight: 800; color: $brand-deep; text-align: center; }
+  .md-body { font-size: 15px; line-height: 1.65;
+    h1 { font-size: 1.45em; } h2 { font-size: 1.22em; margin-top: 1.5em; } h3 { font-size: 1.08em; }
+    table { display: block; max-width: 100%; overflow-x: auto; th, td { border: 1px solid #b9b3c9; padding: 6px 10px; vertical-align: top; } th { background: $brand-soft; } }
+    ul, ol { padding-left: 1.6em; } } }
+.docp-edit { max-width: 794px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; height: 100%;
+  .docp-lbl { font-size: 12.5px; font-weight: 700; color: $muted; margin-top: 4px; }
+  .docp-in, .docp-ta { width: 100%; border: 1.5px solid $line; border-radius: $r-lg; background: #fff; padding: 10px 12px; font-size: 15px; color: $ink; &:focus { outline: 2px solid $brand; outline-offset: 0; border-color: $brand; } }
+  .docp-in { min-height: 44px; }
+  .docp-ta { flex: 1; min-height: 320px; resize: none; line-height: 1.55; font-family: "Cascadia Code", Consolas, monospace; font-size: 14px; } }
+
+@media (max-width: 1023.98px) {
+  .docp-body { padding: 10px; }
+  .docp-sheet-in { padding: 20px 16px 28px; .docp-h1 { font-size: 1.4em; } }
+  .docp-b { flex: 1 1 auto; justify-content: center; &.primary { margin-left: 0; flex-basis: 100%; } } }
+
+// Máy tính: dồn trang sang trái để chừa chỗ cho khung (transform khiến các phần "fixed" của trang co theo)
+body.docp-open { --docp-w: min(46vw, 720px);
+  #root { margin-right: var(--docp-w); transform: translateZ(0); overflow-x: hidden; } }
+
+// In / lưu PDF: chỉ in tờ giấy, mọi thứ khác của ứng dụng ẩn
+@media print {
+  body.docp-printing { height: auto !important; overflow: visible !important; background: #fff !important;
+    > *:not(.docp) { display: none !important; }
+    .docp { position: static !important; width: auto !important; display: block !important; background: #fff; box-shadow: none; border: 0; animation: none;
+      .docp-head, .docp-bar { display: none !important; }
+      .docp-body { overflow: visible !important; padding: 0; }
+      .docp-paper { max-width: none; border: 0; box-shadow: none; border-radius: 0; }
+      .docp-sheet-in { padding: 0; }
+      .md-body { table { display: table; overflow: visible; } tr, img, pre { break-inside: avoid; } h2, h3 { break-after: avoid; } } } }
+  @page { margin: 18mm 16mm; } }

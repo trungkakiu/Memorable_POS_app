@@ -8,11 +8,13 @@ import type { ItemDetail, KSearchResult, KSource, KStats } from '../lib/types'
 import { ComparePanel, IngestModal, MarkdownModal, PassageCard, PolicySelect, ReviewTextModal } from '../components/Knowledge'
 import { Empty, Field, PageHeader, Pill, Stat } from '../components/ui'
 import { ErrorBox, Loading, Pager } from '../components/shared'
+import { viLines, SEARCH_MODE } from '../lib/aiMessages'
 import { useAuth } from '../store/auth'
 import { toast } from '../store/ui'
 
 // ---------------------------------------------------------------- Thanh số liệu đọc & ghi nhớ (dùng ở Nguồn tri thức và Tổng quan)
 export function KnowledgeStats({ compact }: { compact?: boolean }) {
+  const isAdmin = useAuth((s) => s.user?.role) === 'admin'
   const { data, error } = useGet<KStats>('/knowledge/stats')
   if (error) return error.status === 403 ? null : <ErrorBox error={error} />
   if (!data) return null
@@ -22,13 +24,13 @@ export function KnowledgeStats({ compact }: { compact?: boolean }) {
     <div className="flex flex-col gap-3">
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         <Stat label="Bài đã ghi nhớ" value={data.items_indexed} icon={<DatabaseZap size={18} />} hint={`${data.official_items} bài chính thống`} />
-        <Stat label="Đoạn nội dung" value={data.chunks.total} hint={`${data.chunks.embedded} có vector`} />
+        <Stat label="Đoạn nội dung" value={data.chunks.total} hint={`${data.chunks.embedded} đã vào chỉ mục tìm theo nghĩa`} />
         <Stat label="Tệp đang chờ đọc" value={pending} hint={data.worker.enabled ? `bộ xử lý nền: ${data.worker.running} chạy · ${data.worker.waiting} chờ` : 'bộ xử lý nền đang tắt'} hintTone={!data.worker.enabled && pending ? 'down' : undefined} />
         <Stat label="Tệp đọc lỗi" value={ing.failed || 0} hintTone={ing.failed ? 'down' : undefined} hint={ing.failed ? 'cần đọc lại' : 'không có lỗi'} />
         <Stat label="Chữ AI chờ kiểm chứng" value={rev.unreviewed || 0} hintTone={rev.unreviewed ? 'down' : undefined} hint={`${rev.verified || 0} đã kiểm chứng`} />
-        <Stat label="Đoạn bị chặn (bí mật)" value={data.chunks.blocked_by_secrets} hint={data.chunks.missing_embedding ? `${data.chunks.missing_embedding} thiếu vector` : 'đầy đủ vector'} />
+        <Stat label="Đoạn bị chặn (bí mật)" value={data.chunks.blocked_by_secrets} hint={data.chunks.missing_embedding ? `${data.chunks.missing_embedding} chưa vào chỉ mục tìm theo nghĩa` : 'đã vào chỉ mục đầy đủ'} />
       </div>
-      {!compact && <div className="text-xs text-muted">Mô hình vector: <code>{data.embed_model}</code> · chỉ mục: {data.vector_index_size} đoạn{data.chunks.other_embedding_model ? ` · ${data.chunks.other_embedding_model} đoạn dùng mô hình cũ (cần lập lại chỉ mục)` : ''}</div>}
+      {!compact && <div className="text-xs text-muted">Tìm theo nghĩa: {data.vector_index_size} đoạn đã vào chỉ mục{data.chunks.other_embedding_model ? ` · ${data.chunks.other_embedding_model} đoạn dùng cách ghi nhớ cũ (cần lập lại chỉ mục)` : ''}{isAdmin && <details className="inline ml-2"><summary className="cursor-pointer inline">Chi tiết kỹ thuật</summary> mô hình vector: <code>{data.embed_model}</code></details>}</div>}
     </div>)
 }
 
@@ -49,7 +51,7 @@ export function KnowledgeSources() {
   useEffect(() => { if (!pending) return; const t = setInterval(reload, 6000); return () => clearInterval(t) }, [pending, reload])
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Nguồn tri thức" subtitle="Mọi tệp đính kèm mà hệ thống đã đọc và ghi nhớ — kèm hạng tin cậy, trạng thái đọc và chữ do AI đọc đã được kiểm chứng chưa." />
+      <p className="m-0 text-sm text-muted">Mọi tệp đính kèm hệ thống đã đọc và ghi nhớ, kèm hạng tin cậy, trạng thái đọc và chữ AI đọc đã được kiểm chứng chưa.</p>
       {can(role, 'report') && <KnowledgeStats />}
       <div className="card !p-4 grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
         <Field label="Hạng tin cậy"><select className="select" value={tier} onChange={(e) => set('tier', e.target.value)}><option value="">Tất cả</option>{Object.entries(TIER_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
@@ -58,7 +60,7 @@ export function KnowledgeSources() {
         <button className="btn outline" onClick={reload}><RefreshCw size={15} />Làm mới</button>
       </div>
       <ErrorBox error={error} onRetry={reload} />
-      <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Tệp</th><th>Thuộc mục</th><th>Hạng tin cậy</th><th>Trạng thái đọc</th><th>Chữ</th><th className="num">Đoạn</th><th /></tr></thead><tbody>
+      <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Tệp</th><th>Thuộc mục</th><th>Hạng tin cậy</th><th>Trạng thái đọc</th><th>Chữ</th><th className="num col-aux">Đoạn</th><th /></tr></thead><tbody>
         {loading && !data && <tr><td colSpan={7}><Loading /></td></tr>}
         {data && data.sources.length === 0 && <tr><td colSpan={7}><Empty text="Chưa có tệp nào khớp bộ lọc" icon={<FileSearch size={42} strokeWidth={1.4} />} /></td></tr>}
         {data?.sources.map((s) => (
@@ -68,9 +70,9 @@ export function KnowledgeSources() {
               {s.item.is_official && <Pill sm tone="ok">Chính thống</Pill>}</td>
             <td><Pill sm tone={TIER_TONE[s.tier] || 'gray'}>{TIER_LABEL[s.tier] || s.tier}</Pill>{s.tier_flags?.length > 0 && <div className="text-[11px] text-amber-700 mt-1">{s.tier_flags.includes('ai_text_unverified') ? 'chữ AI chưa kiểm chứng' : s.tier_flags.join(', ')}</div>}</td>
             <td><Pill sm tone={INGEST_TONE[s.ingest_status] || 'gray'}>{(s.ingest_status === 'processing' || s.ingest_status === 'pending') && <Loader2 size={11} className="animate-spin" />}{INGEST_LABEL[s.ingest_status] || s.ingest_status}</Pill>{s.ingest_method && <div className="text-[11px] text-muted mt-1">{INGEST_METHOD[s.ingest_method] || s.ingest_method}</div>}
-              {s.ingest_error && <div className="text-[11px] text-red-700 mt-1 max-w-[200px] truncate" title={s.ingest_error}>{s.ingest_error}</div>}</td>
+              {s.ingest_error && <div className="text-[11px] text-red-700 mt-1 max-w-[300px]">{viLines(s.ingest_error).map((l, i) => <div key={i}>{l}</div>)}{role === 'admin' && <details className="text-muted"><summary className="cursor-pointer">Chi tiết kỹ thuật</summary><code className="break-all">{s.ingest_error}</code></details>}</div>}</td>
             <td><Pill sm tone={TEXT_REVIEW_TONE[s.text_review] || 'gray'}>{TEXT_REVIEW_LABEL[s.text_review] || s.text_review}</Pill></td>
-            <td className="num">{s.chunks}</td>
+            <td className="num col-aux">{s.chunks}</td>
             <td className="num"><div className="flex gap-1 justify-end">
               <button className="btn outline sm" title="Hệ thống hiểu gì về tệp" onClick={() => open('ingest', s)}><ScanSearch size={13} />Chi tiết</button>
               <button className="btn outline sm" title="Xem chữ đã đọc" onClick={() => open('md', s)}><BookOpenCheck size={13} /></button>
@@ -108,7 +110,7 @@ export function KnowledgeSearch() {
   }
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Tìm đoạn nội dung" subtitle="Tìm trong nội dung bên trong bài và tệp đính kèm (kết hợp ngữ nghĩa và từ khóa). Dùng để kiểm tra AI sẽ lấy những đoạn nào làm bằng chứng." />
+      <p className="m-0 text-sm text-muted">Tìm trong nội dung bên trong bài và tệp đính kèm (kết hợp theo nghĩa và từ khóa), để kiểm tra AI sẽ lấy những đoạn nào làm bằng chứng.</p>
       <form className="card !p-4 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void run() }}>
         <div className="flex gap-3 flex-wrap items-end">
           <Field label="Câu hỏi hoặc từ khóa" className="flex-1 min-w-[280px]"><input className="input !h-11" value={q} maxLength={300} placeholder="Ví dụ: hạn mức chi tối đa một lần" onChange={(e) => setQ(e.target.value)} /></Field>
@@ -128,7 +130,7 @@ export function KnowledgeSearch() {
       {res && (
         <div className="flex flex-col gap-4">
           <div className="flex gap-2 flex-wrap items-center text-sm">
-            <Pill sm tone="soft">Chế độ: {res.stats.mode}</Pill><Pill sm tone="gray">{res.stats.candidates} ứng viên</Pill>
+            <Pill sm tone="soft">Cách tìm: {SEARCH_MODE[res.stats.mode] || res.stats.mode}</Pill><Pill sm tone="gray">{res.stats.candidates} ứng viên</Pill>
             {res.stats.expanded && <Pill sm tone="ok">đã mở rộng</Pill>}{res.stats.reranked && <Pill sm tone="ok">đã chấm lại</Pill>}
             {res.stats.excluded_by_policy > 0 && <Pill sm tone="warn">{res.stats.excluded_by_policy} đoạn bị loại do chính sách nguồn ({POLICY_NAME[res.source_policy] || res.source_policy})</Pill>}
           </div>
