@@ -16,6 +16,7 @@ const DEFAULTS = {
   MEMORABLE_UPLOAD_TIMEOUT_SEC: '900',
   MEMORABLE_MAX_UPLOAD_MB: '10',
   MEMORABLE_MAX_AUDIO_MB: '25',
+  MEMORABLE_HRBP_ENABLED: 'false',
 }
 
 /** Đọc tệp dạng KEY=giá trị (bỏ dòng trống, dòng #, dấu nháy bao quanh) */

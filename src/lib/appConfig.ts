@@ -14,4 +14,6 @@ export const APP_CONFIG = {
   /** Giới hạn dung lượng tệp gửi lên (phải khớp với máy chủ) */
   maxUploadMb: num(raw.MEMORABLE_MAX_UPLOAD_MB, 10),
   maxAudioMb: num(raw.MEMORABLE_MAX_AUDIO_MB, 25),
+  /** Bật nút "Đăng nhập bằng HRBP" (chỉ bật khi máy chủ đã có API đăng nhập HRBP: xem docs/hrbp-sso-spec.md) */
+  hrbpEnabled: /^(1|true|yes|on)$/i.test((raw.MEMORABLE_HRBP_ENABLED || '').trim()),
 }

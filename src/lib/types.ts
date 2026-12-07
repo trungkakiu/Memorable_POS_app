@@ -5,7 +5,12 @@ export type Risk = 'R1' | 'R2' | 'R3'
 
 /** Khối làm việc của người đọc: Văn phòng (hành chính, kinh doanh) hoặc Sản xuất (vườn, xưởng). */
 export type Audience = 'office' | 'field'
-export interface UserInfo { id: number; name: string; email: string; role: Role; audience?: Audience | null }
+/** Hồ sơ nhân sự đồng bộ từ HRBP (chỉ có khi tài khoản đăng nhập qua HRBP). Máy chủ là nơi quyết định, ứng dụng chỉ hiển thị. */
+export interface HrProfile {
+  employee_code?: string | null; department?: string | null; position?: string | null; unit?: string | null
+  level?: string | null; manager_name?: string | null; hr_status?: 'active' | 'leave' | 'terminated' | null; synced_at?: string | null
+}
+export interface UserInfo { id: number; name: string; email: string; role: Role; audience?: Audience | null; auth_source?: 'local' | 'hrbp'; profile?: HrProfile | null }
 export interface Space { id: number; name: string; description?: string | null; owner_id?: number | null; default_sensitivity_level?: 'internal' | 'restricted' }
 export interface Tag { id: number; name: string; description?: string | null; kind?: TagKind; origin?: 'manual' | 'ai'; uses?: number; source?: 'manual' | 'ai'; confidence?: number | null }
 export interface VersionRef { id: number; number: number; edited_by: number; edited_at: string; change_note?: string | null }

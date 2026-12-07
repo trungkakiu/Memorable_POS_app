@@ -15,6 +15,8 @@ interface AuthState {
   spaces: Space[];
   tags: Tag[];
   login: (email: string, password: string) => Promise<void>;
+  /** Đăng nhập bằng tài khoản HRBP (hệ thống nhân sự): số điện thoại + OTP Zalo, hoặc tên đăng nhập + mật khẩu HRBP. */
+  loginWithHrbp: (cred: { phone: string; otp: string } | { username: string; password: string }) => Promise<void>;
   logout: (expired?: boolean) => void;
   loadCatalog: () => Promise<void>;
   /** Người đọc chọn khối làm việc lần đầu (máy chủ chặn tự đổi về sau). */
@@ -34,17 +36,14 @@ export const useAuth = create<AuthState>((set, get_) => ({
       "/user/login",
       { body: { email, password }, auth: false },
     );
-    setToken(rd.token);
-    localStorage.setItem(
-      KEY,
-      JSON.stringify({ token: rd.token, user: rd.user, at: Date.now() }),
-    );
-    deskApi().setConfig({ email });
-    set({ user: rd.user });
-    void api("POST", "/usage-events", { body: { event_type: "login" } }).catch(
-      () => undefined,
-    );
-    await get_().loadCatalog();
+    await finishLogin(rd, email);
+  },
+  loginWithHrbp: async (cred) => {
+    const rd =
+      "otp" in cred
+        ? await api<{ token: string; user: UserInfo }>("POST", "/auth/hrbp/otp/login", { body: cred, auth: false })
+        : await api<{ token: string; user: UserInfo }>("POST", "/auth/hrbp/login", { body: cred, auth: false });
+    await finishLogin(rd);
   },
   logout: (expired) => {
     setToken(null);
@@ -76,6 +75,18 @@ export const useAuth = create<AuthState>((set, get_) => ({
     }
   },
 }));
+
+async function finishLogin(rd: { token: string; user: UserInfo }, email?: string) {
+  setToken(rd.token);
+  localStorage.setItem(KEY, JSON.stringify({ token: rd.token, user: rd.user, at: Date.now() }));
+  deskApi().setConfig({ email: email ?? rd.user.email });
+  useAuth.setState({ user: rd.user });
+  void api("POST", "/usage-events", { body: { event_type: "login" } }).catch(() => undefined);
+  await useAuth.getState().loadCatalog();
+}
+
+/** Gửi OTP Zalo cho nhân sự (HRBP gửi). */
+export const hrbpSendOtp = (phone: string) => api<{ sent: boolean }>("POST", "/auth/hrbp/otp/send", { body: { phone }, auth: false });
 
 setUnauthorizedHandler(() => {
   if (useAuth.getState().user) useAuth.getState().logout(true);

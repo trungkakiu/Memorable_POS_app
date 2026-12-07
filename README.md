@@ -30,6 +30,9 @@ npm run api:accept   # sau khi đã cập nhật giao diện: lấy spec hiện 
 ```
 Đề xuất sửa phía backend nằm trong `backend-fixes/`.
 
+## Đăng nhập bằng HRBP (CVT7, đang chờ máy chủ)
+Giao diện đã có nút **Đăng nhập bằng HRBP** và thẻ hồ sơ nhân sự, mặc định tắt (`MEMORABLE_HRBP_ENABLED=false`). Hợp đồng với máy chủ/HRBP: [docs/hrbp-sso-spec.md](docs/hrbp-sso-spec.md).
+
 ## Cấu trúc
 - `electron/main.cjs` – cửa sổ + cầu nối HTTP tới API (tránh CORS), tải/lên tệp (multipart), lưu cấu hình. Không có CSDL/backend riêng.
 - `src/lib/api.ts` – client `{ RD, RC, RM }`, xử lý 401 (token sống 1 giờ), lỗi 422 theo từng trường.

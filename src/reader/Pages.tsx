@@ -1,4 +1,5 @@
 import { FormEvent, ReactNode, useEffect, useState } from 'react'
+import HrProfileCard from '../components/HrProfileCard'
 import { plainText } from '../lib/format'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, AudioLines, Wand2, Layers, Clock, Compass, FileSearch, ShieldCheck, TextSearch, FolderOpen, Frown, Loader2, MessageCircleQuestion, Mic, Plus, Search, SearchX, Smile, ThumbsDown, ThumbsUp, Star, History, PlayCircle, Timer } from 'lucide-react'
@@ -179,6 +180,7 @@ export function ReaderMe() {
   return (
     <div className="flex flex-col gap-6">
       <div><h1 className="rd-h2 !text-[1.8em]">Việc của tôi</h1><p className="rd-sub !mb-0">Mọi thứ bạn đang làm, đã lưu và đã xem — để quay lại nhanh.</p></div>
+      <HrProfileCard />
       <div className="flex gap-2.5 flex-wrap">{tabs.map((t) => <button key={t.v} className={`rd-btn sm ${tab === t.v ? '' : 'secondary'}`} onClick={() => go(t.v)}>{t.l}</button>)}</div>
       {tab === 'runs' && (runList.length === 0 ? empty(<PlayCircle size={40} className="text-brand-300" />, 'Không có việc nào đang dở', 'Khi bạn bắt đầu “làm theo từng bước” ở một hướng dẫn rồi thoát giữa chừng, việc đó sẽ hiện ở đây để làm tiếp.')
         : <div className="flex flex-col gap-3.5">{runList.map((r) => { const done = Object.keys(r.results).length; return (

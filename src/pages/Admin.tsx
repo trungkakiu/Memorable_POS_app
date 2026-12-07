@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import HrProfileCard from '../components/HrProfileCard'
 import { Download, FileJson, FileSpreadsheet, KeyRound, Lock, Play, Plus, ShieldCheck, Unlock, Upload, UserCheck } from 'lucide-react'
 import { ApiError, api, deskApi, download, get, patch, post, put, useGet } from '../lib/api'
 import { parseCsv } from '../lib/csv'
@@ -344,6 +345,7 @@ export function Connection() {
   return (
     <div className="flex flex-col gap-5 max-w-[900px]">
       <PageHeader title="Kết nối & tài khoản" />
+      <HrProfileCard />
       <Section title="Máy chủ Memorable API" right={<Pill tone={n.online ? 'ok' : n.online === false ? 'bad' : 'gray'}>{n.online ? `Online · ${n.ms} ms` : n.online === false ? 'Offline' : 'Đang kiểm tra'}</Pill>}>
         <div className="flex gap-3 items-end"><Field label="Địa chỉ máy chủ (cổng API)" className="flex-1"><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={APP_CONFIG.server} /></Field>
           <button className="btn" disabled={!url || url === cfg?.serverUrl} onClick={save}>Lưu</button><button className="btn outline" onClick={() => n.ping()}>Kiểm tra</button></div>
