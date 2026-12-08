@@ -8,6 +8,7 @@ import { APP_CONFIG } from '../lib/appConfig'
 import { PERSONA_LABEL, usePersona } from '../lib/persona'
 import { AuthShell } from '../components/AuthShell'
 import PersonaPicker from './PersonaPicker'
+import HrbpLogin from '../components/HrbpLogin'
 
 /** Đổi mã lỗi của máy chủ thành câu thông báo rõ nghĩa, viết bằng văn viết */
 function friendlyError(x: unknown, mode: 'in' | 'up') {
@@ -64,6 +65,8 @@ export default function Login() {
       await login(email.trim(), password)
     } catch (x) { setErr(friendlyError(x, mode)) } finally { setBusy(false) }
   }
+  const [hrbpMode, setHrbpMode] = useState(false)
+  const showHrbp = APP_CONFIG.hrbpEnabled && mode === 'in' && !hrbpMode
   const pwShort = mode === 'up' && password.length > 0 && password.length < 10
   const canGo = !busy && !!email && !!password && !(mode === 'up' && (!name || pwShort))
 
@@ -103,6 +106,7 @@ export default function Login() {
           <h1 className="au-h1">{mode === 'in' ? 'Đăng nhập' : 'Đăng ký tài khoản'}</h1>
           <p className="au-lead">{mode === 'in' ? 'Sử dụng tài khoản do doanh nghiệp cấp.' : 'Tài khoản có hiệu lực sau khi quản trị viên phê duyệt.'}</p>
         </div>
+        {hrbpMode && mode === 'in' ? <HrbpLogin field onBack={() => setHrbpMode(false)} /> : <>
         <form onSubmit={submit} className="au-form" noValidate>
           {mode === 'up' && (
             <label className="au-field"><span>Họ và tên</span>
@@ -117,6 +121,8 @@ export default function Login() {
           {err && <div className="au-err" role="alert">{err}</div>}
           <button className="au-btn" disabled={!canGo}>{busy ? <Loader2 size={24} className="animate-spin" /> : mode === 'in' ? 'Đăng nhập' : 'Gửi đăng ký'}</button>
         </form>
+        {showHrbp && <button type="button" className="au-btn" style={{ marginTop: 12, background: 'transparent', color: 'inherit', border: '1.5px solid currentColor' }} onClick={() => setHrbpMode(true)}>Đăng nhập bằng HRBP</button>}
+        </>}
         {mode === 'in' && <p className="au-help">Quên mật khẩu? Vui lòng liên hệ quản trị viên để được cấp lại.</p>}
         <div className="au-switch">
           {mode === 'in'
@@ -171,6 +177,11 @@ export default function Login() {
         <div className="relative text-white/70 text-sm">© {new Date().getFullYear()} Memorable Desktop</div>
       </div>
       <div className="flex items-center justify-center p-8">
+        {hrbpMode && mode === 'in' ? <div className="card w-full max-w-md !p-8 flex flex-col gap-5">
+          <div><h2 className="m-0 text-3xl font-black text-brand-700">Đăng nhập HRBP</h2></div>
+          <HrbpLogin onBack={() => setHrbpMode(false)} />
+          {srvBlock}
+        </div> :
         <form onSubmit={submit} className="card w-full max-w-md !p-8 flex flex-col gap-5">
           <div className="login-who"><PIco size={18} /><span className="flex-1 min-w-0 truncate">Nhóm công việc: <b>{PERSONA_LABEL[persona]}</b></span>
             <button type="button" className="btn ghost sm" onClick={() => setPersona(null)}>Đổi nhóm</button></div>
@@ -193,9 +204,10 @@ export default function Login() {
           </div>
           {err && <div className="bg-red-50 text-red-700 border border-red-200 rounded-lg px-3 py-2 text-sm font-semibold">{err}</div>}
           <button className="btn lg block" disabled={!canGo}>{busy ? 'Đang xử lý…' : mode === 'in' ? 'Đăng nhập' : 'Gửi đăng ký'}</button>
+          {showHrbp && <button type="button" className="btn lg block ghost" onClick={() => setHrbpMode(true)}>Đăng nhập bằng HRBP</button>}
           {mode === 'in' && <p className="m-0 text-center text-sm text-muted">Quên mật khẩu? Hãy nhờ quản trị viên đặt lại.</p>}
           {srvBlock}
-        </form>
+        </form>}
       </div>
     </div>
   )
