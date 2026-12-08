@@ -8,23 +8,29 @@
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on tcp:5173 && cross-env ELECTRON_DEV=1 electron .\"",
-    "build": "tsc --noEmit && node scripts/clean-dist.cjs && vite build",
+    "build": "tsc --noEmit && node scripts/check-no-native-dialogs.cjs && node scripts/clean-dist.cjs && vite build",
     "start": "electron .",
+    "dev:web": "vite",
+    "web:start": "node server/web.cjs",
     "icon": "node scripts/make-icon.cjs",
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && node scripts/dist.cjs",
     "api:check": "node scripts/api-watch.cjs",
-    "api:accept": "node scripts/api-watch.cjs --accept"
+    "api:accept": "node scripts/api-watch.cjs --accept",
+    "settings:check": "node scripts/check-settings.cjs",
+    "check:no-native-dialogs": "node scripts/check-no-native-dialogs.cjs"
   },
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "0.186.0",
     "@vitejs/plugin-react": "^6.1.1",
     "clsx": "^2.1.1",
     "concurrently": "^10.0.5",
     "cross-env": "^10.1.0",
+    "docx-preview": "^0.4.1",
     "dompurify": "^3.4.16",
     "electron": "^44.5.1",
     "electron-builder": "^26.15.3",
@@ -32,6 +38,7 @@
     "lucide-react": "^1.52.0",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.4.299",
+    "pptx-preview": "^1.0.7",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-markdown": "^10.1.0",
@@ -42,6 +49,7 @@
     "sharp": "^0.35.5",
     "tailwindcss": "^4.3.3",
     "tesseract.js": "^7.0.0",
+    "three": "0.186.1",
     "typescript": "^7.0.2",
     "vite": "^8.3.2",
     "wait-on": "^9.5.1",
@@ -95,5 +103,15 @@
     "portable": {
       "artifactName": "${productName}-Portable-${version}.${ext}"
     }
+  },
+  "dependencies": {
+    "@tiptap/extension-image": "^3.35.0",
+    "@tiptap/extension-list": "^3.35.0",
+    "@tiptap/extension-placeholder": "^3.35.0",
+    "@tiptap/extension-table": "^3.35.0",
+    "@tiptap/markdown": "^3.35.0",
+    "@tiptap/pm": "^3.35.0",
+    "@tiptap/react": "^3.35.0",
+    "@tiptap/starter-kit": "^3.35.0"
   }
 }

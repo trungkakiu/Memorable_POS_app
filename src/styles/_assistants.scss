@@ -1,0 +1,25 @@
+// Trợ lý chuyên trách và Quy tắc tự động (pages/CompanyAssistants.tsx, pages/AutomationRules.tsx): dùng lại các lớp ac-* của Trung tâm Agent.
+@use "tokens" as *;
+
+.as-area { width: 100%; resize: vertical; min-height: 64px; line-height: 1.5; font-family: inherit; }
+.as-label { font-size: 13px; font-weight: 700; color: $ink; margin-bottom: 6px; }
+.as-sub { color: $muted; font-size: 12px; }
+.as-bar { display: block; height: 6px; margin-top: 4px; border-radius: 3px; background: $line-soft; overflow: hidden;
+  i { display: block; height: 100%; background: $brand; border-radius: 3px; }
+  &.full i { background: #d9534f; }
+}
+
+@media (max-width: 640px) {
+  .ac-form .input, .ac-form .select { min-height: 44px; }
+}
+
+.ac-form .ac-fs > .field + .field, .ac-form .ac-fs > .field + div, .ac-form .ac-fs > div + .field { margin-top: 10px; }
+
+.ac-spaces.roles { max-height: none; overflow: visible; }
+@media (max-width: 640px) {
+  .ac-runs, .ac-runs tbody, .ac-runs tr, .ac-runs td { display: block; width: 100%; }
+  .ac-runs thead { display: none; }
+  .ac-runs tr { padding: 10px 0; border-bottom: 1px solid $line-soft; }
+  .ac-runs td { border: 0; padding: 2px 0; white-space: normal; overflow-wrap: anywhere; }
+  .ac-runs td[data-l]::before { content: attr(data-l) ": "; color: $muted; font-size: 12px; }
+}

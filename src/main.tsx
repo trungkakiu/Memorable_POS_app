@@ -5,13 +5,17 @@ import '@fontsource-variable/inter/wght.css'
 import './styles/tailwind.css'
 import './styles/main.scss'
 import App from './App'
-import { bootstrapAuth } from './store/auth'
+import { bootstrapAuth, useAuth } from './store/auth'
+import { bindThemeUser, initTheme } from './lib/theme'
 import { installWebShim } from './lib/webShim'
+import { ErrorBoundary } from './components/ErrorBoundary'
 
-if (import.meta.env.DEV) installWebShim()
+installWebShim()
+initTheme()
+useAuth.subscribe((s, p) => { if (s.user?.id !== p.user?.id) bindThemeUser(s.user?.id) })
 
 bootstrapAuth().finally(() => {
   ReactDOM.createRoot(document.getElementById('root')!).render(
-    <React.StrictMode><App /></React.StrictMode>,
+    <React.StrictMode><ErrorBoundary><App /></ErrorBoundary></React.StrictMode>,
   )
 })

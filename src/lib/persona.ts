@@ -18,8 +18,11 @@ export const usePersona = create<{ persona: Persona | null; setPersona: (p: Pers
   setPersona: (p) => { try { if (p) localStorage.setItem(KEY, p); else localStorage.removeItem(KEY) } catch { /* bỏ qua */ } set({ persona: p }) },
 }))
 
+/** Admin xem thử giao diện Văn phòng: chỉ giữ trong bộ nhớ, tải lại trang hoặc đăng nhập lại là về giao diện Quản lý. */
+export const useAdminOffice = create<{ on: boolean; set: (v: boolean) => void }>((set) => ({ on: false, set: (v) => set({ on: v }) }))
+
 /** Đang ở giao diện khối Sản xuất không (cùng cách tính với App.tsx). */
 export function useIsField() {
   const persona = usePersona((s) => s.persona)
-  return useAuth((s) => !!s.user && (s.user.role === 'reader' ? (s.user.audience || persona) === 'field' : persona === 'field'))
+  return useAuth((s) => !!s.user && (s.user.role === 'reader' ? (s.user.audience || persona) === 'field' : s.user.role !== 'admin' && s.user.role !== 'ceo' && persona === 'field'))
 }

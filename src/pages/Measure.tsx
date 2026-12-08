@@ -7,13 +7,14 @@ import type { Benchmark, Cost, TimeLog } from '../lib/types'
 import { Empty, Field, Modal, MoneyInput, PageHeader, Pill, Stat } from '../components/ui'
 import { ErrorBox, Loading, Pager, useBusy } from '../components/shared'
 import { useAuth } from '../store/auth'
+import { HelpTip } from '../components/settings/HelpTip'
 import { confirmDialog } from '../store/ui'
 import { DateRange } from '../components/ui'
 
 /** Đầu trang: ở trang riêng là thẻ tiêu đề; nhúng trong tab Báo cáo thì chỉ còn một dòng tiêu đề nhỏ kèm nút thao tác */
 function Head({ embedded, title, subtitle, actions }: { embedded?: boolean; title: string; subtitle?: string; actions?: ReactNode }) {
   if (!embedded) return <PageHeader title={title} subtitle={subtitle} actions={actions} />
-  return <div className="flex items-center gap-3 flex-wrap pt-1"><div className="min-w-0 flex-1"><div className="font-extrabold text-[15px]">{title}</div>{subtitle && <div className="text-xs text-muted">{subtitle}</div>}</div>{actions}</div>
+  return <div className="flex items-center gap-3 flex-wrap pt-1 adm-bar"><div className="min-w-0 flex-1"><div className="font-extrabold text-[15px] inline-flex items-center gap-1">{title}{subtitle && <HelpTip className="adm-only" label={title}>{subtitle}</HelpTip>}</div>{subtitle && <div className="text-xs text-muted adm-bar-sub">{subtitle}</div>}</div>{actions}</div>
 }
 
 export function TimeLogs() {
@@ -71,10 +72,12 @@ export function Costs({ embedded }: { embedded?: boolean } = {}) {
   const pageTotal = data?.costs.reduce((a, b) => a + Number(b.amount), 0) ?? 0
   return (
     <div className="flex flex-col gap-4">
-      <Head embedded={embedded} title="Sổ chi phí" subtitle="Ghi chi phí thực tế theo tháng (hosting, gói Claude, API, tên miền…)" actions={w && <button className="btn" onClick={() => setF(blank)}><Plus size={16} />Ghi chi phí</button>} />
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4"><Stat label="Tổng số bản ghi" value={num(data?.total)} /><Stat label="Tổng trang này" value={money(pageTotal)} /></div>
+      {embedded
+        ? <div className="rp-ledger-bar"><div className="rp-ledger-t"><b>Sổ chi phí</b><span>{num(data?.total)} bản ghi · trang này {money(pageTotal)}</span></div>{w && <button className="btn" onClick={() => setF(blank)}><Plus size={16} />Ghi chi phí</button>}</div>
+        : <><Head embedded={embedded} title="Sổ chi phí" subtitle="Ghi chi phí thực tế theo tháng (hosting, gói Claude, API, tên miền…)" actions={w && <button className="btn" onClick={() => setF(blank)}><Plus size={16} />Ghi chi phí</button>} />
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-4"><Stat label="Tổng số bản ghi" value={num(data?.total)} /><Stat label="Tổng trang này" value={money(pageTotal)} /></div></>}
       <ErrorBox error={error} onRetry={reload} />
-      <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Kỳ</th><th>Khoản mục</th><th className="num">Số tiền</th><th>Nguồn</th><th>Ghi chú</th><th /></tr></thead><tbody>
+      <div className={embedded ? 'tbl-wrap rp-ledger' : 'tbl-wrap'}><table className="tbl"><thead><tr><th>Kỳ</th><th>Khoản mục</th><th className="num">Số tiền</th><th>Nguồn</th><th>Ghi chú</th><th /></tr></thead><tbody>
         {loading && !data && <tr><td colSpan={6}><Loading /></td></tr>}
         {data && data.costs.length === 0 && <tr><td colSpan={6}><Empty text="Chưa có chi phí" /></td></tr>}
         {data?.costs.map((c) => (<tr key={c.id}><td className="font-bold">{c.period}</td><td><Pill sm tone="soft">{COST_ITEM[c.cost_item] || c.cost_item}</Pill></td><td className="num font-bold">{money(c.amount)}</td><td>{c.source}</td><td><div className="max-w-[260px] truncate">{c.notes || '—'}</div></td>

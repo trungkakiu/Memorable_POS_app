@@ -45,7 +45,7 @@ const initials = (name?: string) => (name || '').trim().split(/\s+/).slice(-2).m
 export function ProfileCard({ admin, scanOff }: { admin: boolean; scanOff: boolean }) {
   const { data, load, open } = useProfile()
   useEffect(() => { if (!data) void load() }, []) // eslint-disable-line
-  if (!data) return <div className={clsx('af-profile', admin && 'admin')}><Loader2 size={18} className="animate-spin text-brand-500" /><span className="text-muted">Đang tải hồ sơ…</span></div>
+  if (!data) return <div className={clsx('af-profile', admin && 'admin')}><Loader2 size={18} className="animate-spin text-brand-fg" /><span className="text-muted">Đang tải hồ sơ…</span></div>
   const v = data.values
   const pct = Math.round((data.filled / Math.max(1, data.total)) * 100)
   const key = [
@@ -76,7 +76,7 @@ export function ProfileCard({ admin, scanOff }: { admin: boolean; scanOff: boole
     </div>)
 }
 
-function ProfileDialogs({ scanOff }: { scanOff: boolean }) {
+export function ProfileDialogs({ scanOff }: { scanOff: boolean }) {
   const { dialog, open } = useProfile()
   if (dialog === 'edit') return <ProfileDialog onClose={() => open(null)} onScan={scanOff ? undefined : () => open('scan')} />
   if (dialog === 'scan') return <ScanDialog onClose={() => open(null)} />
@@ -132,6 +132,16 @@ function ProfileDialog({ onClose, onScan }: { onClose: () => void; onScan?: () =
 }
 
 /** Quét CCCD: chọn ảnh mặt trước, mặt sau; AI đọc; người dùng xem lại, chọn thông tin cần lưu */
+/** Đọc CCCD bằng Claude trực tiếp (khóa trong .env của Electron). Trả null khi không dùng được để quay về máy chủ Memorable. */
+async function scanLocal(files: LocalFile[], fields: ProfileField[]): Promise<ScanResult | null> {
+  const d = window.desk
+  if (!d?.scanId || !fields.length || files.some((f) => !f.bytes)) return null
+  const r = await d.scanId({ files: files.map((f) => ({ name: f.name, bytes: f.bytes })), fields: fields.map(({ key, label, hint }) => ({ key, label, hint })) })
+  if (!r.ok) throw new ApiError(r.error || 'Không đọc được CCCD', 0)
+  if (!r.data || r.data.fallback) return null
+  return { values: r.data.values || {}, document_type: r.data.document_type ?? null, unclear: r.data.unclear || [], warnings: r.data.warnings || [], fields: fields.map(({ key, label }) => ({ key, label })), cost_usd: 0 }
+}
+
 function ScanDialog({ onClose }: { onClose: () => void }) {
   const { data, save } = useProfile()
   const [front, setFront] = useState<LocalFile | null>(null)
@@ -158,7 +168,7 @@ function ScanDialog({ onClose }: { onClose: () => void }) {
     if (!files.length) return
     setBusy(true)
     try {
-      const r = await postFiles<ScanResult>('/fill/profile/scan', files, {}, 2)
+      const r = (await scanLocal(files, data?.fields || [])) ?? (await postFiles<ScanResult>('/fill/profile/scan', files, {}, 2))
       setRes(r); setVals(r.values)
       const cur = data?.values || {}
       setPick(new Set(Object.keys(r.values).filter((k) => r.values[k] && r.values[k] !== cur[k])))
@@ -246,7 +256,7 @@ export function SaveToProfile({ fields, values, matches }: { fields: { key: stri
   }
   return (
     <div className="af-learn">
-      <div className="flex items-center gap-2 font-bold"><Sparkles size={17} className="text-brand-600" />Lưu vào hồ sơ để lần sau tự điền?</div>
+      <div className="flex items-center gap-2 font-bold"><Sparkles size={17} className="text-brand-fg" />Lưu vào hồ sơ để lần sau tự điền?</div>
       <div className="flex flex-col gap-1.5">
         {items.map((i) => (
           <label key={i.pk} className="af-learn-row">

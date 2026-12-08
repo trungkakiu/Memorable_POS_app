@@ -3,7 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Memorable Desktop</title>
+    <link rel="icon" type="image/png" href="./brand/logo-tdvn-vertical.png" />
+    <meta name="theme-color" content="#0b4a30" />
+    <script>
+      // Đặt giao diện sáng/tối trước khi vẽ trang để không bị nháy trắng (lựa chọn lưu ở trình duyệt; mặc định theo máy)
+      (function () {
+        try {
+          var p = localStorage.getItem('memorable.theme');
+          var dark = p === 'dark' || ((p !== 'light') && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var r = document.documentElement;
+          r.setAttribute('data-theme', dark ? 'dark' : 'light'); r.style.colorScheme = dark ? 'dark' : 'light';
+          if (dark) r.style.background = '#0e1310';
+        } catch (e) {}
+      })();
+    </script>
+    <title>Bộ não thứ 2 — Trà Dược Việt Nam</title>
   </head>
   <body>
     <div id="root"></div>

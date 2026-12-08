@@ -13,6 +13,8 @@ import { toast } from '../store/ui'
 import { Md, plainWords } from './shared'
 import { Field, Modal, Pill, Seg } from './ui'
 import { LimitedList } from './ShowMore'
+import { askClaudeConsent, compareViaClaude } from '../lib/claudeLocal'
+import { viMessage } from '../lib/aiMessages'
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.full : String(e))
 
@@ -67,9 +69,9 @@ export function PassageCard({ p, q, plain, scores, onOpen }: { p: KPassage; q?: 
   const s = p.source
   const where = [s.kind === 'attachment' ? (s.filename || 'Tệp đính kèm') : 'Nội dung bài', s.page_start ? (s.page_end && s.page_end !== s.page_start ? `trang ${s.page_start}–${s.page_end}` : `trang ${s.page_start}`) : '', s.heading_path ? `mục “${s.heading_path}”` : ''].filter(Boolean).join(' · ')
   return (
-    <div className="border border-line rounded-lg bg-white p-4 flex flex-col gap-2.5">
+    <div className="border border-line rounded-lg bg-card p-4 flex flex-col gap-2.5">
       <div className="flex items-start gap-2 flex-wrap">
-        <button className="font-bold text-left text-brand-800 bg-transparent border-0 p-0 cursor-pointer hover:underline flex-1 min-w-0 leading-snug" onClick={() => onOpen(p.item_id)}>{p.item_title}</button>
+        <button className="font-bold text-left text-brand-fg-strong bg-transparent border-0 p-0 cursor-pointer hover:underline flex-1 min-w-0 leading-snug" onClick={() => onOpen(p.item_id)}>{p.item_title}</button>
         <Pill sm tone={TIER_TONE[p.tier] || 'gray'}>{(plain ? TIER_PLAIN : TIER_LABEL)[p.tier] || p.tier}</Pill>
       </div>
       <div className="leading-relaxed border-l-4 border-brand-300 pl-3 text-ink-2"><Highlight text={plainText(p.text)} q={q} /></div>
@@ -83,8 +85,11 @@ export function PassageCard({ p, q, plain, scores, onOpen }: { p: KPassage; q?: 
 
 // ---------------------------------------------------------------- Mâu thuẫn giữa các tài liệu
 interface Conf { topic?: string; detail?: string; item_ids?: number[]; resolution?: string; positions?: { item_id: number; statement: string }[]; values?: unknown; [k: string]: unknown }
-export function ConflictList({ conflicts, plain, onOpen, docLabel }: { conflicts?: unknown[]; plain?: boolean; onOpen?: (id: number) => void; docLabel?: (id: number) => string }) {
-  const lbl = docLabel || ((id: number) => (plain ? `bài #${id}` : `tài liệu #${id}`))
+/** Chữ thô trong thẻ mâu thuẫn: bỏ dấu **đậm** / *nghiêng* AI lỡ viết. */
+const unmark = (t?: string) => String(t ?? '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=[\s).,;:!?]|$)/g, '$1$2')
+export function ConflictList({ conflicts, plain, onOpen, docLabel, titles }: { conflicts?: unknown[]; plain?: boolean; onOpen?: (id: number) => void; docLabel?: (id: number) => string; /** tên tài liệu theo mã: nút và dòng ghi tên thay vì mã */ titles?: Record<number, string> }) {
+  const short = (t: string) => (t.length > 44 ? `${t.slice(0, 43)}…` : t)
+  const lbl = docLabel || ((id: number) => (titles?.[id] ? short(titles[id]) : plain ? 'một tài liệu' : `tài liệu #${id}`))
   if (!conflicts || conflicts.length === 0) return null
   return (
     <LimitedList items={conflicts} first={3} noun="mâu thuẫn" className="flex flex-col gap-2.5" render={(raw, i) => {
@@ -94,11 +99,11 @@ export function ConflictList({ conflicts, plain, onOpen, docLabel }: { conflicts
           <div key={i} className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-red-900 flex gap-2.5 text-[0.93em] leading-relaxed">
             <ShieldAlert size={18} className="shrink-0 mt-0.5" />
             <div className="min-w-0">
-              <b className="block">{plain ? 'Các tài liệu đang nói khác nhau' : 'Phát hiện mâu thuẫn'}{c.topic ? `: ${c.topic}` : ''}</b>
-              {c.detail && <div>{c.detail}</div>}
-              {c.positions && c.positions.length > 0 && <ul className="m-0 mt-1 pl-5">{c.positions.map((p, j) => <li key={j}><b>{lbl(p.item_id)}</b>: {p.statement}</li>)}</ul>}
+              <b className="block">{plain ? 'Các tài liệu đang nói khác nhau' : 'Phát hiện mâu thuẫn'}{c.topic ? `: ${unmark(c.topic)}` : ''}</b>
+              {c.detail && <div>{unmark(c.detail)}</div>}
+              {c.positions && c.positions.length > 0 && <ul className="m-0 mt-1 pl-5">{c.positions.map((p, j) => <li key={j}>{unmark(p.statement).includes(lbl(p.item_id)) ? null : <b>{lbl(p.item_id)}: </b>}{unmark(p.statement)}</li>)}</ul>}
               {!c.detail && !c.positions && c.values != null && <div className="font-mono text-xs mt-1">{typeof c.values === 'string' ? c.values : JSON.stringify(c.values)}</div>}
-              {c.resolution && <div className="mt-1.5 text-green-900 bg-green-50 border border-green-200 rounded-md px-2.5 py-1.5"><b>Nên tin:</b> {c.resolution}</div>}
+              {c.resolution && <div className="mt-1.5 text-green-900 bg-green-50 border border-green-200 rounded-md px-2.5 py-1.5"><b>Nên tin:</b> {unmark(c.resolution)}</div>}
               {onOpen && ids.length > 0 && <div className="flex gap-1.5 flex-wrap mt-2">{ids.map((id) => <button key={id} className="cat-chip !py-0.5 !px-2 !text-[11px]" onClick={() => onOpen(id)}>Mở {lbl(id)}</button>)}</div>}
             </div>
           </div>)
@@ -135,8 +140,8 @@ export function MarkdownModal({ att, canEdit, onClose, onSaved }: { att: Pick<At
               <button className="btn outline sm" onClick={() => { void navigator.clipboard.writeText(d.markdown); toast.ok('Đã sao chép Markdown') }}><ClipboardCopy size={13} />Sao chép</button></div>
           </div>
           {d.text_source === 'ai' && d.text_review !== 'verified' && <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 text-sm flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" />Chữ này do AI đọc từ ảnh/PDF và chưa có người kiểm duyệt đối chiếu với tệp gốc. Chỗ AI chưa chắc được đánh dấu <code>[?…]</code>.</div>}
-          {mode === 'read' && <div className="border border-line rounded-lg p-5 bg-white max-h-[58vh] overflow-auto"><Md>{d.markdown}</Md></div>}
-          {mode === 'raw' && <pre className="m-0 text-[12.5px] whitespace-pre-wrap font-mono bg-[#1f1b2e] text-[#eae6f7] rounded-lg p-4 max-h-[58vh] overflow-auto">{d.markdown}</pre>}
+          {mode === 'read' && <div className="border border-line rounded-lg p-5 bg-card max-h-[58vh] overflow-auto"><Md>{d.markdown}</Md></div>}
+          {mode === 'raw' && <pre className="m-0 text-[12.5px] whitespace-pre-wrap font-mono bg-[#18201a] text-[#eaf3ed] rounded-lg p-4 max-h-[58vh] overflow-auto">{d.markdown}</pre>}
           {mode === 'edit' && (
             <div className="flex flex-col gap-3">
               <p className="m-0 text-xs text-muted">Sửa chữ AI đọc sai (số, tên, ô bảng…). Sau khi lưu, chữ về trạng thái <b>chưa kiểm chứng</b> và cần một người kiểm duyệt khác xác nhận lại. Bản sửa tay không bị ghi đè khi hệ thống đọc lại (trừ khi dùng “đọc lại từ tệp gốc”).</p>
@@ -198,16 +203,16 @@ export function IngestModal({ att, onClose, onChanged }: { att: Pick<Attachment,
             {d.ingest_method && <Pill sm tone="soft">{INGEST_METHOD[d.ingest_method] || d.ingest_method}</Pill>}
             {d.page_count != null && <Pill sm tone="gray">{d.page_count} trang</Pill>}{d.language && <Pill sm tone="gray">{d.language.toUpperCase()}</Pill>}{d.doc_type && <Pill sm tone="gray">{d.doc_type}</Pill>}
           </div>
-          {d.ingest_error && <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 px-3 py-2 text-sm">Lỗi khi đọc: {d.ingest_error}</div>}
+          {d.ingest_error && <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 px-3 py-2 text-sm">Không đọc được tệp: {viMessage(d.ingest_error)}{role === 'admin' && <details className="mt-1 text-xs opacity-80"><summary className="cursor-pointer font-bold">Chi tiết kỹ thuật</summary><code className="break-all">{d.ingest_error}</code></details>}</div>}
           {d.tier_flags?.length > 0 && <div className="flex gap-1.5 flex-wrap">{d.tier_flags.map((f) => <Pill key={f} sm tone="warn">{TIER_FLAG[f] || f}</Pill>)}</div>}
           <div className="grid grid-cols-3 gap-3"><div className="kv"><span className="k">Đoạn đã chia</span><span className="v">{d.chunks}</span></div><div className="kv"><span className="k">Đoạn có vector</span><span className="v">{d.embedded_chunks}/{d.chunks}</span></div><div className="kv"><span className="k">Đoạn bị chặn (bí mật)</span><span className="v">{d.blocked_chunks}</span></div></div>
-          {d.summary && <div className="rounded-lg border border-line-soft bg-brand-50 p-3"><div className="text-[11px] font-bold uppercase text-muted mb-1">Tóm tắt</div>{d.summary}</div>}
-          {ins?.key_facts && ins.key_facts.length > 0 && <div><div className="text-[11px] font-bold uppercase text-muted mb-1">Dữ kiện chính</div><ul className="m-0 pl-5 leading-relaxed"><LimitedList items={ins.key_facts} first={8} noun="dữ kiện" className="contents" render={(f, i) => <li key={i}>{f}</li>} /></ul></div>}
-          {ins?.entities && ins.entities.length > 0 && <div><div className="text-[11px] font-bold uppercase text-muted mb-1">Thực thể</div><div className="flex gap-1.5 flex-wrap items-center"><LimitedList items={ins.entities} first={12} noun="thực thể" className="contents" render={(e, i) => <Pill key={i} sm tone="soft">{e.value}<span className="opacity-60 font-normal normal-case ml-1">{e.type}</span></Pill>} /></div></div>}
-          {ins?.suggested_tags && ins.suggested_tags.length > 0 && <div><div className="text-[11px] font-bold uppercase text-muted mb-1">Thẻ gợi ý</div><Chips items={ins.suggested_tags.map((t) => <Pill key={t.id} sm tone="ok">#{t.name}</Pill>)} /></div>}
-          {ins?.questions && ins.questions.length > 0 && <div><div className="text-[11px] font-bold uppercase text-muted mb-1">Tài liệu này trả lời được</div><ul className="m-0 pl-5 leading-relaxed"><LimitedList items={ins.questions} first={6} noun="câu hỏi" className="contents" render={(q, i) => <li key={i}>{q}</li>} /></ul></div>}
+          {d.summary && <div className="rounded-lg border border-line-soft bg-brand-50 p-3"><div className="text-[11px] font-bold text-muted mb-1">Tóm tắt</div>{d.summary}</div>}
+          {ins?.key_facts && ins.key_facts.length > 0 && <div><div className="text-[11px] font-bold text-muted mb-1">Dữ kiện chính</div><ul className="m-0 pl-5 leading-relaxed"><LimitedList items={ins.key_facts} first={8} noun="dữ kiện" className="contents" render={(f, i) => <li key={i}>{f}</li>} /></ul></div>}
+          {ins?.entities && ins.entities.length > 0 && <div><div className="text-[11px] font-bold text-muted mb-1">Thực thể</div><div className="flex gap-1.5 flex-wrap items-center"><LimitedList items={ins.entities} first={12} noun="thực thể" className="contents" render={(e, i) => <Pill key={i} sm tone="soft">{e.value}<span className="opacity-60 font-normal normal-case ml-1">{e.type}</span></Pill>} /></div></div>}
+          {ins?.suggested_tags && ins.suggested_tags.length > 0 && <div><div className="text-[11px] font-bold text-muted mb-1">Thẻ gợi ý</div><Chips items={ins.suggested_tags.map((t) => <Pill key={t.id} sm tone="ok">#{t.name}</Pill>)} /></div>}
+          {ins?.questions && ins.questions.length > 0 && <div><div className="text-[11px] font-bold text-muted mb-1">Tài liệu này trả lời được</div><ul className="m-0 pl-5 leading-relaxed"><LimitedList items={ins.questions} first={6} noun="câu hỏi" className="contents" render={(q, i) => <li key={i}>{q}</li>} /></ul></div>}
           {ins?.uncertain && ins.uncertain.length > 0 && <div className="rounded-lg bg-amber-50 border border-amber-200 p-3"><div className="font-bold text-amber-900 mb-1 flex items-center gap-1.5"><AlertTriangle size={15} />Chỗ AI chưa chắc — cần đối chiếu với tệp gốc</div><ul className="m-0 pl-5 text-sm">{ins.uncertain.map((u, i) => <li key={i}>{u.page ? `Trang ${u.page}: ` : ''}<code>{u.text}</code></li>)}</ul></div>}
-          {ins?.conflicts && ins.conflicts.length > 0 && <div><div className="text-[11px] font-bold uppercase text-muted mb-1">Mâu thuẫn với tài liệu khác</div><ConflictList conflicts={ins.conflicts} /></div>}
+          {ins?.conflicts && ins.conflicts.length > 0 && <div><div className="text-[11px] font-bold text-muted mb-1">Mâu thuẫn với tài liệu khác</div><ConflictList conflicts={ins.conflicts} /></div>}
           {ins?.conflicts_checked_at && <div className="text-xs text-muted">Đã đối chiếu với {ins.conflicts_checked ?? 0} tài liệu lúc {dt(ins.conflicts_checked_at)}.</div>}
           {ins?.quality_notes && ins.quality_notes.length > 0 && <div className="text-xs text-muted">Ghi chú chất lượng: {ins.quality_notes.join(' · ')}</div>}
           {d.review?.reviewed_at && <div className="text-xs text-muted">Kiểm chứng lúc {dt(d.review.reviewed_at)}{d.review.note ? ` — “${d.review.note}”` : ''}.</div>}
@@ -265,38 +270,45 @@ export function ComparePanel({ initial = [], onOpen, plain }: { initial?: { id: 
     try { setRes(await post<CompareResult>('/knowledge/compare', { item_ids: docs.map((d) => d.id), question: question.trim() || undefined })) }
     catch (e) {
       const er = e as ApiError
+      // Máy chủ chưa bật AI (503): Claude đối chiếu ngay trong app, bài vẫn đọc qua API máy chủ theo quyền của bạn
+      if (er.status === 503 && window.desk?.aiCompare && (await askClaudeConsent())) {
+        try { setRes(await compareViaClaude(docs, question.trim())) } catch (e2) { setErr(e2 instanceof Error ? e2.message : String(e2)) }
+        return
+      }
       setErr(er.status === 422 ? `Chưa đủ 2 tài liệu hợp lệ để so sánh (chỉ so sánh bài đã duyệt, không hạn chế, bạn được xem và không chứa bí mật). ${(er.errors as { skipped?: { reason?: string }[] } | undefined)?.skipped ? '' : ''}${er.message}` : er.status === 429 ? 'Đã hết hạn mức AI.' : er.status === 503 ? 'AI chưa bật hoặc tính năng so sánh đang bị tắt.' : errMsg(e))
     } finally { setBusy(false) }
   }
   return (
     <div className="flex flex-col gap-5">
-      <div className="border border-line rounded-lg bg-white p-4 flex flex-col gap-3">
+      <div className="border border-line rounded-lg bg-card p-4 flex flex-col gap-3">
         <div className="font-bold">{plain ? 'Chọn các bài muốn so sánh (từ 2 đến 5 bài)' : 'Tài liệu cần đối chiếu (2–5)'}</div>
         <div className="flex gap-2 flex-wrap">
           {docs.map((d) => <span key={d.id} className="inline-flex items-center gap-2 bg-brand-50 border border-brand-200 rounded-md pl-3 pr-1.5 py-1.5 text-sm font-semibold max-w-full"><span className="truncate max-w-[320px]">{d.title}</span>
             <button className="border-0 bg-transparent cursor-pointer text-muted hover:text-red-600 p-0.5" aria-label="Bỏ" onClick={() => { setDocs((x) => x.filter((y) => y.id !== d.id)); setRes(null) }}><X size={15} /></button></span>)}
-          {docs.length === 0 && <span className="text-muted text-sm">Chưa chọn bài nào — gõ tên bài vào ô bên dưới để thêm.</span>}
+          {docs.length === 0 && !plain && <span className="text-muted text-sm">Chưa chọn bài nào — gõ tên bài vào ô bên dưới để thêm.</span>}
         </div>
         <div className="relative">
           <input className="input !h-11" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Gõ tên bài để thêm vào so sánh…" disabled={docs.length >= 5} />
-          {sugg.length > 0 && <div className="absolute left-0 right-0 top-12 z-20 bg-white border border-line rounded-lg shadow-lg overflow-hidden">{sugg.map((s) => <button key={s.id} className="flex items-center gap-2 w-full text-left px-3 py-2.5 border-0 border-b border-line-soft bg-white hover:bg-brand-50 cursor-pointer" onClick={() => add({ id: s.id, title: s.title })}><Plus size={15} className="text-brand-600" /><span className="font-semibold truncate">{s.title}</span></button>)}</div>}
+          {sugg.length > 0 && <div className="absolute left-0 right-0 top-12 z-20 bg-card border border-line rounded-lg shadow-lg overflow-hidden">{sugg.map((s) => <button key={s.id} className="flex items-center gap-2 w-full text-left px-3 py-2.5 border-0 border-b border-line-soft bg-card hover:bg-brand-50 cursor-pointer" onClick={() => add({ id: s.id, title: s.title })}><Plus size={15} className="text-brand-fg" /><span className="font-semibold truncate">{s.title}</span></button>)}</div>}
         </div>
-        <Field label={plain ? 'Bạn muốn so sánh điều gì? (không bắt buộc)' : 'Vấn đề cần đối chiếu (tùy chọn)'}><input className="input !h-11" maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ví dụ: Hạn mức chi một lần là bao nhiêu?" /></Field>
-        <div><button className={plain ? 'rd-btn lg' : 'btn'} disabled={busy || docs.length < 2} onClick={() => void run()}>{busy ? <Loader2 size={18} className="animate-spin" /> : <GitCompare size={18} />}So sánh {docs.length >= 2 ? `${docs.length} tài liệu` : '(chọn ít nhất 2)'}</button></div>
+        {plain
+          ? <input className="input !h-11" maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="So sánh điều gì?" aria-label="So sánh điều gì?" />
+          : <Field label="Vấn đề cần đối chiếu (tùy chọn)"><input className="input !h-11" maxLength={500} value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="Ví dụ: Hạn mức chi một lần là bao nhiêu?" /></Field>}
+        <div><button className={plain ? 'rd-btn lg' : 'btn'} disabled={busy || docs.length < 2} onClick={() => void run()}>{busy ? <Loader2 size={18} className="animate-spin" /> : <GitCompare size={18} />}{plain ? 'So sánh' : <>So sánh {docs.length >= 2 ? `${docs.length} tài liệu` : '(chọn ít nhất 2)'}</>}</button></div>
       </div>
       {err && <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 px-4 py-3 flex gap-2.5"><AlertTriangle size={18} className="shrink-0 mt-0.5" />{err}</div>}
       {res && view && (
         <div className="flex flex-col gap-4">
-          <div className="flex gap-2 flex-wrap">{res.documents.map((d) => <button key={d.id} className="inline-flex items-center gap-2 border border-line rounded-md bg-white px-3 py-2 text-sm cursor-pointer hover:bg-brand-50" onClick={() => onOpen(d.id)}><span className="inline-grid place-items-center min-w-[26px] h-[22px] px-1.5 rounded-md bg-brand-600 text-white text-xs font-black">{plain ? letter(d.id) : `#${d.id}`}</span><span className="font-bold max-w-[260px] truncate">{d.title}</span><Pill sm tone={TIER_TONE[d.tier]}>{(plain ? TIER_PLAIN : TIER_LABEL)[d.tier] || d.tier}</Pill>{d.effective_date && <span className="text-xs text-muted">hiệu lực {dt(d.effective_date, false)}</span>}</button>)}</div>
+          <div className="flex gap-2 flex-wrap">{res.documents.map((d) => <button key={d.id} className="inline-flex items-center gap-2 border border-line rounded-md bg-card px-3 py-2 text-sm cursor-pointer hover:bg-brand-50" onClick={() => onOpen(d.id)}><span className="inline-grid place-items-center min-w-[26px] h-[22px] px-1.5 rounded-md bg-brand-600 text-white text-xs font-black">{plain ? letter(d.id) : `#${d.id}`}</span><span className="font-bold max-w-[260px] truncate">{d.title}</span><Pill sm tone={TIER_TONE[d.tier]}>{(plain ? TIER_PLAIN : TIER_LABEL)[d.tier] || d.tier}</Pill>{d.effective_date && <span className="text-xs text-muted">hiệu lực {dt(d.effective_date, false)}</span>}</button>)}</div>
           {res.skipped?.length > 0 && <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2 text-sm">{plain ? 'Không so sánh được' : 'Bỏ qua'} {res.skipped.length} {plain ? 'bài' : 'tài liệu'}: {res.skipped.map((s) => `${plain ? title(Number(s.id ?? s.item_id)) : '#' + (s.id ?? s.item_id)} (${skipReason(s.reason || s.message)})`).join('; ')}</div>}
-          <div className="rounded-lg border border-brand-300 bg-brand-50 p-4"><div className="text-[11px] font-bold uppercase text-muted mb-1">Tóm lại</div><div className="leading-relaxed">{view.summary}</div></div>
+          <div className="rounded-lg border border-brand-300 bg-brand-50 p-4"><div className="text-[11px] font-bold text-muted mb-1">Tóm lại</div><div className="leading-relaxed">{view.summary}</div></div>
           {res.conflicts.length > 0 && <div><h3 className="m-0 mb-2 text-[15px] font-extrabold flex items-center gap-2"><ShieldAlert size={18} className="text-red-600" />{plain ? 'Chỗ các tài liệu nói khác nhau' : 'Mâu thuẫn'} ({res.conflicts.length})</h3><ConflictList conflicts={view.conflicts} plain={plain} onOpen={onOpen} docLabel={docLabel} /></div>}
           {view.common_points.length > 0 && <div><h3 className="m-0 mb-2 text-[15px] font-extrabold flex items-center gap-2"><ShieldCheck size={18} className="text-green-600" />Điểm chung</h3>
-            <div className="flex flex-col gap-2">{view.common_points.map((c, i) => <div key={i} className="border border-line rounded-lg bg-white px-3.5 py-2.5 flex gap-2 items-start"><span className="flex-1">{c.point}</span><span className="text-xs text-muted shrink-0">{c.item_ids.map((id) => docLabel(id)).join(', ')}</span></div>)}</div></div>}
-          {view.differences.length > 0 && <div><h3 className="m-0 mb-2 text-[15px] font-extrabold flex items-center gap-2"><Eye size={18} className="text-brand-600" />Điểm khác nhau</h3>
+            <div className="flex flex-col gap-2">{view.common_points.map((c, i) => <div key={i} className="border border-line rounded-lg bg-card px-3.5 py-2.5 flex gap-2 items-start"><span className="flex-1">{c.point}</span><span className="text-xs text-muted shrink-0">{c.item_ids.map((id) => docLabel(id)).join(', ')}</span></div>)}</div></div>}
+          {view.differences.length > 0 && <div><h3 className="m-0 mb-2 text-[15px] font-extrabold flex items-center gap-2"><Eye size={18} className="text-brand-fg" />Điểm khác nhau</h3>
             <div className="flex flex-col gap-3">{view.differences.map((d, i) => (
-              <div key={i} className="border border-line rounded-lg bg-white overflow-hidden"><div className="px-3.5 py-2 bg-brand-50 font-bold border-b border-line-soft">{d.topic}</div>
-                <div className="grid" style={{ gridTemplateColumns: `repeat(${Math.min(d.positions.length, 3)}, minmax(0, 1fr))` }}>{d.positions.map((p, j) => <div key={j} className="px-3.5 py-3 border-r border-line-soft last:border-r-0 text-sm"><div className="text-xs font-bold text-brand-700 mb-1">{plain ? `${docLabel(p.item_id)} · ` : ''}{title(p.item_id)}</div>{p.statement}</div>)}</div></div>))}</div></div>}
+              <div key={i} className="border border-line rounded-lg bg-card overflow-hidden"><div className="px-3.5 py-2 bg-brand-50 font-bold border-b border-line-soft">{d.topic}</div>
+                <div className="grid" style={{ gridTemplateColumns: `repeat(${Math.min(d.positions.length, 3)}, minmax(0, 1fr))` }}>{d.positions.map((p, j) => <div key={j} className="px-3.5 py-3 border-r border-line-soft last:border-r-0 text-sm"><div className="text-xs font-bold text-brand-fg-strong mb-1">{plain ? `${docLabel(p.item_id)} · ` : ''}{title(p.item_id)}</div>{p.statement}</div>)}</div></div>))}</div></div>}
           {view.gaps.length > 0 && <div><h3 className="m-0 mb-2 text-[15px] font-extrabold">Chỗ còn thiếu</h3><ul className="m-0 pl-5 leading-relaxed">{view.gaps.map((g, i) => <li key={i}>{g}</li>)}</ul></div>}
           {res.recommendation && <div className="rounded-lg border border-green-200 bg-green-50 text-green-900 p-4 flex gap-2.5"><Sparkles size={18} className="shrink-0 mt-0.5" /><div><b className="block mb-0.5">{plain ? 'Nên làm gì' : 'Khuyến nghị'}</b>{view.recommendation}</div></div>}
           <div className="text-xs text-muted">{plain ? 'Đây chỉ là công cụ hỗ trợ đọc — việc quan trọng hãy mở bài gốc để đối chiếu.' : <>{res.note ? 'Đây chỉ là công cụ hỗ trợ đọc — hãy đối chiếu điểm quan trọng với bản gốc. ' : ''}{res.model} {res.cost_usd != null && `· $${res.cost_usd}`}</>}</div>
@@ -312,8 +324,8 @@ export function FileAskBlock({ info, plain, onOpen }: { info: AskFileInfo; plain
   return (
     <div className="flex flex-col gap-2.5 mt-3 text-[0.92em]">
       {info.uploaded.length > 0 && (
-        <details className="rounded-lg border border-line bg-white px-3 py-2">
-          <summary className="cursor-pointer font-bold text-brand-700 flex items-center gap-1.5"><FileText size={14} />{plain ? 'Trợ lý đã đọc' : 'Tệp đã đọc'} {info.uploaded.length} tệp{info.need ? ` · hiểu là bạn cần: ${info.need.slice(0, 90)}${info.need.length > 90 ? '…' : ''}` : ''}</summary>
+        <details className="rounded-lg border border-line bg-card px-3 py-2">
+          <summary className="cursor-pointer font-bold text-brand-fg-strong flex items-center gap-1.5"><FileText size={14} />{plain ? 'Trợ lý đã đọc' : 'Tệp đã đọc'} {info.uploaded.length} tệp{info.need ? ` · hiểu là bạn cần: ${info.need.slice(0, 90)}${info.need.length > 90 ? '…' : ''}` : ''}</summary>
           <div className="flex flex-col gap-2 mt-2">
             {info.uploaded.map((u, i) => (
               <div key={i} className="border-t border-line-soft pt-2 first:border-0 first:pt-0">
@@ -332,7 +344,7 @@ export function FileAskBlock({ info, plain, onOpen }: { info: AskFileInfo; plain
             <div key={i} className="grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-t border-amber-200 pt-1.5 first:border-0 first:pt-0">
               <div className="md:col-span-2 font-semibold">{d.topic}</div>
               <div><span className="text-xs text-amber-800">Tệp của bạn ghi:</span> {d.uploaded_says}</div>
-              <div><span className="text-xs text-green-800">Tài liệu ghi:</span> <b>{d.source_says}</b>{d.item_id && onOpen ? <button className="ml-1.5 text-brand-700 underline bg-transparent border-0 p-0 cursor-pointer text-xs" onClick={() => onOpen(d.item_id!)}>{plain ? 'xem bài gốc' : `mở #${d.item_id}`}</button> : null}</div>
+              <div><span className="text-xs text-green-800">Tài liệu ghi:</span> <b>{d.source_says}</b>{d.item_id && onOpen ? <button className="ml-1.5 text-brand-fg-strong underline bg-transparent border-0 p-0 cursor-pointer text-xs" onClick={() => onOpen(d.item_id!)}>{plain ? 'xem bài gốc' : `mở #${d.item_id}`}</button> : null}</div>
             </div>)} />
         </div>)}
       {info.related.length > 0 && onOpen && (
@@ -348,7 +360,7 @@ export function MemoryUsed({ m, plain }: { m?: AgentMemoryUse; plain?: boolean }
   if (!m || !m.enabled || (!m.recalled.length && !m.earlier_conversations.length)) return null
   return (
     <details className="mt-2 text-xs">
-      <summary className="cursor-pointer text-brand-700 font-bold">{plain ? 'Trợ lý nhớ ra' : 'Đã dùng trí nhớ'}: {m.recalled.length} điều{m.earlier_conversations.length ? ` · ${m.earlier_conversations.length} cuộc trò chuyện trước` : ''}</summary>
+      <summary className="cursor-pointer text-brand-fg-strong font-bold">{plain ? 'Trợ lý nhớ ra' : 'Đã dùng trí nhớ'}: {m.recalled.length} điều{m.earlier_conversations.length ? ` · ${m.earlier_conversations.length} cuộc trò chuyện trước` : ''}</summary>
       <ul className="m-0 mt-1.5 pl-5 flex flex-col gap-1 text-ink-2 leading-relaxed">
         {m.recalled.map((r) => <li key={r.id}>{r.text}</li>)}
         {m.earlier_conversations.map((c) => <li key={'c' + c.conversation_id} className="text-muted">Trò chuyện trước: “{c.title}”</li>)}

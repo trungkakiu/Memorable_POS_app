@@ -1,0 +1,42 @@
+// Nhóm P1 (Sự cố + Bài học, Cần duyệt, Câu hỏi chờ trả lời, Còn cần tài liệu): bố cục hai cột và hàng danh sách gọn, dùng nền chung v7.
+@use "tokens" as *;
+@use "adm-ui" as *;
+
+.adm-ui {
+  // Thanh công cụ một dòng trong trang (không chữ trôi nổi): chữ mô tả + ô chọn
+  .p1-bar { display: flex; align-items: center; justify-content: space-between; gap: $adm-gap; flex-wrap: wrap; min-height: 36px; padding: 4px $adm-pad; background: $adm-head-bg; border: 1px solid $adm-line; border-radius: $adm-r-card;
+    .p1-bar-t { font-size: $adm-fs-sm; line-height: 16px; color: $adm-muted; min-width: 0; flex: 1 1 240px; } .select { min-height: 32px; } }
+  // Danh sách chính + cột phụ
+  .p1-main { display: flex; flex-direction: column; gap: $adm-gap; min-width: 0; }
+  .p1-col { display: flex; flex-direction: column; gap: $adm-gap; min-width: 0; }
+  .p1-cols { @media (min-width: 1280px) { display: grid; grid-template-columns: minmax(0, 1fr) 360px; align-items: start; } }
+  .p1-pair { display: grid; gap: $adm-gap; grid-template-columns: minmax(0, 1fr); align-items: start; @media (min-width: 1280px) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .p1-sec { min-width: 0; }
+  .p1-aside { background: var(--card); border: 1px solid $adm-line; border-radius: $adm-r-card; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+    > h2 { margin: 0; }
+    .p1-aside-n { margin: 0; padding: 8px $adm-pad; font-size: $adm-fs-sm; line-height: 16px; color: $adm-muted; }
+    .p1-aside-a { margin: 0 $adm-pad $adm-pad; width: fit-content; } }
+  .p1-rows { list-style: none; margin: 0; padding: 0;
+    li { display: flex; align-items: center; justify-content: space-between; gap: $adm-gap; min-height: $adm-row; padding: 4px $adm-pad; border-top: 1px solid $adm-line-row; font-size: $adm-fs-md; width: 100%; background: none; text-align: left; }
+    button.p1-rows-b { all: unset; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: $adm-gap; width: 100%; min-height: $adm-row; padding: 4px $adm-pad; font-size: $adm-fs-md; cursor: pointer; border-top: 1px solid $adm-line-row;
+      &:hover, &.on { background: $adm-head-bg; } &.on { font-weight: 600; } }
+    .p1-rows-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .p1-rows-v { flex: none; font-size: $adm-fs-sm; color: $adm-muted; font-variant-numeric: tabular-nums; b { font-weight: 600; } } }
+  @media (max-width: 640px) { .p1-rows li, .p1-rows button.p1-rows-b { min-height: 44px; } .p1-bar .select { min-height: 44px; } }
+
+  // Thẻ câu hỏi: gọn theo quy chuẩn (bo 6, chữ 13/12/11, không biểu tượng tròn)
+  .ax-q { padding: 8px $adm-pad; gap: 6px; background: var(--card); border: 1px solid $adm-line; border-radius: $adm-r-card; box-shadow: none; }
+  .ax-q-head { gap: $adm-gap; align-items: center; }
+  .ax-q-ic { display: none; }
+  .ax-q-text { font-size: $adm-fs-md; line-height: 18px; font-weight: 600; color: $adm-ink; }
+  .ax-q-meta { font-size: $adm-fs-cap; line-height: 14px; margin-top: 2px; color: $adm-muted; &.late { color: var(--fg-b45309); } }
+  .ax-q-st { font-weight: 500; }
+  .ax-q-rep { margin-left: 6px; padding: 0 6px; border-radius: $adm-r-ctl; background: $adm-head-bg; border: 1px solid $adm-line-row; color: $adm-ink-2; font-size: $adm-fs-cap; line-height: 16px; font-weight: 500; }
+  .ax-q-act { display: flex; align-items: center; gap: 4px; flex: none; }
+  .ax-bar .page-tabs button.on { color: var(--ac-dark, var(--fg-1f5130)); }
+  @media (max-width: 640px) { .ax-q-act .btn { min-height: 44px; } .ax-bar .page-tabs button { min-height: 44px; } }
+  // Bảng/thẻ danh sách đơn giản của "Còn cần tài liệu"
+  .p1-act { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+  .p1-due { font-weight: 500; &.bad { color: $danger; } &.warn { color: var(--fg-b45309); } }
+}
+

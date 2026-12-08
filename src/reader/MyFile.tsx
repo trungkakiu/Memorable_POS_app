@@ -1,3 +1,4 @@
+import { useAnchorScroll } from '../components/chat/useAnchorScroll'
 import React, { ClipboardEvent, DragEvent, KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import {
@@ -48,7 +49,7 @@ export function LocalFileAsk() {
   useEffect(() => { void useChat.getState().loadStatus() }, [])
   // Rời trang hoặc đóng ứng dụng: xóa các hội thoại chứa đoạn trích tệp trên máy chủ
   useEffect(() => { const h = () => { void forgetFileConversations() }; window.addEventListener('beforeunload', h); return () => { window.removeEventListener('beforeunload', h); h() } }, [])
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length, busy])
+  useAnchorScroll(end, msgs.length, busy)
 
   async function open(f: LocalFile) {
     const bad = checkFile(f)
@@ -137,7 +138,7 @@ export function LocalFileAsk() {
       {agentOff && <div className="rd-callout warn"><AlertTriangle size={22} className="shrink-0" />Tính năng Agent đang tắt trên máy chủ nên chưa hỏi được về tệp. Bạn vẫn đọc được chữ trích từ tệp.</div>}
 
       {!file ? (
-        <div className={clsx('rd-card p-10 text-center flex flex-col items-center gap-4 border-dashed !border-2 transition', over ? '!border-[#7a2ee6] bg-brand-50' : '!border-brand-200')}
+        <div className={clsx('rd-card p-10 text-center flex flex-col items-center gap-4 border-dashed !border-2 transition', over ? '!border-[#2e6b3f] bg-brand-50' : '!border-brand-200')}
           onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
           <span className="rd-ico lg g"><UploadCloud size={32} /></span>
           <div className="text-[1.3em] font-black">Kéo tệp vào đây hoặc bấm chọn</div>
@@ -158,7 +159,7 @@ export function LocalFileAsk() {
       )}
 
       {reading && (
-        <div className="rd-card p-6 flex flex-col gap-3"><div className="flex items-center gap-3 font-bold"><Loader2 size={22} className="animate-spin text-brand-500" />{reading.stage}</div>
+        <div className="rd-card p-6 flex flex-col gap-3"><div className="flex items-center gap-3 font-bold"><Loader2 size={22} className="animate-spin text-brand-fg" />{reading.stage}</div>
           {reading.pct != null && <div className="rd-bar"><i style={{ width: `${Math.round(reading.pct * 100)}%` }} /></div>}
           {/(ảnh|OCR)/i.test(reading.stage) && <div className="text-[0.88em] text-muted">Lần đầu có thể mất vài giây để nạp bộ đọc chữ tiếng Việt; ảnh không rời khỏi máy.</div>}</div>)}
       {readErr && <div className="rd-callout bad"><AlertTriangle size={22} className="shrink-0" /><div><b className="block">Chưa đọc được tệp này</b>{readErr}</div></div>}
@@ -177,15 +178,15 @@ export function LocalFileAsk() {
                 <div key={m.id} className="flex flex-col gap-2 items-start">
                   {m.err ? <div className="rd-bubble bot err"><b className="block mb-1">Mình chưa trả lời được</b>{m.err}</div> : <div className="rd-bubble bot"><div className="rd-chip mb-2 max-w-full" title={doc.name}><FileText size={14} className="shrink-0" /><span className="truncate">Trả lời dựa trên tệp của bạn: {doc.name}</span></div><Md>{m.text}</Md></div>}
                   {m.sent && m.sent.length > 0 && (
-                    <details className="text-[0.85em] text-muted max-w-full"><summary className="cursor-pointer font-bold text-brand-700">Đã gửi cho AI {m.sent.length} đoạn ({Array.from(new Set(m.sent.map((s) => s.label))).slice(0, 6).join(', ')})</summary>
-                      <div className="flex flex-col gap-1.5 mt-2">{m.sent.map((s, i) => <div key={i} className="border border-line rounded-md bg-white px-3 py-2 leading-relaxed"><b className="text-ink">[{s.label}]</b> {s.text.slice(0, 500)}{s.text.length > 500 ? '…' : ''}</div>)}
+                    <details className="text-[0.85em] text-muted max-w-full"><summary className="cursor-pointer font-bold text-brand-fg-strong">Đã gửi cho AI {m.sent.length} đoạn ({Array.from(new Set(m.sent.map((s) => s.label))).slice(0, 6).join(', ')})</summary>
+                      <div className="flex flex-col gap-1.5 mt-2">{m.sent.map((s, i) => <div key={i} className="border border-line rounded-md bg-card px-3 py-2 leading-relaxed"><b className="text-ink">[{s.label}]</b> {s.text.slice(0, 500)}{s.text.length > 500 ? '…' : ''}</div>)}
                         {m.redacted ? <div className="text-amber-700 font-semibold">Đã che {m.redacted} thông tin nhạy cảm (số điện thoại, mật khẩu, khóa, email…) trước khi gửi.</div> : null}</div></details>)}
                 </div>))}
-              {busy && <div className="rd-bubble bot flex items-center gap-3 text-muted"><Loader2 size={20} className="animate-spin text-brand-500" />{prog || 'Đang xử lý…'}</div>}
+              {busy && <div className="rd-bubble bot flex items-center gap-3 text-muted"><Loader2 size={20} className="animate-spin text-brand-fg" />{prog || 'Đang xử lý…'}</div>}
               <div ref={end} />
             </div>
-            <div className="p-3.5 border-t border-line bg-white flex gap-3 items-end">
-              <textarea className="flex-1 border-2 border-line rounded-md px-4 py-3 text-[1em] font-[inherit] resize-none min-h-[52px] max-h-[130px] focus:outline-none focus:border-[#7a2ee6]" rows={1} value={q} maxLength={300} disabled={busy || agentOff} placeholder="Hỏi về tệp này…" aria-label="Câu hỏi về tệp"
+            <div className="p-3.5 border-t border-line bg-card flex gap-3 items-end">
+              <textarea className="flex-1 border-2 border-line rounded-md px-4 py-3 text-[1em] font-[inherit] resize-none min-h-[52px] max-h-[130px] focus:outline-none focus:border-[#2e6b3f]" rows={1} value={q} maxLength={300} disabled={busy || agentOff} placeholder="Hỏi về tệp này…" aria-label="Câu hỏi về tệp"
                 onChange={(e) => { setQ(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(130, e.target.scrollHeight) + 'px' }} onKeyDown={onKey} onPaste={(e) => void onPaste(e)} />
               <button className="rd-btn" style={{ height: 52 }} disabled={busy || agentOff || !q.trim()} onClick={() => { const t = q; setQ(''); void ask(t) }}><Send size={18} />Gửi</button>
             </div>
@@ -213,7 +214,7 @@ export default function ReaderMyFile() {
   useEffect(() => { void useChat.getState().loadStatus() }, [])
   const mode = serverOn ? how : 'local'
   const Option = ({ v, icon, t, d, tag }: { v: 'server' | 'local'; icon: React.ReactNode; t: string; d: string; tag?: string }) => (
-    <button className={clsx('rd-card click text-left p-4 flex gap-3.5 items-start', mode === v ? '!border-[#7a2ee6] !border-2 bg-brand-50' : '!shadow-none')} aria-pressed={mode === v}
+    <button className={clsx('rd-card click text-left p-4 flex gap-3.5 items-start', mode === v ? '!border-[#2e6b3f] !border-2 bg-brand-50' : '!shadow-none')} aria-pressed={mode === v}
       disabled={v === 'server' && !serverOn} style={v === 'server' && !serverOn ? { opacity: 0.5 } : undefined} onClick={() => setHow(v)}>
       <span className={clsx('rd-ico md', mode === v && 'g')}>{icon}</span>
       <span className="min-w-0"><span className="flex items-center gap-2 font-black">{t}{tag && <span className="rd-chip ok !py-0.5 !px-2 !text-[0.72em]">{tag}</span>}</span>
@@ -221,7 +222,7 @@ export default function ReaderMyFile() {
     </button>)
   return (
     <div className="flex flex-col gap-5 max-w-[980px] mx-auto w-full">
-      <div><h1 className="rd-h2 !text-[1.8em]"><FileSearch size={30} className="text-brand-600" />Hỏi về tệp của tôi</h1>
+      <div><h1 className="rd-h2 !text-[1.8em]"><FileSearch size={30} className="text-brand-fg" />Hỏi về tệp của tôi</h1>
         <p className="rd-sub !mb-0">Có ảnh chụp lỗi, giấy tờ, hóa đơn, báo cáo… mà chưa biết xử lý thế nào? Đưa cho trợ lý xem, trợ lý sẽ tìm cách làm trong tài liệu của công ty.</p></div>
       <div className="grid md:grid-cols-2 gap-3">
         <Option v="server" icon={<Sparkles size={22} />} t="Nhờ trợ lý đọc và đối chiếu" tag="Nên dùng"

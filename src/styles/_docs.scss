@@ -1,0 +1,149 @@
+// Tài liệu AI soạn trong chat: thẻ dưới câu trả lời (DocCard) và khung xem trước (DocPreview)
+@use "tokens" as *;
+
+// ---- Thẻ tài liệu ----
+.doc-card { margin-top: 10px; padding: 12px; border: 1.5px solid $line; border-radius: $r-lg; background: var(--card); box-shadow: $shadow-xs; max-width: 100%; min-width: 0;
+  &.on { border-color: $brand; background: $brand-tint; }
+  .doc-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .doc-card-ico { flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: $r-lg; background: $brand-soft; color: $brand-fg; }
+  .doc-card-t { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px;
+    b { font-size: 14.5px; font-weight: 800; color: $ink; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    small { font-size: 12.5px; color: $muted; } }
+  .doc-card-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } }
+.doc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: $r-lg; border: 1.5px solid $brand-line; background: var(--card); color: $brand-fg-strong; font-size: 14px; font-weight: 700; cursor: pointer; flex: 1 1 auto; white-space: nowrap;
+  &:hover:not(:disabled) { background: $brand-soft; }
+  &:disabled { opacity: .6; cursor: default; }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 2px; }
+  &.primary { background: $brand; border-color: $brand; color: #fff; &:hover:not(:disabled) { background: $brand-dark; } } }
+
+// ---- Khung xem trước ----
+.docp { position: fixed; z-index: 100; display: flex; flex-direction: column; background: $surface; color: $ink; box-shadow: $shadow-pop; min-width: 0;
+  &.docp-side { top: 0; right: 0; bottom: 0; width: var(--docp-w, min(46vw, 720px)); border-left: 1px solid $line; animation: docp-in .18s ease both; }
+  &.docp-full { top: 0; left: 0; right: 0; width: 100%; height: 100vh; height: 100dvh; animation: docp-up .2s ease both; } }
+@keyframes docp-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes docp-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.docp-head { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; min-height: 56px; background: var(--card); border-bottom: 1px solid $line; flex: none;
+  .docp-ico { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: $r-lg; background: $brand-soft; color: $brand-fg; }
+  .docp-title { flex: 1; min-width: 0; display: flex; flex-direction: column;
+    b { font-size: 15px; font-weight: 800; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    small { font-size: 12px; color: $muted; } }
+  .docp-x { flex: none; width: 44px; height: 44px; border: 0; border-radius: $r-lg; background: transparent; color: $ink-2; cursor: pointer; display: grid; place-items: center;
+    &:hover { background: $brand-soft; } &:focus-visible { outline: 2px solid $brand; } } }
+.docp-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: var(--card); border-bottom: 1px solid $line; flex: none; }
+.docp-b { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: $r-lg; border: 1.5px solid $line; background: var(--card); color: $ink-2; font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+  &:hover:not(:disabled) { background: $brand-soft; border-color: $brand-line; }
+  &:disabled { opacity: .6; cursor: default; }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 1px; }
+  &.on { background: $brand-soft; border-color: $brand; color: $brand-fg-strong; }
+  &.ok { background: var(--bg-e8f7ee); border-color: #9fd9b6; color: var(--fg-0b6b36); }
+  &.primary { background: $brand; border-color: $brand; color: #fff; margin-left: auto; &:hover:not(:disabled) { background: $brand-dark; } } }
+.docp-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px; }
+.docp-paper { max-width: 794px; margin: 0 auto; background: var(--card); border: 1px solid $line; border-radius: $r-md; box-shadow: $shadow-card; min-width: 0; }
+.docp-sheet-in { padding: 36px 40px 44px; min-width: 0; overflow-wrap: anywhere;
+  .docp-h1 { margin: 0 0 .7em; font-size: 1.7em; line-height: 1.25; font-weight: 800; color: $brand-fg-strong; text-align: center; }
+  .md-body { font-size: 15px; line-height: 1.65;
+    h1 { font-size: 1.45em; } h2 { font-size: 1.22em; margin-top: 1.5em; } h3 { font-size: 1.08em; }
+    table { display: block; max-width: 100%; overflow-x: auto; th, td { border: 1px solid #b7c5bb; padding: 6px 10px; vertical-align: top; } th { background: $brand-soft; } }
+    ul, ol { padding-left: 1.6em; } } }
+.docp-edit { max-width: 794px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; height: 100%;
+  .docp-lbl { font-size: 12.5px; font-weight: 700; color: $muted; margin-top: 4px; }
+  .docp-in, .docp-ta { width: 100%; border: 1.5px solid $line; border-radius: $r-lg; background: var(--card); padding: 10px 12px; font-size: 15px; color: $ink; &:focus { outline: 2px solid $brand; outline-offset: 0; border-color: $brand; } }
+  .docp-in { min-height: 44px; }
+  .docp-ta { flex: 1; min-height: 320px; resize: none; line-height: 1.55; font-family: "Cascadia Code", Consolas, monospace; font-size: 14px; } }
+
+@media (max-width: 1023.98px) {
+  .docp-body { padding: 10px; }
+  .docp-sheet-in { padding: 20px 16px 28px; .docp-h1 { font-size: 1.4em; } }
+  .docp-b { flex: 1 1 auto; justify-content: center; &.primary { margin-left: 0; flex-basis: 100%; } } }
+
+// Máy tính: dồn trang sang trái để chừa chỗ cho khung (transform khiến các phần "fixed" của trang co theo)
+body.docp-open { --docp-w: min(46vw, 720px);
+  #root { margin-right: var(--docp-w); transform: translateZ(0); overflow-x: hidden; } }
+
+// In / lưu PDF: chỉ in tờ giấy, mọi thứ khác của ứng dụng ẩn
+@media print {
+  body.docp-printing { height: auto !important; overflow: visible !important; background: var(--card) !important;
+    > *:not(.docp) { display: none !important; }
+    .docp { position: static !important; width: auto !important; display: block !important; background: var(--card); box-shadow: none; border: 0; animation: none;
+      .docp-head, .docp-bar { display: none !important; }
+      .docp-body { overflow: visible !important; padding: 0; }
+      .docp-paper { max-width: none; border: 0; box-shadow: none; border-radius: 0; }
+      .docp-sheet-in { padding: 0; }
+      .md-body { table { display: table; overflow: visible; } tr, img, pre { break-inside: avoid; } h2, h3 { break-after: avoid; } } } }
+  @page { margin: 18mm 16mm; } }
+
+// ---- Thẻ tệp trong chat: xem trước thu nhỏ, thẻ khóa, danh sách nhiều tệp ----
+.fc-thumb { position: relative; display: block; width: 100%; max-height: 190px; margin-top: 10px; padding: 0; border: 1px solid $line; border-radius: $r-lg; background: var(--bg-f4f4f7); overflow: hidden; cursor: zoom-in; text-align: left; font: inherit; color: inherit;
+  .ov-root.thumb { border: 0; border-radius: 0; background: transparent; max-height: 190px; pointer-events: none;
+    .ov-body { overflow: hidden; max-height: 190px; }
+    .ov-pages { padding: 0; }
+    .ov-docx section.docx:nth-of-type(n+2), .ov-docx .docx-wrapper > section:nth-of-type(n+2) { display: none; }
+    .ov-busy, .ov-note { padding: 24px 12px; font-size: 14px; } }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 2px; } }
+.fc-thumb-note { display: flex; align-items: center; justify-content: center; gap: 8px; height: 100%; padding: 12px; text-align: center; color: $muted; font-size: 14px; }
+.fc-thumb:has(.ov-note) .fc-thumb-hint { display: none; }
+.fc-thumb-hint { position: absolute; left: 8px; right: 8px; bottom: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; border-radius: 999px; background: var(--card); box-shadow: 0 1px 6px rgba(0, 0, 0, .12); border: 1px solid $brand-line; color: $brand-fg-strong; font-size: 13px; font-weight: 700; }
+.fc-note { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; border-radius: $r-lg; background: var(--bg-f6f5fa); color: $ink-2; font-size: 14px; line-height: 1.4;
+  &.slim { margin-top: 6px; padding: 6px 10px; font-size: 13px; } }
+.fc-locked { background: var(--bg-fafafa); border-style: dashed; .doc-card-ico { background: var(--bg-ececf1); color: $muted; } }
+.fc-row { padding: 10px; margin-top: 8px; .doc-card-act { margin-top: 8px; } }
+.fc-zip { width: 100%; margin-top: 8px; flex: none; }
+.fc-viewer .vn-body { padding: 0; }
+.fc-card { width: 100%; box-sizing: border-box; }
+
+// ---- Tài liệu tìm được trên mạng (KT-25) ----
+.wd { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; min-width: 0; }
+.wd-card { margin-top: 0; display: flex; flex-direction: column; gap: 6px; width: 100%; box-sizing: border-box;
+  .wd-t { font-size: 15px; font-weight: 800; line-height: 1.3; color: $ink; overflow-wrap: anywhere; }
+  .wd-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13.5px; color: $muted; overflow-wrap: anywhere; }
+  .wd-ok { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: $brand-soft; color: $brand-fg-strong; font-weight: 700; }
+  .wd-type { padding: 2px 8px; border-radius: 999px; background: var(--bg-f1f1f5); color: $ink-2; font-weight: 700; }
+  .wd-why { margin: 0; font-size: 14.5px; line-height: 1.45; color: $ink-2; }
+  .wd-open { text-decoration: none; width: 100%; box-sizing: border-box; } }
+.wd-synth { width: 100%; flex: none; }
+
+/* Thẻ tệp / tài liệu trong chat: một hàng gọn (biểu tượng loại tệp + tên một dòng + nút biểu tượng); bấm cả thẻ = Xem */
+.doc-card.slim { width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 6px 6px 10px; margin-top: 8px; border-width: 1px;
+  &.clickable { cursor: pointer; &:hover { border-color: $brand-line; background: $brand-tint; } }
+  .doc-card-head { flex: 1 1 0; min-width: 0; gap: 10px; }
+  .doc-card-ico { width: 34px; height: 34px; }
+  .doc-card-t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+  .doc-card-act { margin: 0; flex: none; flex-wrap: nowrap; gap: 2px; }
+  .doc-btn.ico { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-color: transparent; background: transparent; color: $ink-2; box-shadow: none;
+    &:hover:not(:disabled) { background: $brand-soft; color: $brand-fg-strong; } }
+  .doc-btn.fill { flex: 1 1 100%; margin: 0 4px 2px 0; }
+  &.k-xls .doc-card-ico { background: var(--bg-e7f6ec); color: var(--fg-0b7a3b); }
+  &.k-doc .doc-card-ico { background: var(--bg-e8f0fe); color: var(--fg-1a56db); }
+  &.k-pdf .doc-card-ico { background: var(--bg-fde8e6); color: var(--fg-b42318); } }
+.doc-pop-menu { position: fixed; z-index: var(--z-overlay); min-width: 190px; padding: 6px; border: 1px solid $line; border-radius: 12px; background: $card; box-shadow: 0 14px 34px -10px rgba(var(--shadow-rgb), .4);
+  button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: $ink; font: inherit; font-size: 15px; text-align: left; cursor: pointer;
+    svg { color: $brand-fg; flex: none; } &:hover:not(:disabled) { background: $brand-soft; } &:disabled { opacity: .5; cursor: default; } } }
+
+// ---- Xem trước văn bản hành chính (thể thức Nghị định 30/2020/NĐ-CP): tờ A4, phông có chân, tỷ lệ theo bề rộng khung ----
+.adm-wrap { container-type: inline-size; max-width: 794px; margin: 0 auto; min-width: 0; }
+.adm-sheet { font-family: "Times New Roman", Times, "Liberation Serif", serif; color: #111; background: #fff; border: 1px solid $line; border-radius: $r-md; box-shadow: $shadow-card; min-width: 0;
+  font-size: clamp(12px, 2.35cqw, 18.7px); line-height: 1.4;
+  padding: clamp(18px, 11.9cqw, 95px) clamp(14px, 9.5cqw, 76px) clamp(18px, 9.5cqw, 76px) clamp(18px, 14.3cqw, 114px);
+  .adm-head { display: grid; grid-template-columns: 38% 62%; column-gap: 1%; align-items: start; text-align: center; font-size: .93em;
+    b, em, span { display: block; }
+    &.personal { grid-template-columns: 1fr; } .adm-left b { font-weight: 700; } .adm-date { margin-bottom: .5em; } .adm-right b:first-child { white-space: nowrap; font-size: min(1em, 2.05cqw); } .adm-right em { margin-top: .6em; font-size: 1.07em; }
+    .adm-tn { text-decoration: underline; font-size: 1.07em; } .adm-vv { margin-top: .5em; font-size: .95em; } }
+  @container (max-width: 640px) { & { padding-left: clamp(16px, 7cqw, 40px); padding-right: clamp(12px, 5cqw, 30px); } .adm-head .adm-right b:first-child { font-size: min(1em, 2.45cqw); } }
+  .adm-rule { display: block; width: 52%; height: 0; border-top: 1px solid #111; margin: .15em auto .2em; font-style: normal; }
+  .adm-rule-c { width: 23%; margin: .25em auto .9em; }
+  .adm-type { margin: 1.6em 0 .1em; text-align: center; font-size: 1em; font-weight: 700; line-height: 1.3; letter-spacing: 0; color: inherit; }
+  .adm-sub { margin: 0; text-align: center; font-weight: 700; }
+  .adm-gui { margin: .2em 0 .8em; text-align: center; font-weight: 700; &.left { text-align: left; font-weight: 400; } }
+  .adm-body { text-align: justify; font-size: 1em;
+    .md-body { font-size: 1em; line-height: 1.4; font-family: inherit; color: inherit; }
+    p { margin: 0 0 .4em; text-indent: 2em; } li p, td p, th p { text-indent: 0; }
+    h1, h2, h3 { font-family: inherit; font-size: 1em; font-weight: 700; margin: .8em 0 .3em; color: inherit; }
+    h3 { font-style: italic; }
+    table { display: table; width: 100%; border-collapse: collapse; margin: .5em 0; font-size: .95em; th, td { border: 1px solid #111; padding: .25em .5em; vertical-align: top; text-align: left; } th { background: transparent; font-weight: 700; } }
+    ul, ol { padding-left: 1.6em; margin: .2em 0 .4em; } }
+  .adm-sign { margin-top: 1.2em; text-align: center; break-inside: avoid;
+    b, em, span { display: block; }
+    em { font-size: .9em; } .adm-space { height: 4.2em; }
+    &.multi { display: grid; gap: .4em; }
+    &.single { display: grid; grid-template-columns: 1fr 40%; text-align: center; .adm-to { text-align: left; } b { font-size: 1.02em; } } }
+  .adm-to { margin-top: .8em; text-align: left; font-size: .85em; line-height: 1.35; em { display: inline; font-size: 1em; } } }

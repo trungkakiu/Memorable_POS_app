@@ -1,0 +1,69 @@
+// Nghiên cứu sâu (pages/Research.tsx): thẻ trắng, viền tím nhạt, không gradient. Các bước hiện thành dòng thời gian dọc.
+@use "tokens" as *;
+
+.rs-page { display: flex; flex-direction: column; gap: 16px; max-width: 860px; width: 100%; }
+.rs-ask { display: flex; flex-direction: column; gap: 8px; padding: 14px; background: var(--card); border: 1px solid $line; border-radius: $r-lg; }
+.rs-label { font-weight: 700; color: $ink; font-size: 14px; }
+.rs-eg { display: flex; flex-wrap: wrap; gap: 6px;
+  button { border: 1px solid $brand-line; background: $brand-tint; color: $brand-fg; border-radius: $r-md; padding: 5px 9px; font: inherit; font-size: 12.5px; cursor: pointer; text-align: left;
+    &:hover { background: $brand-soft; }
+  }
+}
+.rs-ask-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rs-hint { font-size: 12.5px; color: $muted; flex: 1 1 220px; }
+.rs-h2 { margin: 0 0 6px; font-size: 15px; font-weight: 800; color: $ink; }
+.rs-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rs-row { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid $line; border-radius: $r-lg; padding: 4px 8px 4px 4px; }
+.rs-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; text-align: left; border: 0; background: none; cursor: pointer; padding: 8px 10px; font: inherit; color: $ink;
+  b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+  small { color: $muted; font-size: 12px; }
+  &:hover b { color: $brand-fg; }
+}
+
+.rs-detail { display: flex; flex-direction: column; gap: 10px; background: var(--card); border: 1px solid $line; border-radius: $r-lg; padding: 16px; }
+.rs-detail-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rs-title { margin: 4px 0 0; font-size: 20px; font-weight: 800; color: $ink; line-height: 1.3; }
+.rs-q { margin: 0; color: $muted; font-size: 13.5px; }
+.rs-wait { display: flex; align-items: center; gap: 8px; background: $brand-tint; border: 1px solid $brand-line; color: $brand-fg-strong; border-radius: $r-md; padding: 8px 10px; font-size: 13px; }
+
+.rs-steps { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rs-step { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; color: $muted; position: relative;
+  &:not(:last-child)::before { content: ""; position: absolute; left: 10px; top: 28px; bottom: -6px; width: 2px; background: $line-soft; }
+  &.done { color: $ink-2; .rs-dot { background: $brand; color: #fff; border-color: $brand; } }
+  &.running { color: $ink; font-weight: 700; .rs-dot { border-color: $brand; color: $brand-fg; background: $brand-soft; } }
+  &.failed { color: var(--fg-a3221a); .rs-dot { border-color: var(--bd-f7c9c4); color: var(--fg-a3221a); background: var(--bg-fff5f4); } }
+}
+.rs-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid $line; display: grid; place-items: center; flex-shrink: 0; background: var(--card); z-index: 1; }
+.rs-step-t { display: flex; flex-direction: column; font-size: 13.5px; line-height: 1.4; padding-top: 2px; small { font-weight: 400; color: $muted; font-size: 12px; } }
+
+.rs-report { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; border-top: 1px solid $line-soft; padding-top: 14px;
+  h3 { margin: 0 0 4px; font-size: 13px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: $brand-fg; }
+  p { margin: 0; line-height: 1.6; color: $ink-2; overflow-wrap: anywhere; }
+}
+.rs-findings, .rs-recs, .rs-sources { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.rs-findings { counter-reset: f; li { counter-increment: f; padding-left: 30px; position: relative;
+  &::before { content: counter(f); position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%; background: $brand-soft; color: $brand-fg; font-weight: 800; font-size: 12px; display: grid; place-items: center; }
+} }
+.rs-find-h, .rs-rec-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; color: $ink; }
+.rs-chips { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.rs-chip { border: 1px solid $brand-line; background: $brand-tint; color: $brand-fg; border-radius: $r-sm; padding: 0 6px; font: inherit; font-size: 11.5px; font-weight: 700; line-height: 20px; cursor: default;
+  &[title] { cursor: pointer; }
+  &.static { cursor: default; }
+}
+.rs-sources li { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+.rs-kind { font-size: 12px; color: $muted; }
+.rs-rec { padding: 10px 12px; border: 1px solid $line; border-radius: $r-md; background: $brand-tint; display: flex; flex-direction: column; gap: 6px; }
+.rs-act { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.rs-done { display: flex; align-items: center; gap: 6px; color: $success; font-weight: 600; font-size: 13px; }
+.rs-foot { font-size: 12px; color: $muted; }
+
+@media (max-width: 639px) {
+  .rs-detail { padding: 12px; }
+  .rs-ask-row .btn, .rs-act .btn { min-height: 44px; }
+  .rs-row-main { min-height: 44px; }
+}
+
+// Lối vào từ trang Trợ lý (pages/Ai.tsx)
+.rs-entry { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; background: $brand-tint; border: 1px solid $brand-line; border-radius: $r-lg;
+  > span { flex: 1 1 260px; font-size: 13px; color: $ink-2; line-height: 1.45; }
+}

@@ -1,255 +1,198 @@
 import { useEffect, useState } from 'react'
-import { Download, FileJson, FileSpreadsheet, KeyRound, Lock, Play, Plus, ShieldCheck, Unlock, Upload, UserCheck } from 'lucide-react'
+import { BellRing, Download, MoreHorizontal, FileJson, FileSpreadsheet, KeyRound, Lock, Plus, Unlock, Upload, UserCheck } from 'lucide-react'
 import { ApiError, api, deskApi, download, get, patch, post, put, useGet } from '../lib/api'
 import { parseCsv } from '../lib/csv'
-import { dt, ROLE_LABEL } from '../lib/format'
+import { dt, ROLE_HINT, ROLE_LABEL, ROLE_PICK } from '../lib/format'
+import { UI_LEVEL_LABEL } from '../lib/account'
+import { LEVELS, levelName, ROLE_LEVEL } from '../lib/knowledgeLevel'
+import AccessRequests from '../components/AccessRequests'
+import MyAssistant from '../components/MyAssistant'
 import type { AdminUser, Audience, Role } from '../lib/types'
 import { Empty, Field, Modal, PageHeader, Pill, Seg, SearchBox, Stat } from '../components/ui'
 import { ErrorBox, Loading, Pager, Section, useBusy } from '../components/shared'
+import AdmWrap from '../components/AdmWrap'
+import { ExportDialog, PurgeDialog, type PickUser } from '../components/admin/UserSensitive'
 import { useAuth } from '../store/auth'
-import { toast } from '../store/ui'
+import { confirmDialog, toast } from '../store/ui'
 import { useNotices } from '../store/notices'
 import { APP_CONFIG } from '../lib/appConfig'
+import { reportOnboarding } from '../lib/onboardingNotice'
+import { REVIEW_CHANGED } from '../lib/docControl'
 import { useClientPage } from '../components/ShowMore'
+import { useRememberedState } from '../lib/viewState'
+import TestToggle from '../components/TestToggle'
+import { useShowTest } from '../lib/testData'
+import PageGoal from '../components/admin/PageGoal'
+import RowMenu, { type RowMenuItem } from '../components/admin/RowMenu'
 
 const AUDIENCE_LABEL: Record<Audience, string> = { office: 'Văn phòng', field: 'Sản xuất' }
+
+/** Mật khẩu tạm ngẫu nhiên 14 ký tự, bỏ các ký tự dễ nhầm (0/O, 1/l/I). */
+const tempPassword = () => {
+  const chars = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  const buf = new Uint32Array(14); crypto.getRandomValues(buf)
+  return Array.from(buf, (n) => chars[n % chars.length]).join('')
+}
 
 export function Users() {
   const me = useAuth((s) => s.user)!
   const [page, setPage] = useState(1)
   const [q, setQ] = useState('')
-  const [only, setOnly] = useState<'all' | 'pending'>('all')
-  const filter = only === 'pending' ? { status: 'pending' } : {}
+  const [only, setOnly] = useRememberedState<'all' | 'pending' | 'up' | 'noup'>('users:only', 'all')
+  const [showTest, setShowTest] = useShowTest()
+  const [idle, setIdle] = useRememberedState<'' | '30' | '60' | '90'>('users:idle', '')
+  const filter = { ...(only === 'pending' ? { status: 'pending' } : only === 'up' ? { can_upload: 'true' } : only === 'noup' ? { can_upload: 'false' } : {}), ...(showTest ? {} : { hide_test: '1' }), ...(idle ? { inactive_days: idle } : {}) }
   const { data, loading, error, reload } = useGet<{ users: AdminUser[]; total: number; page: number; pages: number }>('/admin/users', q.trim() ? { page: 1, limit: 100, ...filter } : { page, limit: 20, ...filter })
   // Đếm tài khoản chờ duyệt để hiện trên nút lọc
   const pending = useGet<{ total: number }>('/admin/users', { status: 'pending', page: 1, limit: 1 })
   const { busy, run } = useBusy()
-  const [f, setF] = useState<{ name: string; email: string; password: string; role: Role; audience: Audience } | null>(null)
-  async function create() { if (!f) return; const r = await run(() => post('/admin/users', { ...f, ...(f.role === 'reader' ? {} : { audience: undefined }) }), 'Đã tạo người dùng'); if (r) { setF(null); reload() } }
-  const upd = async (u: AdminUser, body: Partial<AdminUser>, ok: string) => { await run(() => patch(`/admin/users/${u.id}`, body), ok); reload(); pending.reload() }
+  const [f, setF] = useState<{ name: string; email: string; password: string; role: 'user' | 'admin' | 'ceo'; ui_level: 'simple' | 'full'; can_upload: boolean; can_feedback: boolean } | null>(null)
+  async function create() { if (!f) return; const r = await run(() => post('/admin/users', f.role === 'user' ? f : { name: f.name, email: f.email, password: f.password, role: f.role }), 'Đã tạo người dùng'); if (r) { setF(null); reload() } }
+  const setLevel = async (u: AdminUser, v: string) => { await run(() => put(`/users/${u.id}/knowledge-clearance`, { level: v === '' ? null : Number(v) }), 'Đã đổi cấp kiến thức'); reload() }
+  const levelOf = (u: AdminUser) => ROLE_LEVEL[u.role === 'user' ? (u.can_upload ? 'contributor' : 'reader') : u.role]
+  const upd = async (u: AdminUser, body: Partial<AdminUser>, ok: string) => { const r = await run(() => patch(`/admin/users/${u.id}`, body), ok); reportOnboarding(r, { who: u.name }); reload(); pending.reload(); window.dispatchEvent(new Event(REVIEW_CHANGED)) }
   const list = (data?.users || []).filter((u) => (u.name + u.email).toLowerCase().includes(q.toLowerCase()))
+  // Ba quyền của Người dùng: Đọc và hỏi (luôn bật, hiển thị mờ), Đóng góp tài liệu, Đóng góp ý kiến
+  const permSwitches = (u: AdminUser) => (<div className="flex flex-col gap-1 text-sm items-start">
+    <label className="inline-flex items-center gap-2 opacity-50"><input type="checkbox" role="switch" checked disabled aria-label="Đọc và hỏi: luôn bật" />Đọc và hỏi</label>
+    <label className="inline-flex items-center gap-2"><input type="checkbox" role="switch" aria-label={`Đóng góp tài liệu: ${u.name}`} checked={!!u.can_upload} disabled={busy} onChange={(e) => upd(u, { can_upload: e.target.checked }, e.target.checked ? `${u.name} được đăng tài liệu` : `${u.name} không còn được đăng tài liệu`)} />Đóng góp tài liệu</label>
+    <label className="inline-flex items-center gap-2"><input type="checkbox" role="switch" aria-label={`Đóng góp ý kiến: ${u.name}`} checked={u.can_feedback !== false} disabled={busy} onChange={(e) => upd(u, { can_feedback: e.target.checked }, e.target.checked ? `${u.name} được đóng góp ý kiến` : `${u.name} không còn được đóng góp ý kiến`)} />Đóng góp ý kiến</label>
+  </div>)
   const pwBad = !!f && f.password.length < 10
+  const [rp, setRp] = useState<{ user: AdminUser; password: string } | null>(null)
+  async function resetPw() { if (!rp) return; const r = await run(() => post(`/admin/users/${rp.user.id}/reset-password`, { password: rp.password }), `Đã đặt lại mật khẩu của ${rp.user.name}`); if (r) setRp(null) }
   const nPending = pending.data?.total || 0
+  const isAdmin = me.role === 'admin'
+  async function remindAll() {
+    if (!idle || !data) return
+    if (!(await confirmDialog('Nhắc dùng hệ thống?', `Gửi thông báo nhắc cho ${data.total} người không hoạt động ${idle} ngày. Mỗi người chỉ nhận tối đa một lần trong 7 ngày.`, { okText: 'Gửi nhắc' }))) return
+    const r = await run(() => post<{ sent: number; skipped_recent: number }>('/people-hygiene/inactive-users/remind', { days: Number(idle) }))
+    if (r) toast.ok(`Đã nhắc ${r.sent} người${r.skipped_recent ? `, ${r.skipped_recent} người vừa được nhắc trong 7 ngày nên bỏ qua` : ''}`)
+  }
+  async function lockAll() {
+    if (!idle || !data) return
+    const all = await get<{ users: { id: number }[] }>('/people-hygiene/inactive-users', { days: idle })
+    if (!all.users.length) return toast.ok('Không có ai để khóa')
+    if (!(await confirmDialog('Khóa tài khoản không hoạt động?', `${all.users.length} người không hoạt động từ ${idle} ngày sẽ bị khóa, không đăng nhập được nữa. Quản trị, giám đốc và chính bạn được giữ nguyên. Mở khóa lại được ở danh sách này.`, { danger: true, okText: 'Khóa tài khoản' }))) return
+    const r = await run(() => post<{ locked: number; skipped: unknown[] }>('/people-hygiene/inactive-users/lock', { days: Number(idle), ids: all.users.map((u) => u.id) }))
+    if (r) { toast.ok(`Đã khóa ${r.locked} tài khoản`); reload(); pending.reload() }
+  }
+  const [cardOpen, setCardOpen] = useState<number | null>(null)
+  // Xuất tài khoản + xóa vĩnh viễn: chỉ Quản trị viên. Chỉ chọn được người đang hoạt động, không phải chính mình hay quản trị viên khác.
+  const [sel, setSel] = useState<Record<number, PickUser>>({})
+  const [exporting, setExporting] = useState(false)
+  const [purging, setPurging] = useState<AdminUser | null>(null)
+  const [menuFor, setMenuFor] = useState<number | null>(null)
+  const [permFor, setPermFor] = useState<number | null>(null)
+  const [sentNote, setSentNote] = useState<number | null>(null)
+  const pickable = (u: AdminUser) => isAdmin && u.id !== me.id && u.status === 'active' && u.role !== 'admin'
+  const canPurge = (u: AdminUser) => isAdmin && u.id !== me.id && u.role !== 'admin'
+  const selList = Object.values(sel)
+  const pageIds = list.filter(pickable)
+  const allOnPage = pageIds.length > 0 && pageIds.every((u) => sel[u.id])
+  const toggle = (u: AdminUser) => setSel((s) => { const n = { ...s }; if (n[u.id]) delete n[u.id]; else n[u.id] = { id: u.id, name: u.name, email: u.email }; return n })
+  const toggleAll = () => setSel((s) => { const n = { ...s }; if (allOnPage) pageIds.forEach((u) => delete n[u.id]); else pageIds.forEach((u) => { n[u.id] = { id: u.id, name: u.name, email: u.email } }); return n })
+  const pickBox = (u: AdminUser) => pickable(u) ? <input type="checkbox" className="!w-[22px] !h-[22px] shrink-0" aria-label={`Chọn ${u.name}`} checked={!!sel[u.id]} onChange={() => toggle(u)} /> : null
+  // Một nút "⋯" cho mọi thao tác trên một tài khoản; dòng của chính mình giữ chỗ trống cùng kích thước để cột thẳng hàng
+  const lockUser = async (u: AdminUser, msg: string) => {
+    if (await confirmDialog('Khóa tài khoản?', `${u.name} sẽ không đăng nhập được nữa cho đến khi được mở khóa.`, { danger: true, okText: 'Khóa' })) await upd(u, { status: 'locked' }, msg)
+  }
+  const userMenu = (u: AdminUser, withEdit = false) => {
+    const items: RowMenuItem[] = []
+    if (u.id !== me.id) {
+      if (u.status === 'pending') {
+        items.push({ label: 'Duyệt tài khoản', icon: <UserCheck size={15} />, disabled: busy, onClick: () => void upd(u, { status: 'active' }, `Đã duyệt tài khoản ${u.name}`) })
+        items.push({ label: 'Từ chối', icon: <Lock size={15} />, disabled: busy, danger: true, onClick: () => void lockUser(u, 'Đã từ chối (khóa) tài khoản') })
+      } else {
+        if (u.status === 'active') items.push({ label: 'Khóa tài khoản', icon: <Lock size={15} />, disabled: busy, danger: true, onClick: () => void lockUser(u, 'Đã khóa tài khoản') })
+        else items.push({ label: 'Mở khóa', icon: <Unlock size={15} />, disabled: busy, onClick: () => void upd(u, { status: 'active' }, 'Đã mở khóa') })
+        items.push({ label: 'Đặt lại mật khẩu', icon: <KeyRound size={15} />, disabled: busy, onClick: () => setRp({ user: u, password: '' }) })
+      }
+      if (withEdit) items.push({ label: 'Đổi vai và quyền', icon: <UserCheck size={15} />, onClick: () => setCardOpen(cardOpen === u.id ? null : u.id) })
+      else if (u.role === 'user') items.push({ label: 'Đổi giao diện và quyền', icon: <UserCheck size={15} />, onClick: () => setPermFor(u.id) })
+      if (canPurge(u)) items.push({ label: 'Xóa vĩnh viễn', icon: <MoreHorizontal size={15} />, danger: true, onClick: () => setPurging(u) })
+    }
+    return <RowMenu label={`Thao tác với ${u.name}`} items={items} empty={!items.length} />
+  }
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Người dùng & vai trò" subtitle="Người tự đăng ký phải được duyệt mới vào được, và luôn là Người đọc. Đổi vai trò, khối làm việc, khóa tài khoản tại đây." actions={<button className="btn" onClick={() => setF({ name: '', email: '', password: '', role: 'reader', audience: 'office' })}><Plus size={16} />Tạo người dùng</button>} />
+      <PageHeader title="Người dùng" subtitle="Người tự đăng ký phải được duyệt mới vào được, và mặc định là Người dùng, giao diện Đầy đủ. Đổi vai, quyền, mức giao diện, khóa tài khoản tại đây." actions={<>{selList.length > 0 && <button className="btn outline min-h-[44px]" onClick={() => setExporting(true)}><Download size={15} />Xuất tài khoản ({selList.length})</button>}<button className="btn" onClick={() => setF({ name: '', email: '', password: '', role: 'user', ui_level: 'full', can_upload: false, can_feedback: true })}><Plus size={16} />Tạo người dùng</button></>} />
+      <PageGoal id="nguoi-dung" />
       {nPending > 0 && only !== 'pending' && (
         <div className="card !p-3 flex items-center gap-3 flex-wrap !border-amber-300 !bg-amber-50"><UserCheck size={20} className="text-amber-700" /><span className="flex-1 font-semibold text-amber-900">Có {nPending} tài khoản mới đang chờ bạn duyệt.</span><button className="btn sm" onClick={() => { setOnly('pending'); setPage(1) }}>Xem và duyệt</button></div>)}
+      <AccessRequests onDecided={reload} />
       <div className="card !p-3 flex items-center gap-3 flex-wrap"><SearchBox className="w-72" value={q} onChange={setQ} placeholder="Lọc theo tên / email…" />
-        <Seg sm value={only} onChange={(v) => { setOnly(v); setPage(1) }} options={[{ value: 'all', label: 'Tất cả' }, { value: 'pending', label: nPending ? `Chờ duyệt (${nPending})` : 'Chờ duyệt' }]} /></div>
+        <Seg sm value={only} onChange={(v) => { setOnly(v); setPage(1) }} options={[{ value: 'all', label: 'Tất cả' }, { value: 'pending', label: nPending ? `Chờ duyệt (${nPending})` : 'Chờ duyệt' }, { value: 'up', label: 'Có quyền đăng bài' }, { value: 'noup', label: 'Chỉ đọc & hỏi' }]} /><span className="ml-auto"><TestToggle show={showTest} onChange={(v) => { setShowTest(v); setPage(1) }} /></span></div>
+      <div className="card !p-3 flex items-center gap-3 flex-wrap">
+        <label className="flex items-center gap-2 text-sm font-semibold">Không hoạt động
+          <select className="select !w-auto !py-1.5" aria-label="Lọc người không hoạt động" value={idle} onChange={(e) => { setIdle(e.target.value as typeof idle); setPage(1) }}>
+            <option value="">Tất cả</option><option value="30">Từ 30 ngày</option><option value="60">Từ 60 ngày</option><option value="90">Từ 90 ngày</option>
+          </select></label>
+        {idle && <>
+          <span className="text-xs text-muted flex-1 min-w-[160px]">{data ? `${data.total} người không đăng nhập, xem hay hỏi gì từ ${idle} ngày (không tính tài khoản thử).` : 'Đang tải...'}</span>
+          <button type="button" className="btn outline sm" disabled={busy || !data?.total} onClick={() => void remindAll()}><BellRing size={13} />Nhắc dùng hệ thống</button>
+          {isAdmin && <button type="button" className="btn outline sm" disabled={busy || !data?.total} onClick={() => void lockAll()}><Lock size={13} />Khóa tài khoản</button>}
+        </>}
+      </div>
+      {isAdmin && pageIds.length > 0 && <label className="md:hidden flex items-center gap-2 min-h-[44px] text-sm font-semibold"><input type="checkbox" className="!w-[22px] !h-[22px]" checked={allOnPage} onChange={toggleAll} />Chọn tất cả trang này</label>}
+      {sentNote !== null && <div className="card !p-3 flex items-start gap-3 !border-amber-300 !bg-amber-50" role="status"><span className="flex-1 font-semibold text-amber-900">Đã đặt lại {sentNote} tài khoản, hãy gửi tệp riêng cho từng người và xóa tệp sau khi gửi.</span><button type="button" className="btn outline sm min-h-[44px]" onClick={() => setSentNote(null)}>Đã hiểu</button></div>}
       <ErrorBox error={error} onRetry={reload} />
-      <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Người dùng</th><th>Vai trò</th><th title="Chỉ áp dụng cho Người đọc: quyết định giao diện và tính năng AI">Khối làm việc</th><th>Trạng thái</th><th>2FA</th><th>Tạo lúc</th><th /></tr></thead><tbody>
-        {loading && !data && <tr><td colSpan={7}><Loading /></td></tr>}
-        {data && list.length === 0 && <tr><td colSpan={7}><Empty text={only === 'pending' ? 'Không có tài khoản nào chờ duyệt.' : undefined} /></td></tr>}
-        {list.map((u) => (<tr key={u.id}><td><div className="font-bold">{u.name} {u.id === me.id && <Pill sm tone="soft">Bạn</Pill>}</div><div className="text-xs text-muted">{u.email}</div></td>
-          <td><select className="select !w-48 !py-1.5" disabled={busy || u.id === me.id} value={u.role} onChange={(e) => upd(u, { role: e.target.value as Role }, 'Đã đổi vai trò')}>{Object.entries(ROLE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
-          <td>{u.role === 'reader'
-            ? <select className="select !w-36 !py-1.5" disabled={busy} value={u.audience || ''} onChange={(e) => upd(u, { audience: e.target.value as Audience }, 'Đã đổi khối làm việc')}>{!u.audience && <option value="">Chưa chọn</option>}{Object.entries(AUDIENCE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-            : <span className="text-muted text-xs">Giao diện đầy đủ</span>}</td>
-          <td>{u.status === 'active' ? <Pill sm tone="ok">Hoạt động</Pill> : u.status === 'pending' ? <Pill sm tone="warn">Chờ duyệt</Pill> : <Pill sm tone="bad"><Lock size={11} />Bị khóa</Pill>}</td><td>{u.totp_enabled ? <ShieldCheck size={17} className="text-green-600" /> : '—'}</td><td>{dt(u.created_at)}</td>
-          <td className="num">{u.id !== me.id && (u.status === 'pending'
-            ? <span className="inline-flex gap-1.5"><button className="btn sm" disabled={busy} onClick={() => upd(u, { status: 'active' }, `Đã duyệt tài khoản ${u.name}`)}><UserCheck size={13} />Duyệt</button><button className="btn outline sm" disabled={busy} onClick={() => upd(u, { status: 'locked' }, 'Đã từ chối (khóa) tài khoản')}>Từ chối</button></span>
-            : u.status === 'active' ? <button className="btn outline sm" disabled={busy} onClick={() => upd(u, { status: 'locked' }, 'Đã khóa tài khoản')}><Lock size={13} />Khóa</button> : <button className="btn sm" disabled={busy} onClick={() => upd(u, { status: 'active' }, 'Đã mở khóa')}><Unlock size={13} />Mở khóa</button>)}</td></tr>))}
+      <div className="tbl-wrap hidden md:block"><table className="tbl"><thead><tr>{isAdmin && <th className="w-10"><input type="checkbox" className="!w-[20px] !h-[20px]" aria-label="Chọn tất cả trang này" checked={allOnPage} disabled={!pageIds.length} onChange={toggleAll} /></th>}<th>Người dùng</th><th title="Mức giao diện chỉ áp dụng cho Người dùng: Đơn giản là giao diện xưởng (chữ to, nút lớn), Đầy đủ là giao diện người đọc">Vai trò và mức giao diện</th><th title="Đọc và hỏi luôn có. Đóng góp tài liệu và đóng góp ý kiến bật riêng cho từng người dùng">Quyền của người dùng</th><th title="Tài liệu vượt cấp không hiện và AI không dùng để trả lời người này">Cấp kiến thức</th><th title="Lần muộn nhất người này đăng nhập, xem, tìm hoặc hỏi">Hoạt động gần nhất</th><th className="u-actcell"><span className="sr-only">Thao tác</span></th></tr></thead><tbody>
+        {loading && !data && <tr><td colSpan={6}><Loading /></td></tr>}
+        {data && list.length === 0 && <tr><td colSpan={6}><Empty text={only === 'pending' ? 'Không có tài khoản nào chờ duyệt.' : undefined} /></td></tr>}
+        {list.map((u) => (<tr key={u.id}>{isAdmin && <td>{pickBox(u)}</td>}<td className="min-w-[200px] max-w-[240px]"><div className="font-bold flex items-center gap-1.5 flex-nowrap whitespace-nowrap"><span className="truncate">{u.name}</span> {u.id === me.id && <Pill sm tone="soft">Bạn</Pill>}{u.status === 'active' ? <Pill sm tone="ok">Hoạt động</Pill> : u.status === 'pending' ? <Pill sm tone="warn">Chờ duyệt</Pill> : <Pill sm tone="bad"><Lock size={11} />Bị khóa</Pill>}</div><div className="text-xs text-muted truncate">{u.email}</div></td>
+          <td><select className="select !w-32 !py-1.5" aria-label={`Vai trò của ${u.name}`} title={ROLE_HINT[u.role]} disabled={busy || u.id === me.id} value={u.role} onChange={(e) => upd(u, { role: e.target.value as Role }, 'Đã đổi vai trò')}>{u.role === 'sponsor' && <option value="sponsor">{ROLE_LABEL.sponsor}</option>}{Object.entries(ROLE_PICK).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
+          <td className="text-xs whitespace-nowrap">{u.role === 'user' ? <span title="Sửa trong menu ⋯: Đổi giao diện và quyền">{`${UI_LEVEL_LABEL[u.ui_level || 'full']} · ${[u.can_upload && 'đăng bài', u.can_feedback !== false && 'góp ý'].filter(Boolean).join(', ') || 'chỉ đọc, hỏi'}`}</span> : <span className="text-muted">{u.role === 'sponsor' ? 'Chỉ xem báo cáo' : 'Quản trị · đủ quyền'}</span>}</td>
+          <td><select className="select !w-36 !py-1.5" aria-label={`Cấp kiến thức của ${u.name}`} title={u.knowledge_clearance == null ? `Theo vai trò: ${levelName(levelOf(u))}` : undefined} disabled={busy || u.id === me.id} value={u.knowledge_clearance ?? ''} onChange={(e) => void setLevel(u, e.target.value)}><option value="">Theo vai trò ({levelOf(u)})</option>{LEVELS.map((l) => <option key={l} value={l}>{l} {levelName(l)}</option>)}</select></td>
+          <td className="whitespace-nowrap text-xs">{(u.last_activity_at || u.last_login_at) ? dt(u.last_activity_at || u.last_login_at) : <span className="text-muted">Chưa ghi nhận</span>}{typeof u.days_idle === 'number' && u.days_idle >= 30 && <span className="text-amber-700"> · vắng {u.days_idle} ngày</span>}</td>
+          <td className="u-actcell">{userMenu(u)}</td></tr>))}
       </tbody></table></div>
+      <ul className="m-0 p-0 list-none flex flex-col gap-2 md:hidden adm-cards">
+        {loading && !data && <li><Loading /></li>}
+        {list.map((u) => (<li key={u.id} className="adm-card">
+          <div className="adm-card-top">{pickBox(u)}<b>{u.name}</b>{u.id === me.id && <Pill sm tone="soft">Bạn</Pill>}{u.status === 'active' ? <Pill sm tone="ok">Hoạt động</Pill> : u.status === 'pending' ? <Pill sm tone="warn">Chờ duyệt</Pill> : <Pill sm tone="bad"><Lock size={11} />Bị khóa</Pill>}<span className="ml-auto">{userMenu(u, true)}</span></div>
+          <div className="adm-card-sub">{u.email} · {ROLE_LABEL[u.role]}{(u.last_activity_at || u.last_login_at) ? ` · ${dt(u.last_activity_at || u.last_login_at)}` : ''}{typeof u.days_idle === 'number' && u.days_idle >= 30 ? ` · vắng ${u.days_idle} ngày` : ''}</div>
+          {cardOpen === u.id && <div className="adm-card-more">
+            <select className="select" aria-label={`Vai trò của ${u.name}`} disabled={busy} value={u.role} onChange={(e) => upd(u, { role: e.target.value as Role }, 'Đã đổi vai trò')}>{u.role === 'sponsor' && <option value="sponsor">{ROLE_LABEL.sponsor}</option>}{Object.entries(ROLE_PICK).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+            {u.role === 'user' && <>
+              <select className="select" aria-label={`Mức giao diện của ${u.name}`} disabled={busy} value={u.ui_level || 'full'} onChange={(e) => upd(u, { ui_level: e.target.value as 'simple' | 'full' }, 'Đã đổi mức giao diện')}>{Object.entries(UI_LEVEL_LABEL).map(([v, l]) => <option key={v} value={v}>Giao diện {l.toLowerCase()}</option>)}</select>
+              {permSwitches(u)}</>}
+          </div>}
+        </li>))}
+      </ul>
       {data && !q.trim() && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
       {data && q.trim() && data.total > 100 && <div className="text-xs text-muted">Đang lọc trong 100 người dùng đầu tiên ({data.total} người). Gõ cụ thể hơn để tìm nhanh.</div>}
-      {f && <Modal title="Tạo người dùng" size="sm" onClose={() => setF(null)} footer={<><button className="btn outline" onClick={() => setF(null)}>Hủy</button><button className="btn" disabled={busy || !f.name.trim() || !f.email.includes('@') || pwBad} onClick={create}>Tạo</button></>}>
+      {permFor !== null && (() => { const u = list.find((x) => x.id === permFor); return u ? <Modal title={`Giao diện và quyền: ${u.name}`} size="sm" onClose={() => setPermFor(null)} footer={<button className="btn" onClick={() => setPermFor(null)}>Xong</button>}>
+        <div className="grid gap-4">
+          <Field label="Mức giao diện"><select className="select" aria-label={`Mức giao diện của ${u.name}`} disabled={busy} value={u.ui_level || 'full'} onChange={(e) => upd(u, { ui_level: e.target.value as 'simple' | 'full' }, 'Đã đổi mức giao diện')}>{Object.entries(UI_LEVEL_LABEL).map(([v, l]) => <option key={v} value={v}>Giao diện {l.toLowerCase()}</option>)}</select></Field>
+          <Field label="Quyền">{permSwitches(u)}</Field>
+        </div></Modal> : null })()}
+      {rp && <Modal title={`Đặt lại mật khẩu: ${rp.user.name}`} size="sm" onClose={() => setRp(null)} footer={<><button className="btn outline" onClick={() => setRp(null)}>Hủy</button><button className="btn" disabled={busy || rp.password.length < 10} onClick={resetPw}>Đặt lại</button></>}>
+        <div className="grid gap-4">
+          <Field label="Mật khẩu mới (≥ 10 ký tự) *" hint="Không ai đọc lại được mật khẩu cũ. Gửi mật khẩu mới này cho người dùng qua kênh riêng và nhắc họ đổi. Phiên đang đăng nhập của họ (tối đa 1 giờ) chưa bị đăng xuất."><div className="flex gap-2"><input className="input flex-1" autoFocus autoComplete="off" value={rp.password} onChange={(e) => setRp({ ...rp, password: e.target.value })} /><button type="button" className="btn outline" onClick={() => setRp({ ...rp, password: tempPassword() })}>Tạo ngẫu nhiên</button></div>{rp.password && rp.password.length < 10 && <span className="text-xs text-red-600 font-semibold">Cần ít nhất 10 ký tự</span>}</Field>
+        </div>
+      </Modal>}
+      {exporting && <ExportDialog users={selList} onClose={() => setExporting(false)} onDone={(n) => { setSentNote(n); setSel({}); reload() }} />}
+      {purging && <PurgeDialog user={purging} me={{ id: me.id, name: me.name, email: me.email }} others={(data?.users || []).filter((o) => o.status === 'active' && o.id !== purging.id && o.id !== me.id).map((o) => ({ id: o.id, name: o.name, email: o.email }))} onClose={() => setPurging(null)} onDone={() => { setSel((s) => { const n = { ...s }; delete n[purging.id]; return n }); reload() }} />}
+      {f && <Modal title="Tạo người dùng" size="sm" onClose={() => setF(null)} footer={<>{(!f.name.trim() || !f.email.includes('@') || f.password.length < 10) && <span className="text-xs text-amber-800 font-semibold mr-auto self-center" role="status">Còn thiếu: {[!f.name.trim() && 'họ tên', !f.email.includes('@') && 'email hợp lệ', f.password.length < 10 && 'mật khẩu từ 10 ký tự'].filter(Boolean).join('; ')}.</span>}<button className="btn outline" onClick={() => setF(null)}>Hủy</button><button className="btn" disabled={busy || !f.name.trim() || !f.email.includes('@') || f.password.length < 10} onClick={create}>Tạo</button></>}>
         <div className="grid gap-4"><Field label="Họ tên *"><input className="input" autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Email *"><input className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
           <Field label="Mật khẩu (≥ 10 ký tự) *"><input className="input" type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />{pwBad && f.password && <span className="text-xs text-red-600 font-semibold">Cần ít nhất 10 ký tự</span>}</Field>
-          <Field label="Vai trò"><select className="select" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as Role })}>{Object.entries(ROLE_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-          {f.role === 'reader' && <Field label="Khối làm việc" hint="Văn phòng: giao diện đầy đủ. Sản xuất: chữ to, nói để hỏi, chụp ảnh hỏi, báo hỏng."><Seg value={f.audience} onChange={(v) => setF({ ...f, audience: v })} options={[{ value: 'office', label: 'Văn phòng' }, { value: 'field', label: 'Sản xuất' }]} /></Field>}</div></Modal>}
+          <Field label="Vai trò" hint={ROLE_HINT[f.role]}><select className="select" value={f.role} onChange={(e) => setF({ ...f, role: e.target.value as 'user' | 'admin' | 'ceo' })}>{Object.entries(ROLE_PICK).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          {f.role === 'user' && <>
+            <Field label="Mức giao diện" hint="Đơn giản: chữ to, nút lớn, chỉ Hỏi và Làm theo quy trình. Đầy đủ: giao diện người đọc với tìm kiếm, tài liệu, lộ trình."><Seg value={f.ui_level} onChange={(v) => setF({ ...f, ui_level: v })} options={[{ value: 'simple', label: 'Đơn giản' }, { value: 'full', label: 'Đầy đủ' }]} /></Field>
+            <Field label="Quyền của người dùng" hint="Đọc và hỏi luôn có."><div className="flex flex-col gap-2 text-sm">
+              <label className="inline-flex items-center gap-2 opacity-50"><input type="checkbox" role="switch" checked disabled />Đọc và hỏi</label>
+              <label className="inline-flex items-center gap-2"><input type="checkbox" role="switch" checked={f.can_upload} onChange={(e) => setF({ ...f, can_upload: e.target.checked })} />Đóng góp tài liệu</label>
+              <label className="inline-flex items-center gap-2"><input type="checkbox" role="switch" checked={f.can_feedback} onChange={(e) => setF({ ...f, can_feedback: e.target.checked })} />Đóng góp ý kiến</label></div></Field></>}</div></Modal>}
     </div>)
 }
 
-type SettingKind = 'bool' | 'number' | 'json' | 'select'
-const KNOWN: { key: string; kind: SettingKind; group: string; title: string; help: string; def?: string; options?: [string, string][] }[] = [
-  { key: 'ai_enabled', kind: 'bool', group: 'AI — điều khiển chung', title: 'Bật AI', help: 'Bật/tắt toàn bộ tính năng AI' },
-  { key: 'ai_data_policy_approved', kind: 'bool', group: 'AI — điều khiển chung', title: 'Đã duyệt chính sách dữ liệu', help: 'Chỉ bật khi công ty đã duyệt việc gửi nội dung ra nhà cung cấp AI' },
-  { key: 'ai_monthly_budget_usd', kind: 'number', group: 'AI — điều khiển chung', title: 'Ngân sách AI mỗi tháng (USD)', help: 'Hết ngân sách AI trả lỗi 429. Mặc định mới là 30 USD vì việc đọc tệp tốn thêm chi phí' },
-  { key: 'ai_daily_calls_per_user', kind: 'number', group: 'AI — điều khiển chung', title: 'Số lần gọi mô hình tối đa / người / ngày', help: 'Mặc định 150; một lượt chat với Agent có thể gọi mô hình 2–5 lần', def: '150' },
-  { key: 'ai_agents_per_user', kind: 'number', group: 'Agent cá nhân', title: 'Số Agent tối đa mỗi người', help: 'Mặc định 10', def: '10' },
-  { key: 'ai_agent_turn_max_usd', kind: 'number', group: 'Agent cá nhân', title: 'Chi phí tối đa một lượt chat với Agent (USD)', help: 'Mặc định 0.5; quá mức thì Agent phải trả lời luôn', def: '0.5' },
-  { key: 'ai_conversation_retention_days', kind: 'number', group: 'Agent cá nhân', title: 'Số ngày lưu hội thoại với Agent', help: 'Mặc định 30; 0 = giữ mãi', def: '30' },
-  { key: 'ai_feature_ask', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Hỏi đáp trong tài liệu', help: 'Chỉ trả lời từ tài liệu công ty đã duyệt (mặc định)' },
-  { key: 'ai_feature_ask_general', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Hỏi đáp ngoài tài liệu', help: 'Kiến thức chung, không gửi tài liệu nội bộ. Tắt nếu không muốn cho hỏi ngoài tài liệu' },
-  { key: 'ai_feature_ask_hybrid', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Hỏi đáp kết hợp', help: 'Tài liệu công ty trước, bổ sung kiến thức chung có gắn nhãn' },
-  { key: 'ai_feature_suggest', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Gợi ý tóm tắt / thẻ / rủi ro', help: 'AI gợi ý tóm tắt, thẻ và mức rủi ro khi soạn bài' },
-  { key: 'ai_feature_duplicates', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Phát hiện trùng lặp / mâu thuẫn', help: 'AI tìm bài trùng hoặc mâu thuẫn trước khi tạo bài mới' },
-  { key: 'ai_feature_prompt_test', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Chạy & chấm kiểm thử câu lệnh AI', help: 'Chạy thử câu lệnh AI với dữ liệu mẫu và chấm điểm' },
-  { key: 'ai_feature_vision', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Hỏi AI về ảnh / PDF', help: 'AI nhìn trực tiếp vào tệp và trả lời (không lưu)' },
-  { key: 'ai_feature_vision_extract', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'AI đọc chữ trong ảnh / PDF và lưu', help: 'Lưu chữ để tìm kiếm và để AI dùng' },
-  { key: 'ai_feature_agent', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Agent cá nhân hóa', help: 'Tạo và chat với Agent (tra cứu tài liệu, đọc tệp, xem ảnh/PDF)' },
-  { key: 'ai_auto_ingest', kind: 'bool', group: 'Đọc & ghi nhớ tài liệu', title: 'Tự đọc tệp khi tải lên', help: 'Tệp mới được đọc, chia đoạn và ghi nhớ ở nền ngay sau khi tải lên (cần INGEST_WORKER=true trên máy chủ)' },
-  { key: 'ai_ocr_double_check', kind: 'bool', group: 'Đọc & ghi nhớ tài liệu', title: 'Đọc ảnh/PDF quét hai lượt', help: 'AI đọc chữ rồi tự soát lại lần hai để giảm sai số; tốn thêm chi phí' },
-  { key: 'ai_rag_expansion', kind: 'bool', group: 'Đọc & ghi nhớ tài liệu', title: 'Mở rộng câu hỏi khi tìm', help: 'AI viết thêm vài cách diễn đạt khác (đồng nghĩa, Việt/Anh) trước khi tìm đoạn' },
-  { key: 'ai_rag_rerank', kind: 'bool', group: 'Đọc & ghi nhớ tài liệu', title: 'AI chấm lại thứ tự đoạn tìm được', help: 'Chính xác hơn nhưng thêm một lượt gọi AI mỗi câu hỏi' },
-  { key: 'ai_source_policy_default', kind: 'select', group: 'Đọc & ghi nhớ tài liệu', title: 'Chính sách nguồn mặc định', help: 'AI được dùng nguồn nào khi người dùng không chọn: tất cả (ưu tiên hạng cao), chỉ đã kiểm duyệt, hay chỉ chính thống', def: 'all', options: [['all', 'Tất cả nguồn (ưu tiên hạng cao)'], ['reviewed', 'Chỉ nguồn đã kiểm duyệt'], ['official', 'Chỉ nguồn chính thống']] },
-  { key: 'ai_feature_ingest_ocr', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Đọc chữ ảnh/PDF quét khi ghi nhớ', help: 'Dùng AI nhìn ảnh để lấy chữ lúc ghi nhớ tệp' },
-  { key: 'ai_feature_ingest_enrich', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Rút trích dữ kiện, thực thể, thẻ gợi ý', help: 'Sau khi đọc, AI tóm tắt và rút ra dữ kiện chính, câu hỏi tài liệu trả lời được' },
-  { key: 'ai_feature_conflict_scan', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Tự quét mâu thuẫn giữa tài liệu', help: 'Khi ghi nhớ tệp mới, đối chiếu với tài liệu liên quan và báo chỗ khác nhau' },
-  { key: 'ai_feature_embed', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Tạo vector cho đoạn nội dung', help: 'Cần để tìm theo ngữ nghĩa; tắt thì chỉ tìm theo từ khóa' },
-  { key: 'ai_feature_embed_query', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Tạo vector cho câu hỏi', help: 'Cần để tìm theo ngữ nghĩa lúc hỏi đáp và tìm đoạn' },
-  { key: 'ai_feature_rag_expand', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Mở rộng câu hỏi (tính năng)', help: 'Cho phép gọi AI mở rộng câu hỏi khi tìm' },
-  { key: 'ai_feature_rag_rerank', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'Chấm lại thứ tự đoạn (tính năng)', help: 'Cho phép gọi AI chấm lại thứ tự đoạn' },
-  { key: 'ai_feature_compare', kind: 'bool', group: 'AI — bật/tắt từng tính năng', title: 'So sánh tài liệu', help: 'Đối chiếu 2–5 tài liệu' },
-  { key: 'ai_ask_rewrite', kind: 'bool', group: 'Hội thoại & suy luận', title: 'Hiểu câu hỏi nối tiếp', help: 'AI viết lại câu ngắn như “còn bước cuối?” thành câu đủ ý dựa trên các câu trước rồi mới tìm tài liệu' },
-  { key: 'ai_ask_effort', kind: 'select', group: 'Hội thoại & suy luận', title: 'Mức suy luận khi hỏi đáp', help: 'Mức suy luận của mô hình khi soạn câu trả lời', def: 'high', options: [['low', 'Thấp — nhanh, rẻ'], ['medium', 'Vừa'], ['high', 'Cao — kỹ hơn, chậm và tốn hơn']] },
-  { key: 'ai_agent_final_pass', kind: 'bool', group: 'Hội thoại & suy luận', title: 'Agent trả lời lại có suy luận sau khi tra cứu', help: 'Sau các vòng gọi công cụ (không suy luận), Agent soạn câu trả lời cuối thêm một lượt có suy luận; tắt để nhanh và rẻ hơn' },
-  { key: 'ai_agent_final_effort', kind: 'select', group: 'Hội thoại & suy luận', title: 'Mức suy luận lượt trả lời cuối của Agent', help: 'Áp dụng khi bật lượt trả lời cuối', def: 'high', options: [['low', 'Thấp — nhanh, rẻ'], ['medium', 'Vừa'], ['high', 'Cao — kỹ hơn, chậm và tốn hơn']] },
-  { key: 'ai_feature_file_chat', kind: 'bool', group: 'Hỏi bằng tệp', title: 'Trò chuyện kèm tệp kiểu ChatGPT', help: 'AI nhìn ảnh/PDF trực tiếp, đọc Word/Excel, chép lời ghi âm; dùng ở trang Hỏi về tệp và nút đính kèm của trợ lý' },
-  { key: 'ai_feature_web_search', kind: 'bool', group: 'Tìm trên Internet', title: 'Cho AI tìm trên Internet', help: 'Chỉ gửi câu hỏi, không gửi tài liệu nội bộ; luôn ghi nguồn và xác minh nguồn' },
-  { key: 'ai_web_scope_default', kind: 'select', group: 'Tìm trên Internet', title: 'Phạm vi tìm mặc định', help: 'Khi người dùng không chọn', def: 'balanced', options: [['balanced', 'Ưu tiên chính thống, thiếu thì mở rộng'], ['official', 'Chỉ trang chính thống'], ['open', 'Mọi trang (trừ trang bị chặn)']] },
-  { key: 'ai_feature_web_learn', kind: 'bool', group: 'Tìm trên Internet', title: 'Cho AI khái quát câu hỏi để học câu trả lời tốt', help: 'Gọi mô hình nhỏ để bỏ thông tin riêng và quyết định câu trả lời có dùng lại được không' },
-  { key: 'ai_web_auto_learn', kind: 'bool', group: 'Tìm trên Internet', title: 'Tự học câu trả lời có nguồn tốt', help: 'Tắt thì chỉ học khi người dùng bấm Hữu ích' },
-  { key: 'ai_web_learn_min_level', kind: 'select', group: 'Tìm trên Internet', title: 'Mức xác minh tối thiểu để tự học', help: 'Mức cao cần nguồn chính thống, không có liên kết hỏng, nhiều trang xác nhận', def: 'high', options: [['high', 'Cao'], ['medium', 'Khá']] },
-  { key: 'ai_web_learned_days', kind: 'number', group: 'Tìm trên Internet', title: 'Hạn dùng tối đa của câu trả lời đã học (ngày)', help: 'Mặc định 30; AI có thể đặt ngắn hơn với tin tức, giá cả', def: '30' },
-  { key: 'ai_web_hide_after_unhelpful', kind: 'number', group: 'Tìm trên Internet', title: 'Tự ẩn sau số lượt “chưa đúng”', help: 'Mặc định 2 (và phải nhiều hơn lượt hữu ích)', def: '2' },
-  { key: 'ai_feature_transcribe', kind: 'bool', group: 'Chép lời ghi âm', title: 'Cho AI chép lời file ghi âm', help: 'Nút micro, file ghi âm trong hỏi bằng tệp / nhập tri thức / tệp đính kèm. Mô hình AI_MODEL_TRANSCRIBE (mặc định gpt-4o-transcribe)' },
-  { key: 'ai_transcribe_double_check', kind: 'bool', group: 'Chép lời ghi âm', title: 'Chép lời bằng hai mô hình rồi đối chiếu', help: 'Mặc định bật: chính xác hơn với tên riêng và con số, tốn gấp đôi; tắt để chỉ dùng một mô hình' },
-  { key: 'ai_transcribe_max_minutes', kind: 'number', group: 'Chép lời ghi âm', title: 'Độ dài tối đa một bản ghi (phút)', help: 'Mặc định 60. Bản ghi dài hơn bị từ chối', def: '60' },
-  { key: 'ai_transcribe_language', kind: 'select', group: 'Chép lời ghi âm', title: 'Ngôn ngữ mặc định khi chép lời', help: 'Dùng khi người dùng không chọn ngôn ngữ (ghi âm từ nút micro, tệp đính kèm, hỏi bằng tệp)', def: 'vi', options: [['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh'], ['auto', 'Tự nhận biết']] },
-  { key: 'ai_feature_smart_import', kind: 'bool', group: 'Nhập tri thức thông minh', title: 'Cho AI đọc tệp và soạn bản nháp mục', help: 'AI phân loại, điền mọi trường, gắn thẻ, kiểm tra trùng; người dùng xem lại rồi mới tạo. Đọc ảnh/PDF hai lượt theo cài đặt “Đọc ảnh/PDF hai lượt khi hỏi bằng tệp”.' },
-  { key: 'ai_ask_file_double_check', kind: 'bool', group: 'Hỏi bằng tệp', title: 'Đọc ảnh/PDF hai lượt khi hỏi bằng tệp', help: 'AI đọc lại lần hai để giảm sai số chữ (số tiền, mã lỗi); chậm và tốn chi phí hơn', def: 'false' },
-  { key: 'ai_feature_ask_file', kind: 'bool', group: 'Hỏi bằng tệp', title: 'Cho phép hỏi bằng tệp', help: 'Người đọc trở lên gửi ảnh/PDF/Word/Excel kèm câu hỏi, đối chiếu kho rồi trả lời (tệp không lưu)' },
-  { key: 'ai_feature_ask_file_read', kind: 'bool', group: 'Hỏi bằng tệp', title: 'AI đọc chữ trong tệp gửi lên', help: 'Tắt thì chỉ đọc được tệp có sẵn chữ (Word, Excel, văn bản); ảnh và PDF quét bị bỏ qua' },
-  { key: 'ai_memory_enabled', kind: 'bool', group: 'Trí nhớ của trợ lý', title: 'Bật trí nhớ dài hạn', help: 'Chắt lọc sự thật, sở thích, quyết định, việc dang dở từ hội thoại với Agent để dùng ở lần sau', def: 'true' },
-  { key: 'ai_memory_max_per_user', kind: 'number', group: 'Trí nhớ của trợ lý', title: 'Số ký ức tối đa mỗi người', help: 'Vượt mức thì bỏ ký ức ít quan trọng, lâu không dùng (mặc định 500)', def: '500' },
-  { key: 'ai_memory_retention_days', kind: 'number', group: 'Trí nhớ của trợ lý', title: 'Số ngày giữ ký ức không dùng đến', help: 'Ký ức không ghim và không được dùng quá số ngày này sẽ bị xóa (mặc định 365)', def: '365' },
-  { key: 'ai_auto_tag', kind: 'bool', group: 'Thẻ thông minh', title: 'AI tự gắn thẻ', help: 'Khi mục được duyệt hoặc sửa, AI gắn nhóm kiến thức và chủ đề phù hợp (cần bộ xử lý nền)', def: 'true' },
-  { key: 'ai_auto_create_tags', kind: 'bool', group: 'Thẻ thông minh', title: 'Cho AI tạo thẻ mới', help: 'Tắt thì AI chỉ dùng thẻ đã có; thẻ AI tạo được đánh dấu để kiểm duyệt viên xác nhận', def: 'true' },
-  { key: 'ai_rag_tag_expansion', kind: 'bool', group: 'Thẻ thông minh', title: 'Mở rộng tìm kiếm qua thẻ liên quan', help: 'Khi hỏi đáp/tìm đoạn, xét thêm tài liệu cùng thẻ hoặc thẻ hay đi cùng (kể cả khác nhóm)', def: 'true' },
-  { key: 'secret_allowlist', kind: 'json', group: 'Quét bí mật', title: 'Danh sách bỏ qua khi quét bí mật', help: 'Mảng JSON các giá trị được bỏ qua, ví dụ ["EXAMPLE_KEY"]' },
-]
+// Trang Cài đặt đã tách ra pages/Settings.tsx; giữ tên cũ vì App.tsx nhập AdminSettings từ tệp này
+export { default as AdminSettings } from './Settings'
 
-function SettingRow({ def, value, onSave, busy }: { def: (typeof KNOWN)[number]; value: string | undefined; onSave: (v: string) => void; busy: boolean }) {
-  const [v, setV] = useState(value ?? def.def ?? '')
-  useEffect(() => { setV(value ?? def.def ?? '') }, [value, def.def])
-  const dirty = v !== (value ?? def.def ?? '')
-  let bad = ''
-  if (def.kind === 'number' && v.trim() !== '' && !(Number(v) >= 0)) bad = 'Nhập số không âm'
-  if (def.kind === 'json') { try { if (!Array.isArray(JSON.parse(v || '[]'))) bad = 'Phải là mảng JSON' } catch { bad = 'JSON không hợp lệ' } }
-  return (
-    <div className="flex items-start gap-4 p-3 rounded-lg border border-line bg-white">
-      <div className="flex-1 min-w-0">
-        <div className="font-bold text-[13.5px]" title={`Khóa cấu hình: ${def.key}`}>{def.title} {value === undefined && <Pill sm tone="gray">chưa đặt</Pill>}</div>
-        <div className="text-xs text-muted mt-0.5 leading-snug">{def.help}</div>
-        {bad && <div className="text-xs text-red-600 font-semibold mt-1">{bad}</div>}
-      </div>
-      <div className="flex items-center gap-2 shrink-0">
-        {def.kind === 'bool' ? (
-          <button role="switch" aria-checked={v === 'true'} disabled={busy} title={v === 'true' ? 'Đang bật — bấm để tắt' : 'Đang tắt — bấm để bật'}
-            onClick={() => onSave(v === 'true' ? 'false' : 'true')}
-            className={'w-12 h-7 rounded-md border-0 cursor-pointer relative transition-colors ' + (v === 'true' ? 'bg-green-500' : 'bg-slate-300')}>
-            <span className={'absolute top-1 w-5 h-5 rounded-[4px] bg-white shadow transition-all ' + (v === 'true' ? 'left-6' : 'left-1')} />
-          </button>
-        ) : def.kind === 'select' ? (
-          <select className="select !w-64" disabled={busy} value={v || def.def || ''} onChange={(e) => onSave(e.target.value)}>{def.options!.map(([o, l]) => <option key={o} value={o}>{l}</option>)}</select>
-        ) : def.kind === 'number' ? (
-          <><input className="input !w-32 right" inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} />
-            <button className="btn sm" disabled={busy || !dirty || !!bad || v.trim() === ''} onClick={() => onSave(v.trim())}>Lưu</button></>
-        ) : (
-          <><textarea className="textarea font-mono text-xs !w-64 !min-h-[60px]" value={v} onChange={(e) => setV(e.target.value)} />
-            <button className="btn sm" disabled={busy || !dirty || !!bad} onClick={() => onSave(v.trim() || '[]')}>Lưu</button></>
-        )}
-      </div>
-    </div>)
-}
-
-export function AdminSettings() {
-  const { data, loading, error, reload } = useGet<{ key_name: string; value: string; description: string | null }[]>('/admin/settings')
-  const { busy, run } = useBusy()
-  const [edit, setEdit] = useState<{ key: string; value: string; description: string } | null>(null)
-  const [job, setJob] = useState<{ reminded: number; marked_overdue: number; escalated: number } | null>(null)
-  const [purge, setPurge] = useState<{ retention_days: number; deleted: number; skipped: boolean } | null>(null)
-  const [vf, setVf] = useState<{ checked: number; ok: number; missing: unknown[]; corrupt: unknown[]; size_mismatch: unknown[]; orphan_files: number; truncated: boolean; healthy: boolean } | null>(null)
-  const map = new Map((data || []).map((s) => [s.key_name, s]))
-  const others = (data || []).filter((s) => !KNOWN.some((k) => k.key === s.key_name))
-  const groups = Array.from(new Set(KNOWN.map((k) => k.group)))
-
-  async function put1(key: string, value: string, description?: string) {
-    const r = await run(() => put(`/admin/settings/${encodeURIComponent(key)}`, { value, description: description || undefined }), 'Đã lưu cấu hình')
-    if (r) reload()
-    return r
-  }
-  async function runPurge() { const r = await run(() => post<NonNullable<typeof purge>>('/admin/jobs/purge-conversations')); if (r) setPurge(r) }
-  async function runVerify() { const r = await run(() => post<NonNullable<typeof vf>>('/admin/jobs/verify-files')); if (r) setVf(r) }
-  const [rx, setRx] = useState<{ scope: string; attachments: number; items: number; worker: { enabled: boolean; running: number; waiting: number } } | null>(null)
-  const [rxScope, setRxScope] = useState('pending')
-  async function runReindex() {
-    try { const r = await run(() => post<NonNullable<typeof rx>>('/admin/jobs/reindex-knowledge', { scope: rxScope })); if (r) setRx(r) } catch { /* đã báo lỗi */ }
-  }
-  async function runJob() { const r = await run(() => post<NonNullable<typeof job>>('/admin/jobs/freshness')); if (r) setJob(r) }
-  return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title="Cấu hình máy chủ" subtitle="Chỉ quản trị viên. Thay đổi có hiệu lực ngay cho toàn hệ thống."
-        actions={<button className="btn outline" onClick={() => setEdit({ key: '', value: '', description: '' })}><Plus size={16} />Cấu hình nâng cao</button>} />
-      <ErrorBox error={error} onRetry={reload} />
-      {loading && !data ? <Loading /> : groups.map((g) => (
-        <Section key={g} title={g}>
-          <div className="flex flex-col gap-2.5">{KNOWN.filter((k) => k.group === g).map((k) => <SettingRow key={k.key} def={k} value={map.get(k.key)?.value} busy={busy} onSave={(v) => void put1(k.key, v)} />)}</div>
-        </Section>))}
-      {others.length > 0 && (
-        <Section title="Cài đặt khác">
-          <div className="tbl-wrap !shadow-none"><table className="tbl"><thead><tr><th>Khóa</th><th>Giá trị</th><th>Mô tả</th><th /></tr></thead><tbody>
-            {others.map((s) => <tr key={s.key_name}><td className="font-mono font-bold">{s.key_name}</td><td><code className="break-all inline-block max-w-[360px]">{s.value}</code></td><td>{s.description || '—'}</td>
-              <td className="num"><button className="btn outline sm" onClick={() => setEdit({ key: s.key_name, value: s.value, description: s.description || '' })}>Sửa</button></td></tr>)}</tbody></table></div>
-        </Section>)}
-      <Section title="Tác vụ bảo trì">
-        <div className="grid xl:grid-cols-2 gap-4">
-          <div className="border border-line rounded-lg p-4 flex flex-col gap-3"><div><div className="font-bold">Rà soát định kỳ</div><p className="m-0 mt-1 text-xs text-muted">Đánh dấu mục quá hạn, gửi nhắc nhở và leo thang. Máy chủ thường tự chạy theo lịch.</p></div>
-            <button className="btn w-fit" disabled={busy} onClick={runJob}><Play size={15} />Chạy ngay</button>
-            {job && <div className="grid grid-cols-3 gap-2 text-center text-xs"><div className="kv"><span className="k">Đã nhắc</span><span className="v">{job.reminded}</span></div><div className="kv"><span className="k">Quá hạn</span><span className="v">{job.marked_overdue}</span></div><div className="kv"><span className="k">Leo thang</span><span className="v">{job.escalated}</span></div></div>}</div>
-          <div className="border border-line rounded-lg p-4 flex flex-col gap-3"><div><div className="font-bold">Xóa hội thoại Agent quá hạn lưu</div><p className="m-0 mt-1 text-xs text-muted">Theo cài đặt <code>ai_conversation_retention_days</code> (mặc định 30 ngày; 0 = giữ mãi). Nên chạy mỗi đêm.</p></div>
-            <button className="btn w-fit" disabled={busy} onClick={runPurge}><Play size={15} />Chạy ngay</button>
-            {purge && <div className={'rounded-lg px-3 py-2 text-sm font-semibold ' + (purge.skipped ? 'bg-slate-100 text-slate-700' : 'bg-green-50 text-green-800')}>{purge.skipped ? 'Bỏ qua — đang giữ hội thoại mãi mãi (retention = 0)' : `Đã xóa ${purge.deleted} hội thoại (thời hạn lưu ${purge.retention_days} ngày)`}</div>}</div>
-          <div className="border border-line rounded-lg p-4 flex flex-col gap-3"><div><div className="font-bold">Kiểm tra toàn vẹn kho tệp</div><p className="m-0 mt-1 text-xs text-muted">Đối chiếu SHA-256 và dung lượng từng tệp, báo tệp thiếu/hỏng/mồ côi (tối đa 5000 tệp). Chỉ báo cáo, không sửa hay xóa.</p></div>
-            <button className="btn w-fit" disabled={busy} onClick={runVerify}><Play size={15} />Quét ngay</button>
-            {vf && <div className="flex flex-col gap-2 text-sm"><div className={'rounded-lg px-3 py-2 font-semibold ' + (vf.healthy ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800')}>{vf.healthy ? 'Kho tệp toàn vẹn' : 'Phát hiện vấn đề'} — đã kiểm tra {vf.checked}, hợp lệ {vf.ok}{vf.truncated ? ' (chưa quét hết)' : ''}</div>
-              {!vf.healthy && <div className="text-xs">Thiếu: {vf.missing.length} · Hỏng: {vf.corrupt.length} · Lệch dung lượng: {vf.size_mismatch.length} · Mồ côi: {vf.orphan_files}</div>}
-              {!vf.healthy && <pre className="m-0 text-[11px] bg-brand-50 border border-line-soft rounded-md p-2 max-h-40 overflow-auto">{JSON.stringify({ missing: vf.missing, corrupt: vf.corrupt, size_mismatch: vf.size_mismatch }, null, 1)}</pre>}</div>}</div>
-          <div className="border border-line rounded-lg p-4 flex flex-col gap-3"><div><div className="font-bold">Đọc & ghi nhớ lại tri thức</div><p className="m-0 mt-1 text-xs text-muted">Xếp hàng đọc lại tệp ở nền. Cần bộ xử lý nền bật trên máy chủ (nếu không, máy chủ trả lỗi 409).</p></div>
-            <div className="flex gap-2 items-center"><select className="select !h-9" value={rxScope} onChange={(e) => setRxScope(e.target.value)}><option value="pending">Việc dang dở</option><option value="failed">Tệp bị lỗi</option><option value="embeddings">Chỉ tạo lại vector</option><option value="all">Toàn bộ (tốn chi phí)</option></select>
-              <button className="btn w-fit" disabled={busy} onClick={runReindex}><Play size={15} />Chạy</button></div>
-            {rx && <div className="rounded-lg px-3 py-2 text-sm font-semibold bg-green-50 text-green-800">Đã xếp hàng {rx.attachments} tệp, {rx.items} mục · bộ xử lý: {rx.worker.running} chạy, {rx.worker.waiting} chờ</div>}</div>
-        </div>
-      </Section>
-      {edit && <Modal title={edit.key && map.has(edit.key) ? `Sửa ${edit.key}` : 'Đặt cấu hình'} size="sm" onClose={() => setEdit(null)} footer={<><button className="btn outline" onClick={() => setEdit(null)}>Hủy</button><button className="btn" disabled={busy || !edit.key.trim()} onClick={async () => { if (await put1(edit.key.trim(), edit.value, edit.description)) setEdit(null) }}>Lưu</button></>}>
-        <div className="grid gap-4"><Field label="Khóa"><input className="input font-mono" value={edit.key} onChange={(e) => setEdit({ ...edit, key: e.target.value })} placeholder="ai_enabled" /></Field>
-          <Field label="Giá trị"><input className="input" value={edit.value} onChange={(e) => setEdit({ ...edit, value: e.target.value })} /></Field>
-          <Field label="Mô tả"><input className="input" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field></div></Modal>}
-    </div>)
-}
-
-export function Audit() {
-  const [page, setPage] = useState(1)
-  const [f, setF] = useState({ action: '', target_table: '', target_id: '', user_id: '', from: '', to: '' })
-  const q = { page, limit: 50, action: f.action, target_table: f.target_table, target_id: f.target_id, user_id: f.user_id, from: f.from, to: f.to }
-  const { data, loading, error, reload } = useGet<{ logs: { id: number; user_id: number; action: string; target_table: string; target_id: number; action_time: string; details: string }[]; total: number; page: number; pages: number }>('/audit-logs', q)
-  const [view, setView] = useState<string | null>(null)
-  const set = (k: keyof typeof f, v: string) => { setF({ ...f, [k]: v }); setPage(1) }
-  async function csv() { try { const r = await download('/audit-logs', { ...q, format: 'csv', page: undefined, limit: undefined }, 'nhat-ky-kiem-toan.csv', [{ name: 'CSV', extensions: ['csv'] }]); if (r.ok) toast.ok('Đã xuất CSV') } catch (e) { toast.error(e) } }
-  const pretty = (d: string) => { try { return JSON.stringify(JSON.parse(d), null, 2) } catch { return d } }
-  return (
-    <div className="flex flex-col gap-4">
-      <PageHeader title="Nhật ký kiểm toán" subtitle="Mọi thao tác quan trọng đều được ghi lại" actions={<button className="btn outline" onClick={csv}><Download size={15} />Xuất CSV</button>} />
-      <div className="card !p-4 grid grid-cols-2 md:grid-cols-6 gap-3">
-        <input className="input" placeholder="Hành động (item.approve)" value={f.action} onChange={(e) => set('action', e.target.value)} />
-        <input className="input" placeholder="Bảng (ITEM)" value={f.target_table} onChange={(e) => set('target_table', e.target.value)} />
-        <input className="input" placeholder="Mã đối tượng" inputMode="numeric" value={f.target_id} onChange={(e) => set('target_id', e.target.value.replace(/\D/g, ''))} />
-        <input className="input" placeholder="Mã người dùng" inputMode="numeric" value={f.user_id} onChange={(e) => set('user_id', e.target.value.replace(/\D/g, ''))} />
-        <input type="date" className="input" value={f.from} onChange={(e) => set('from', e.target.value)} /><input type="date" className="input" value={f.to} onChange={(e) => set('to', e.target.value)} />
-      </div>
-      <ErrorBox error={error} onRetry={reload} />
-      <div className="tbl-wrap"><table className="tbl"><thead><tr><th>Thời gian</th><th>Người dùng</th><th>Hành động</th><th>Đối tượng</th><th>Chi tiết</th></tr></thead><tbody>
-        {loading && !data && <tr><td colSpan={5}><Loading /></td></tr>}
-        {data && data.logs.length === 0 && <tr><td colSpan={5}><Empty /></td></tr>}
-        {data?.logs.map((l) => <tr key={l.id}><td className="whitespace-nowrap">{dt(l.action_time)}</td><td>#{l.user_id}</td><td><Pill sm tone="soft">{l.action}</Pill></td><td>{l.target_table} #{l.target_id}</td>
-          <td><div className="max-w-[320px]"><button className="text-left truncate w-full font-mono text-xs text-muted cursor-pointer bg-transparent border-0 hover:text-brand-700" onClick={() => setView(pretty(l.details))}>{l.details}</button></div></td></tr>)}</tbody></table></div>
-      {data && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
-      {view && <Modal title="Chi tiết nhật ký" size="md" onClose={() => setView(null)}><pre className="m-0 text-xs whitespace-pre-wrap">{view}</pre></Modal>}
-    </div>)
-}
+// Nhật ký thao tác đã tách ra pages/Audit.tsx; giữ tên cũ vì App.tsx nhập Audit từ tệp này
+export { Audit } from './Audit'
 
 interface ImportRes { dry_run: boolean; total: number; valid: number; failed: number; duplicates: number; rows: { index: number; title: string; status: string; errors: string[]; item_id: number | null; warnings: string[] }[] }
 const SAMPLE_JSON = `[
@@ -275,7 +218,7 @@ export function ImportItems() {
     if (fmt === 'json') {
       let items: unknown
       try { items = JSON.parse(text) } catch { throw new ApiError('JSON không hợp lệ', 0) }
-      if (!Array.isArray(items)) throw new ApiError('JSON phải là một mảng các mục', 0)
+      if (!Array.isArray(items)) throw new ApiError('JSON phải là một danh sách các mục', 0)
       return { dry_run: dry, format: 'json', items }
     }
     if (parseCsv(text).length < 2) throw new ApiError('CSV cần dòng tiêu đề và ít nhất một dòng dữ liệu', 0)
@@ -291,7 +234,7 @@ export function ImportItems() {
   const resPg = useClientPage(resRows, 100)
   return (
     <div className="flex flex-col gap-5 max-w-[1200px]">
-      <PageHeader title="Nhập hàng loạt" subtitle="Tối đa 500 dòng. Luôn chạy thử trước; mục nhập vào ở trạng thái nháp. Mảng, người sở hữu (owner_email) và thẻ phải tồn tại." actions={<button className="btn outline" onClick={load}><Upload size={15} />Nạp từ tệp</button>} />
+      <PageHeader title="Nhập hàng loạt" subtitle="Tối đa 500 dòng. Luôn chạy thử trước; mục nhập vào ở trạng thái nháp. Lĩnh vực, người sở hữu (owner_email) và thẻ phải tồn tại." actions={<button className="btn outline" onClick={load}><Upload size={15} />Nạp từ tệp</button>} />
       <Section title="Dữ liệu nhập" right={<Seg sm value={fmt} onChange={(v) => { setFmt(v); setRes(null) }} options={[{ value: 'json', label: 'JSON' }, { value: 'csv', label: 'CSV' }]} />}>
         {fmt === 'csv' && <p className="mt-0 text-xs text-muted">CSV chỉ phù hợp tài liệu / bài viết. Dòng đầu là tiêu đề cột: type,title,summary,content,space,owner_email,tags,risk_level…</p>}
         <textarea className="textarea font-mono text-[12.5px]" rows={14} value={text} onChange={(e) => { setText(e.target.value); setRes(null); setDone(false) }} />
@@ -316,8 +259,8 @@ export function ExportFull() {
   const { data, loading, error, reload } = useGet<{ exported_at: string; items: unknown[]; total: number; pages: number }>('/export/full', { page, limit: 100 })
   async function dl() { try { const r = await download('/export/full', { page, limit: 100, download: 1 }, `memorable-export-trang-${page}.json`, [{ name: 'JSON', extensions: ['json'] }]); if (r.ok) toast.ok('Đã xuất tệp JSON') } catch (e) { toast.error(e) } }
   return (
-    <div className="flex flex-col gap-4 max-w-[900px]">
-      <PageHeader title="Xuất toàn bộ dữ liệu" subtitle="Chỉ quản trị viên. Xuất theo trang (100 mục/trang) gồm phiên bản, thẻ và tệp đính kèm." />
+    <div className="flex flex-col gap-4 max-w-[900px] adm-w-read">
+      <PageHeader title="Xuất dữ liệu mục" subtitle="Chỉ quản trị viên. Xuất JSON theo trang (100 mục/trang) gồm mục, phiên bản, thẻ và thông tin tệp đính kèm (tên, loại, dung lượng, mã băm). Không kèm nội dung tệp, nên chưa phải bản sao lưu đầy đủ." />
       <ErrorBox error={error} onRetry={reload} />{loading && !data && <Loading />}
       {data && (<div className="card flex flex-col gap-4">
         <div className="grid grid-cols-3 gap-4"><Stat label="Tổng số mục" value={data.total} /><Stat label="Số trang" value={data.pages} /><Stat label="Mục ở trang này" value={data.items.length} /></div>
@@ -332,7 +275,7 @@ export function Connection() {
   const n = useNotices()
   const [cfg, setCfg] = useState<{ serverUrl: string } | null>(null)
   const [url, setUrl] = useState('')
-  const [info, setInfo] = useState<{ version: string; electron: string; node: string } | null>(null)
+  const [info, setInfo] = useState<{ version: string; electron: string; node: string; platform?: string } | null>(null)
   const [prof, setProf] = useState<{ id: number; name: string; email: string; role: string } | null>(null)
   useEffect(() => {
     deskApi().getConfig().then((r) => { if (r.data) { setCfg(r.data); setUrl(r.data.serverUrl) } })
@@ -341,20 +284,30 @@ export function Connection() {
   }, [])
   async function save() { const r = await deskApi().setConfig({ serverUrl: url }); if (!r.ok) return toast.error(r.error); setCfg(r.data!); setUrl(r.data!.serverUrl); toast.ok('Đã lưu — kiểm tra kết nối…'); n.ping() }
   void api
+  const desktop = !!info && info.platform !== 'web'
   return (
-    <div className="flex flex-col gap-5 max-w-[900px]">
-      <PageHeader title="Kết nối & tài khoản" />
-      <Section title="Máy chủ Memorable API" right={<Pill tone={n.online ? 'ok' : n.online === false ? 'bad' : 'gray'}>{n.online ? `Online · ${n.ms} ms` : n.online === false ? 'Offline' : 'Đang kiểm tra'}</Pill>}>
-        <div className="flex gap-3 items-end"><Field label="Địa chỉ máy chủ (cổng API)" className="flex-1"><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={APP_CONFIG.server} /></Field>
-          <button className="btn" disabled={!url || url === cfg?.serverUrl} onClick={save}>Lưu</button><button className="btn outline" onClick={() => n.ping()}>Kiểm tra</button></div>
-        <p className="text-xs text-muted mb-0">Đổi địa chỉ máy chủ sẽ áp dụng ngay cho các thao tác tiếp theo.</p>
-      </Section>
-      <Section title="Tài khoản đang đăng nhập"><div className="grid grid-cols-2 gap-4">
-        <div><div className="text-[11px] font-bold uppercase text-muted">Họ tên</div><div className="font-bold">{prof?.name ?? user.name}</div></div>
-        <div><div className="text-[11px] font-bold uppercase text-muted">Email</div><div className="font-bold">{prof?.email ?? user.email}</div></div>
-        <div><div className="text-[11px] font-bold uppercase text-muted">Vai trò</div><Pill tone="soft" sm>{ROLE_LABEL[prof?.role ?? user.role]}</Pill></div>
-        <div><div className="text-[11px] font-bold uppercase text-muted">Mã người dùng</div><div className="font-bold flex items-center gap-1"><KeyRound size={14} />#{prof?.id ?? user.id}</div></div></div>
-        <p className="text-xs text-muted mb-0">Token đăng nhập có hiệu lực 1 giờ; hết hạn ứng dụng sẽ yêu cầu đăng nhập lại.</p></Section>
-      {info && <Section title="Về ứng dụng"><div className="text-sm text-muted">Memorable Desktop {info.version} · Electron {info.electron} · Node {info.node}</div></Section>}
-    </div>)
+    <AdmWrap><div className="cn-page adm-w-read">
+      <PageHeader title="Kết nối và tài khoản" />
+      <div className="cn-top">
+        <Section title="Máy chủ Memorable" right={<Pill tone={n.online ? 'ok' : n.online === false ? 'bad' : 'gray'}>{n.online ? `Online · ${n.ms} ms` : n.online === false ? 'Offline' : 'Đang kiểm tra'}</Pill>}>
+          {desktop ? (<>
+            <div className="cn-addr"><Field label="Địa chỉ máy chủ (cổng API)" className="flex-1"><input className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder={APP_CONFIG.server} /></Field>
+              <button className="btn" disabled={!url || url === cfg?.serverUrl} onClick={save}>Lưu</button></div>
+            <p className="cn-note">Đổi địa chỉ máy chủ sẽ áp dụng ngay cho các thao tác tiếp theo.</p>
+          </>) : <p className="cn-note">{n.online ? 'Kết nối ổn định, đang dùng máy chủ của công ty.' : n.online === false ? 'Chưa kết nối được máy chủ. Bấm Kiểm tra để thử lại.' : 'Đang kiểm tra kết nối…'}</p>}
+          <div className="cn-act"><button className="btn outline" onClick={() => n.ping()}>Kiểm tra kết nối</button></div>
+        </Section>
+        <Section title="Tài khoản đang đăng nhập">
+          <dl className="cn-kv">
+            <div><dt>Họ tên</dt><dd>{prof?.name ?? user.name}</dd></div>
+            <div><dt>Email</dt><dd className="adm-wrap">{prof?.email ?? user.email}</dd></div>
+            <div><dt>Vai trò</dt><dd><Pill tone="soft" sm>{ROLE_LABEL[prof?.role ?? user.role]}</Pill></dd></div>
+            <div><dt>Mã người dùng</dt><dd>#{prof?.id ?? user.id}</dd></div>
+          </dl>
+          <p className="cn-note">Phiên đăng nhập có hiệu lực 1 giờ; hết hạn ứng dụng sẽ yêu cầu đăng nhập lại.</p>
+        </Section>
+      </div>
+      <Section title="Trợ lý của tôi"><MyAssistant /></Section>
+      {desktop && info && <Section title="Về ứng dụng"><div className="cn-note">Memorable Desktop {info.version} · Electron {info.electron} · Node {info.node}</div></Section>}
+    </div></AdmWrap>)
 }

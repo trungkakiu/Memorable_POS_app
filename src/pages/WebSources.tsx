@@ -3,7 +3,7 @@ import { FormEvent, ReactNode, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import { BadgeCheck, EyeOff, Eye, Loader2, Plus, RotateCcw, Search, ShieldAlert, ShieldCheck, Timer, Trash2, CircleHelp } from 'lucide-react'
 import { ApiError, del, get, patch, post, useGet } from '../lib/api'
-import { Field, Modal, PageHeader, Pill, Seg } from '../components/ui'
+import { Field, Modal, MoreMenu, PageHeader, Pill, Seg } from '../components/ui'
 import { Md, Pager } from '../components/shared'
 import { SourceCard, VerifyMeter, linkWebCites } from '../components/WebAnswer'
 import { confirmDialog, toast } from '../store/ui'
@@ -78,9 +78,11 @@ function SourcesTab() {
                 <td className="num">{r.cited_count}</td>
                 <td className="text-[12.5px] text-muted">{d(r.last_cited_at)}</td>
                 <td className="whitespace-nowrap text-right">
-                  <button className="btn ghost sm" onClick={() => setEdit(r)}>Sửa</button>
-                  <button className="btn ghost sm icon" title={r.active ? 'Tạm tắt' : 'Bật lại'} onClick={() => void toggle(r)}>{r.active ? <EyeOff size={14} /> : <Eye size={14} />}</button>
-                  <button className="btn ghost sm icon" title="Xóa" onClick={() => void remove(r)}><Trash2 size={14} /></button>
+                  <MoreMenu label="" triggerClass="btn ghost sm icon" items={[
+                    { label: 'Sửa', onClick: () => setEdit(r) },
+                    { label: r.active ? 'Tạm tắt' : 'Bật lại', icon: r.active ? <EyeOff size={15} /> : <Eye size={15} />, onClick: () => void toggle(r) },
+                    { label: 'Xóa', icon: <Trash2 size={15} />, danger: true, onClick: () => void remove(r) },
+                  ]} />
                 </td>
               </tr>))}
           </tbody></table></div>
@@ -176,7 +178,7 @@ function LearnedTab() {
           {data?.rows.length === 0 && <tr><td colSpan={9} className="center text-muted">Chưa có câu trả lời nào</td></tr>}
           {data?.rows.map((r) => (
             <tr key={r.id} className={clsx((r.status === 'hidden' || r.expired) && 'opacity-60')}>
-              <td><button className="text-left font-semibold text-brand-700 bg-transparent border-0 p-0 cursor-pointer hover:underline" onClick={() => setOpen(r)}>{r.question}</button></td>
+              <td><button className="text-left font-semibold text-brand-fg-strong bg-transparent border-0 p-0 cursor-pointer hover:underline" onClick={() => setOpen(r)}>{r.question}</button></td>
               <td className="text-[12.5px]">{r.topic}<div className="text-[11px] text-muted">{r.type_label}</div></td>
               <td>{r.verification ? <Pill sm tone={r.verification.level === 'high' ? 'ok' : r.verification.level === 'medium' ? 'warn' : 'bad'}>{r.verification.score}/100</Pill> : '—'}</td>
               <td className="num">{r.sources.length}<span className="text-muted text-[11px]"> ({r.sources.filter((s) => s.tier === 'official').length} CT)</span></td>

@@ -20,3 +20,7 @@ npm-debug.log*
 .idea/
 .DS_Store
 Thumbs.db
+
+# Phiên đăng nhập thử local (chứa token) — không bao giờ đưa lên git
+public/__qa_roles.json
+*.zip

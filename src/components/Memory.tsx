@@ -75,8 +75,8 @@ export function MemoryPanel({ plain, agents = [] }: { plain?: boolean; agents?: 
     <div className="flex flex-col gap-5">
       <div className="rd-callout info !py-3 text-[0.92em]"><Brain size={20} className="shrink-0 mt-0.5" /><div>Khi bạn trò chuyện, trợ lý tự ghi nhớ vài điều hữu ích (bạn làm bộ phận nào, việc còn dang dở, cách bạn thích được trả lời…) để lần sau giúp nhanh hơn. <b>Chỉ bạn nhìn thấy</b> và bạn có thể sửa hoặc bảo trợ lý quên bất cứ lúc nào.</div></div>
       <div className="flex gap-2.5 flex-wrap items-center">
-        <div className="relative flex-1 min-w-[220px]"><Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-500" />
-          <input className="w-full h-[48px] border-2 border-line rounded-md pl-11 pr-4 text-[1em] font-[inherit] focus:outline-none focus:border-[#7a2ee6]" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm trong những điều trợ lý nhớ…" /></div>
+        <div className="relative flex-1 min-w-[220px]"><Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-fg" />
+          <input className="w-full h-[48px] border-2 border-line rounded-md pl-11 pr-4 text-[1em] font-[inherit] focus:outline-none focus:border-[#2e6b3f]" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm trong những điều trợ lý nhớ…" /></div>
         <button className={`rd-btn sm ${pinned ? '' : 'secondary'}`} onClick={() => { setPinned(!pinned); setPage(1) }}><Pin size={16} />Đã ghim</button>
         {total > 0 && <button className="rd-btn secondary sm" onClick={() => void forgetAll()}><Trash2 size={16} />Quên tất cả</button>}
       </div>
@@ -85,7 +85,7 @@ export function MemoryPanel({ plain, agents = [] }: { plain?: boolean; agents?: 
         {KINDS.filter((k) => data?.by_kind?.[k]).map((k) => <button key={k} className={`rd-btn sm ${kind === k ? '' : 'secondary'}`} onClick={() => { setKind(k); setPage(1) }}>{MEMORY_KIND_PLAIN[k]} ({data!.by_kind[k]})</button>)}
       </div>
       {error && <div className="rd-callout bad">{error.status === 403 ? 'Vai trò của bạn chưa dùng được tính năng này.' : error.full}</div>}
-      {loading && !data && <div className="rd-card p-10 flex justify-center"><Loader2 className="animate-spin text-brand-500" /></div>}
+      {loading && !data && <div className="rd-card p-10 flex justify-center"><Loader2 className="animate-spin text-brand-fg" /></div>}
       {data && data.memories.length === 0 && (
         <div className="rd-card p-10 text-center flex flex-col items-center gap-3 text-muted"><Brain size={40} className="text-brand-300" /><b className="text-ink text-[1.1em]">{qq || kind || pinned ? 'Không có điều nào khớp' : 'Trợ lý chưa ghi nhớ điều gì về bạn'}</b>
           <span className="max-w-[440px] leading-relaxed">Cứ trò chuyện với trợ lý như bình thường — những điều quan trọng sẽ tự xuất hiện ở đây.</span></div>)}

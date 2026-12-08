@@ -1,0 +1,37 @@
+// Thêm quy tắc (nhiều thẻ một lượt): điện thoại xếp dọc, máy tính 2 cột Nếu → Thì. Nút ≥ 44px.
+@use "tokens" as *;
+
+.modal.rf { max-width: 760px;
+  .modal-body { padding: 14px 16px; }
+  .modal-foot { padding: 10px 16px; } }
+.rf-body { display: flex; flex-direction: column; gap: 14px; }
+.rf-fast { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid $brand-line; border-radius: 12px; background: $brand-tint; }
+.rf-fast-t { font-size: 14px; color: $brand-fg-strong; }
+.rf-paste { min-height: 96px !important; resize: vertical; font-size: 15px; background: var(--card); }
+.rf-fast-act { display: flex; gap: 8px; flex-wrap: wrap; .btn { min-height: 44px; flex: 1 1 140px; justify-content: center; } }
+.rf-note { font-size: 14px; font-weight: 700; color: $brand-fg-strong; }
+.rf-tpl { display: flex; align-items: center; gap: 2px; font-size: 14px; color: $muted;
+  button { min-height: 44px; min-width: 44px; padding: 0 8px; border: 0; background: none; font: inherit; font-weight: 800; color: $brand-fg-strong; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } }
+.rf-err { margin-top: -6px; font-size: 14px; font-weight: 700; color: $danger; }
+.rf-cards { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 8px; }
+.rf-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid $line; border-radius: 12px; background: var(--card);
+  &.bad { border-color: #f1a9a4; }
+  .field { margin: 0; min-width: 0; } }
+.rf-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px -6px 0 0; }
+.rf-badge { display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; background: $brand-soft; color: $brand-fg-strong; font-size: 13px; font-weight: 800; }
+.rf-del { display: inline-grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 10px; background: none; color: $muted; cursor: pointer; &:hover, &:focus-visible { background: var(--bg-fff1f0); color: $danger; outline: 0; } }
+.rf-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; .rf-arrow { display: none; } }
+.rf-miss { border-color: $danger !important; background: var(--bg-fff7f6); }
+.rf-fe { display: block; margin-top: 4px; font-size: 14px; font-weight: 700; color: $danger; }
+.rf-more { min-height: 44px; align-self: flex-start; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 800; color: $brand-fg-strong; cursor: pointer; }
+.rf-more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.rf-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; border: 2px dashed $brand-line; border-radius: 12px; background: none; font: inherit; font-size: 15px; font-weight: 800; color: $brand-fg-strong; cursor: pointer; &:hover, &:focus-visible { background: $brand-tint; border-color: $brand; outline: 0; } }
+.rf-foot { display: flex; gap: 8px; width: 100%; .btn { flex: 1 1 0; min-height: 48px; justify-content: center; } }
+@media (min-width: 700px) {
+  .rf-pair { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start;
+    .rf-arrow { display: block; padding-top: 38px; font-size: 18px; font-weight: 800; color: $muted; } }
+  .rf-more-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rf-fast-act .btn { flex: 0 0 auto; }
+  .rf-foot { width: auto; margin-left: auto; .btn { flex: 0 0 auto; min-width: 160px; } }
+}
+.modal.rf .wiz-done { margin-top: 18vh; }

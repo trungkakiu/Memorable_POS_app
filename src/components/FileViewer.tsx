@@ -3,10 +3,12 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import clsx from 'clsx'
 import { AlertCircle, Download, ExternalLink, FileQuestion, Loader2, Maximize2, Minimize2, Presentation } from 'lucide-react'
-import { ApiError, deskApi, download, fetchAttachment } from '../lib/api'
+import { ApiError, deskApi, download, fetchAttachment, forgetAttachment } from '../lib/api'
 import { bytes as fmtBytes, FILE_ICON } from '../lib/format'
 import { KIND_LABEL, Preview, base64ToBytes, buildPreview, bytesToBase64, extOf, kindOf, releasePreview } from '../lib/preview'
 import { Modal, Pill } from './ui'
+import SlideDeck from './SlideDeck'
+import OriginalView, { hasOriginalView } from './viewer/OriginalView'
 import { AttachAiActions, TextBadge } from './AttachAi'
 import type { Attachment } from '../lib/types'
 import { toast } from '../store/ui'
@@ -29,6 +31,14 @@ function loadAtt(id: number, name: string) {
 
 export const forgetPreview = (id: number) => { attCache.delete(id) }
 
+/** Bỏ hẳn bản xem trước khỏi bộ nhớ, thu hồi cả URL tạm. Chỉ gọi khi không còn khung nào đang hiện tệp này. */
+export function dropPreview(id: number) {
+  const p = attCache.get(id)
+  attCache.delete(id)
+  forgetAttachment(id)
+  p?.then((r) => releasePreview(r.preview)).catch(() => undefined)
+}
+
 function useLoaded(src: FileSource) {
   const [state, setState] = useState<{ loading: boolean; error: string; preview: Preview | null; base64: string }>({ loading: true, error: '', preview: null, base64: '' })
   const key = src.type === 'att' ? `a${src.id}` : `l${src.name}:${src.bytes.length}`
@@ -39,7 +49,7 @@ function useLoaded(src: FileSource) {
       ? loadAtt(src.id, src.name)
       : buildPreview(src.name, src.bytes).then((preview) => { own = preview; return { preview, base64: '' } })
     p.then((r) => on && setState({ loading: false, error: '', preview: r.preview, base64: r.base64 }))
-      .catch((e) => on && setState({ loading: false, error: e instanceof ApiError ? e.full : `Không xem trước được: ${(e as Error).message}`, preview: null, base64: '' }))
+      .catch((e) => on && setState({ loading: false, error: e instanceof ApiError ? e.full : 'Không xem trước được tệp này. Tệp có thể bị hỏng hoặc không đúng định dạng.', preview: null, base64: '' }))
     return () => { on = false; if (own) releasePreview(own) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
@@ -58,6 +68,7 @@ export async function openExternally(src: FileSource, base64?: string) {
 function Body({ p, name, height, ext }: { p: Preview; name: string; height: number | string; ext: () => void }) {
   const [zoom, setZoom] = useState(false)
   const [sheet, setSheet] = useState(0)
+  const [deckFailed, setDeckFailed] = useState(false)
   switch (p.type) {
     case 'image':
       return (
@@ -70,9 +81,9 @@ function Body({ p, name, height, ext }: { p: Preview; name: string; height: numb
     case 'audio':
       return (
         <div className="rounded-lg border border-line-soft bg-brand-50 p-5 flex flex-col gap-3">
-          <div className="flex items-center gap-3 font-bold"><span className="text-2xl" aria-hidden>🎧</span>{name}</div>
+          <div className="font-bold">{name}</div>
           <audio src={p.url} controls preload="metadata" className="w-full" />
-          <div className="text-xs text-muted">Muốn có chữ của bản ghi? Dùng “Chép lời ghi âm” hoặc nút “AI chép lời” của tệp.</div>
+          <div className="text-xs text-muted">Muốn có chữ của bản ghi? Dùng “Chuyển âm thanh” hoặc nút “Chuyển thành chữ” của tệp.</div>
         </div>)
     case 'pdf':
       return (
@@ -83,10 +94,10 @@ function Body({ p, name, height, ext }: { p: Preview; name: string; height: numb
     case 'text':
       return <pre className="m-0 text-[13px] whitespace-pre-wrap font-mono bg-brand-50 border border-line-soft rounded-lg p-4 overflow-auto" style={{ maxHeight: height }}>{p.text}{p.truncated && '\n… (đã cắt bớt, tệp quá dài)'}</pre>
     case 'md':
-      return <div className="border border-line-soft rounded-lg p-4 overflow-auto bg-white" style={{ maxHeight: height }}><div className="md-body"><Markdown remarkPlugins={[remarkGfm]}>{p.text}</Markdown></div></div>
+      return <div className="border border-line-soft rounded-lg p-4 overflow-auto bg-card" style={{ maxHeight: height }}><div className="md-body"><Markdown remarkPlugins={[remarkGfm]}>{p.text}</Markdown></div></div>
     case 'html':
       return (
-        <div className="border border-line-soft rounded-lg p-5 overflow-auto bg-white" style={{ maxHeight: height }}>
+        <div className="border border-line-soft rounded-lg p-5 overflow-auto bg-card" style={{ maxHeight: height }}>
           <div className="md-body" dangerouslySetInnerHTML={{ __html: p.html }} />
           {p.notes?.length ? <div className="text-xs text-amber-800 mt-3">Một số định dạng phức tạp có thể hiển thị chưa đầy đủ.</div> : null}
         </div>)
@@ -104,11 +115,12 @@ function Body({ p, name, height, ext }: { p: Preview; name: string; height: numb
         </div>)
     }
     case 'slides':
+      if (!deckFailed) return <SlideDeck bytes={p.bytes} height={height} onFail={() => setDeckFailed(true)} />
       return (
         <div className="grid sm:grid-cols-2 gap-3 overflow-auto" style={{ maxHeight: height }}>
           {p.slides.map((t, i) => (
-            <div key={i} className="border border-line rounded-lg bg-white overflow-hidden">
-              <div className="px-3 py-1.5 bg-brand-50 border-b border-line-soft text-[11px] font-bold uppercase text-brand-700 flex items-center gap-1.5"><Presentation size={12} />Slide {i + 1}</div>
+            <div key={i} className="border border-line rounded-lg bg-card overflow-hidden">
+              <div className="px-3 py-1.5 bg-brand-50 border-b border-line-soft text-[11px] font-bold text-brand-fg-strong flex items-center gap-1.5"><Presentation size={12} />Slide {i + 1}</div>
               <div className="p-3 text-sm whitespace-pre-wrap leading-relaxed min-h-[96px]">{t || <span className="text-muted">(slide không có văn bản)</span>}</div>
             </div>))}
         </div>)
@@ -121,6 +133,19 @@ function Body({ p, name, height, ext }: { p: Preview; name: string; height: numb
 
 /** Khung xem trước dùng chung cho mọi loại tệp (nhúng trực tiếp trong trang hoặc trong hộp thoại). */
 export function FileViewer({ src, height = 460, toolbar = true }: { src: FileSource; height?: number | string; toolbar?: boolean }) {
+  // Bản gốc đúng bố cục cho PDF, Word, Excel/CSV, ảnh, PowerPoint
+  if (hasOriginalView(src.name)) {
+    const os = src.type === 'att' ? { type: 'att' as const, id: src.id, name: src.name, size: src.size } : src
+    return (
+      <div className="flex flex-col gap-2.5 min-w-0">
+        {toolbar && <div className="flex items-center gap-2"><b className="truncate min-w-0 flex-1" title={src.name}>{src.name}</b>{src.type === 'att' && src.att && <><TextBadge att={src.att} /><AttachAiActions att={src.att} /></>}</div>}
+        <OriginalView src={os} height={height} />
+      </div>)
+  }
+  return <LegacyViewer src={src} height={height} toolbar={toolbar} />
+}
+
+function LegacyViewer({ src, height, toolbar }: { src: FileSource; height: number | string; toolbar: boolean }) {
   const st = useLoaded(src)
   const kind = kindOf(src.name)
   const size = src.type === 'local' ? src.bytes.length : src.size
@@ -140,7 +165,7 @@ export function FileViewer({ src, height = 460, toolbar = true }: { src: FileSou
           {src.type === 'att' && <button className="btn outline sm" onClick={ext}><ExternalLink size={13} />Mở ngoài</button>}
           {src.type === 'att' && src.att && <><TextBadge att={src.att} /><AttachAiActions att={src.att} /></>}
         </div>)}
-      {st.loading ? <div className="empty" style={{ minHeight: 140 }}><Loader2 className="animate-spin text-brand-500" /><div className="t">Đang chuẩn bị bản xem trước…</div></div>
+      {st.loading ? <div className="empty" style={{ minHeight: 140 }}><Loader2 className="animate-spin text-brand-fg" /><div className="t">Đang chuẩn bị bản xem trước…</div></div>
         : st.error ? <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 p-3 text-sm flex gap-2"><AlertCircle size={16} className="shrink-0 mt-0.5" />{st.error}</div>
           : st.preview && <Body p={st.preview} name={src.name} height={height} ext={ext} />}
     </div>)

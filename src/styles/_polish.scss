@@ -5,8 +5,8 @@
 // =====================================================================
 
 // Nút "Xem thêm N … / Thu gọn" dùng cho mọi danh sách dài
-.more-toggle { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 3px 10px; border: 1px dashed $brand-line; border-radius: 999px;
-  background: #fff; color: $brand-dark; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+.more-toggle { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; padding: 3px 10px; border: 1px dashed $brand-line; border-radius: 7px;
+  background: var(--card); color: $brand-fg; font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
   &:hover { background: $brand-soft; border-style: solid; } }
 .rd .more-toggle { font-size: .82em; padding: 5px 12px; }
 // Danh sách đã mở hết: cuộn bên trong, có viền mờ báo còn nội dung
@@ -39,3 +39,44 @@
   .md-body { pre, code { white-space: pre-wrap; overflow-wrap: anywhere; } table { display: block; max-width: 100%; overflow-x: auto; } }
   .seg.sm { flex-wrap: nowrap; button { flex: 1 1 auto !important; white-space: nowrap; font-size: 11px; letter-spacing: 0; padding-left: 6px !important; padding-right: 6px !important; } }
 }
+
+/* Công tắc giao diện Sáng / Tối / Theo máy (components/ui/ThemeSwitch) */
+.theme-switch { display: flex; flex-direction: column; gap: 6px;
+  .ts-cap { display: flex; align-items: center; gap: 6px; font-size: .78em; font-weight: 700; color: $muted; }
+  .ts-seg { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: $surface; border: 1px solid $line;
+    button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: $ink-2; font: inherit; font-size: .9em; font-weight: 600; cursor: pointer; white-space: nowrap;
+      &.on { background: $card; color: $brand-fg-strong; box-shadow: 0 1px 3px rgba(0, 0, 0, .18); outline: 1px solid $brand-line; } } } }
+
+/* Giao diện tối: nền trang phẳng, tối hơn thẻ (thẻ nổi lên trên nền) */
+:root[data-theme="dark"] .rd, :root[data-theme="dark"] .rd .rd-scroll, :root[data-theme="dark"] .rd.rd-shell { background: var(--surface); }
+
+/* Trang Đăng tài liệu (reader/UploadPage): bốn thẻ lớn lưới 2×2 */
+.up-page { display: flex; flex-direction: column; gap: 22px; max-width: 1040px; margin: 0 auto; width: 100%; }
+.up-big { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; border-radius: 16px; transition: box-shadow .15s;
+  &.drop { box-shadow: 0 0 0 3px $brand; position: relative; &::after { content: 'Thả tệp vào đây để đăng'; position: absolute; inset: 0; display: grid; place-items: center; border-radius: 16px; background: rgba(var(--card-rgb), .88); color: $brand-fg-strong; font-weight: 800; font-size: 1.2em; pointer-events: none; } }
+  .up-big-btn { display: flex; align-items: center; gap: 18px; min-height: 120px; padding: 18px 24px; border: 1px solid $line; border-radius: 16px; background: $card; color: $ink; font: inherit; text-align: left; cursor: pointer; box-shadow: $shadow-xs; transition: border-color .15s, box-shadow .15s, transform .15s;
+    &:hover { border-color: $brand-line; box-shadow: $shadow-card; transform: translateY(-1px); }
+    &:active { transform: none; } }
+  .up-big-ico { flex: none; width: 72px; height: 72px; display: grid; place-items: center; border-radius: 18px; background: $brand-soft; color: $brand-fg;
+    svg { width: 36px; height: 36px; } }
+  .up-big-t { min-width: 0; display: flex; flex-direction: column; gap: 6px;
+    b { font-size: 1.35em; font-weight: 800; line-height: 1.25; } } }
+@media (max-width: 767px) {
+  .up-big { grid-template-columns: 1fr; gap: 12px;
+    .up-big-btn { min-height: 88px; padding: 14px 16px; gap: 14px; } .up-big-ico { width: 60px; height: 60px; svg { width: 30px; height: 30px; } } }
+}
+
+/* Màn trống trang chủ: 4 thẻ đăng tài liệu gọn (icon + tên), một hàng ở máy tính, 2×2 ở điện thoại */
+.up-mini-wrap { width: 100%; max-width: 820px; margin: 14px auto 0; }
+.up-mini-cap { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: .88em; font-weight: 700; color: $muted; svg { color: $brand-fg; } }
+.up-big.mini { width: 100%; max-width: 820px; margin: 0 auto; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+  .up-big-btn { flex-direction: column; justify-content: center; gap: 10px; min-height: 104px; padding: 14px 8px; text-align: center; }
+  .up-big-ico { width: 52px; height: 52px; border-radius: 14px; svg { width: 26px; height: 26px; } }
+  .up-big-t b { font-size: 1em; }
+  .up-big-btn { position: relative; &::after { content: '+'; position: absolute; top: 6px; right: 9px; font-size: 18px; font-weight: 700; line-height: 1; color: $brand-fg; } } }
+@media (max-width: 767px) { .up-big.mini { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 100%; gap: 10px; .up-big-btn { min-height: 92px; padding: 12px 8px; } } }
+
+/* Ô tìm kiếm trên thanh trên cùng: cùng màu nền với thanh, không viền; nút "Tìm" chỉ là chữ màu nhấn. Focus vẫn có vòng mảnh màu nhấn. */
+.rd .rd-top .rd-search input { background: transparent; border: 0; box-shadow: none;
+  &:focus, &:focus-visible { background: transparent; box-shadow: 0 0 0 2px color-mix(in srgb, #{$brand} 60%, transparent); } }
+.rd .rd-top .rd-search > button:not(.rd-clear) { background: transparent; color: $brand-fg; box-shadow: none; &:hover:not(:disabled) { background: $brand-soft; filter: none; } }

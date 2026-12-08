@@ -6,7 +6,7 @@ import type { ItemDetail } from '../lib/types'
 import { ComparePanel } from '../components/Knowledge'
 import { useWorkspace } from './workspace'
 
-/** "So sánh các bài": chọn 2–5 bài, trợ lý chỉ ra điểm chung, điểm khác và chỗ mâu thuẫn. */
+/** "So sánh tài liệu": chọn 2–5 bài, trợ lý chỉ ra điểm chung, điểm khác và chỗ mâu thuẫn. */
 export default function ReaderCompare() {
   const nav = useNavigate()
   const [sp] = useSearchParams()
@@ -24,8 +24,7 @@ export default function ReaderCompare() {
     <div className="flex flex-col gap-6 max-w-[980px] mx-auto w-full">
       <div>
         <button className="rd-btn secondary sm mb-4" onClick={() => nav(-1)}><ArrowLeft size={16} />Quay lại</button>
-        <h1 className="rd-h2 !text-[1.8em]"><GitCompare size={30} className="text-brand-600" />So sánh các bài</h1>
-        <p className="rd-sub !mb-0">Khi hai bài nói về cùng một việc, trợ lý sẽ chỉ ra chỗ giống, chỗ khác và chỗ đang mâu thuẫn — để bạn biết nên làm theo bài nào.</p>
+        <h1 className="rd-h2 !mb-0 !text-[1.5em] flex items-center gap-2"><GitCompare size={20} className="text-brand-fg shrink-0" />So sánh tài liệu</h1>
       </div>
       {favs.length >= 2 && initial && (
         <div className="rd-card p-4 flex items-center gap-3 flex-wrap">

@@ -1,5 +1,6 @@
 import { PolicySelect } from '../components/Knowledge'
 import { MemoryPanel } from '../components/Memory'
+import { NotebookPanel } from '../components/Notebook'
 import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import clsx from 'clsx'
@@ -14,13 +15,15 @@ import type { Agent, AgentConversation, AgentMemoryUse, AgentMessageRow, AgentPr
 import { Empty, Field, Modal, PageHeader, Pill, Seg } from '../components/ui'
 import { ErrorBox, Loading, Section, useBusy } from '../components/shared'
 import { Messages } from '../components/chat/Chat'
+import type { AiActionBrief } from '../lib/aiActions'
 import { useAiFeature } from '../components/AttachAi'
 import { useAuth } from '../store/auth'
-import { Msg, useChat } from '../store/chat'
+import { Msg, errText, useChat } from '../store/chat'
 import { confirmDialog, toast } from '../store/ui'
+import { friendlyName } from '../lib/friendlyName'
 
-const CAT_COLOR: Record<string, string> = { role: 'bg-violet-100 text-violet-800', style: 'bg-pink-100 text-pink-800', reasoning: 'bg-sky-100 text-sky-800', format: 'bg-amber-100 text-amber-800', quality: 'bg-green-100 text-green-800', task: 'bg-slate-200 text-slate-800' }
-const SkillTag = ({ s }: { s: { name: string; category?: string } }) => <span className={clsx('text-[11px] font-bold rounded-md px-2 py-0.5', CAT_COLOR[s.category || ''] || 'bg-brand-100 text-brand-800')}>{s.name}</span>
+const CAT_COLOR: Record<string, string> = { role: 'bg-brand-100 text-brand-fg-strong', style: 'bg-pink-100 text-pink-800', reasoning: 'bg-sky-100 text-sky-800', format: 'bg-amber-100 text-amber-800', quality: 'bg-green-100 text-green-800', task: 'bg-slate-200 text-slate-800' }
+const SkillTag = ({ s }: { s: { name: string; category?: string } }) => <span className={clsx('text-[11px] font-bold rounded-md px-2 py-0.5', CAT_COLOR[s.category || ''] || 'bg-brand-100 text-brand-fg-strong')}>{s.name}</span>
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.full : String(e))
 
 // ====================================================================
@@ -35,7 +38,7 @@ export function PromptPreviewModal({ agent, onClose }: { agent: Pick<Agent, 'id'
           <div className="flex gap-2 flex-wrap items-center"><Pill tone="soft">{KNOWLEDGE_LABEL[data.knowledge_mode]}</Pill>
             {data.tools.map((t) => <Pill key={t} tone="gray" sm>{t}</Pill>)}{data.skills.map((s) => <Pill key={s.id} tone="ok" sm>{s.name}</Pill>)}</div>
           <p className="m-0 text-xs text-muted">Đây là chỉ dẫn thực tế Agent gửi cho AI (luật nền tảng, luật chế độ tri thức, kỹ năng, chỉ dẫn riêng). Không tốn chi phí AI.</p>
-          <pre className="m-0 text-[12.5px] whitespace-pre-wrap font-mono bg-[#1f1b2e] text-[#eae6f7] rounded-lg p-4 max-h-[55vh] overflow-auto">{data.system_prompt}</pre>
+          <pre className="m-0 text-[12.5px] whitespace-pre-wrap font-mono bg-[#18201a] text-[#eaf3ed] rounded-lg p-4 max-h-[55vh] overflow-auto">{data.system_prompt}</pre>
           <button className="btn outline sm w-fit" onClick={() => { void navigator.clipboard.writeText(data.system_prompt); toast.ok('Đã sao chép system prompt') }}><Copy size={13} />Sao chép</button>
         </div>)}
     </Modal>)
@@ -75,13 +78,13 @@ export function AgentList() {
       {loading && !data && <Loading />}
       {data && data.length === 0 && <Empty text={scope === 'team' ? 'Chưa có Agent nào được đồng nghiệp chia sẻ' : 'Bạn chưa có Agent nào — hãy tạo từ một mẫu dựng sẵn'} icon={<Bot size={36} strokeWidth={1.5} />} />}
       <div className="grid md:grid-cols-2 2xl:grid-cols-3 gap-4">
-        {data?.map((a) => (
+        {data?.filter((a) => a.visibility !== 'company').map((a) => ( // trợ lý công ty do Admin quản lý ở trang riêng
           <div key={a.id} className={clsx('panel', !a.is_active && 'opacity-70')}>
             <div className="p-4 flex flex-col gap-3 flex-1">
               <div className="flex items-start gap-3">
                 <span className="w-11 h-11 rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white grid place-items-center shrink-0"><Bot size={22} /></span>
                 <div className="min-w-0 flex-1"><div className="font-extrabold text-[15px] leading-tight">{a.name}</div>
-                  <div className="text-xs text-muted mt-0.5">{a.is_mine ? 'Của bạn' : `Của ${a.owner?.name}`} · cập nhật {dt(a.updated_at, false)}</div></div>
+                  <div className="text-xs text-muted mt-0.5">{a.is_mine ? 'Của bạn' : `Của ${friendlyName(a.owner?.name)}`} · cập nhật {dt(a.updated_at, false)}</div></div>
                 {!a.is_active && <Pill sm tone="gray">Đang tắt</Pill>}
               </div>
               {a.description && <div className="text-sm text-ink-2 leading-snug line-clamp-2">{a.description}</div>}
@@ -92,7 +95,7 @@ export function AgentList() {
               </div>
               <div className="flex gap-1.5 flex-wrap">{a.skills.map((s) => <SkillTag key={s.id} s={s} />)}
                 {a.skills_unavailable > 0 && <Pill sm tone="bad" >{a.skills_unavailable} kỹ năng đã tắt</Pill>}{a.skills.length === 0 && <span className="text-xs text-muted">Chưa chọn kỹ năng</span>}</div>
-              {a.custom_instructions && <div className="text-xs bg-brand-50 border border-line-soft rounded-md px-2.5 py-2 text-muted line-clamp-2"><b className="text-brand-700">Chỉ dẫn riêng:</b> {a.custom_instructions}</div>}
+              {a.custom_instructions && <div className="text-xs bg-brand-50 border border-line-soft rounded-md px-2.5 py-2 text-muted line-clamp-2"><b className="text-brand-fg-strong">Chỉ dẫn riêng:</b> {a.custom_instructions}</div>}
             </div>
             <div className="px-4 py-3 border-t border-line-soft bg-brand-50/60 flex gap-1.5 flex-wrap">
               <button className="btn sm" disabled={!a.is_active} onClick={() => nav(`/agents/${a.id}/chat`)}><MessageSquare size={13} />Chat</button>
@@ -129,13 +132,13 @@ function SkillPicker({ catalog, value, onChange, max }: { catalog: SkillCatalog;
     <div className="flex flex-col gap-4">
       {catalog.categories.map((c) => c.skills.length > 0 && (
         <div key={c.key}>
-          <div className="text-[11px] font-bold uppercase tracking-wide text-muted mb-2">{c.label || SKILL_CATEGORY[c.key]}</div>
+          <div className="text-[11px] font-bold tracking-wide text-muted mb-2">{c.label || SKILL_CATEGORY[c.key]}</div>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
             {c.skills.map((s) => {
               const on = value.includes(s.id)
               return (
                 <button type="button" key={s.id} onClick={() => toggle(s)} title={s.instruction}
-                  className={clsx('text-left rounded-lg border p-2.5 cursor-pointer transition flex gap-2.5 items-start', on ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300')}>
+                  className={clsx('text-left rounded-lg border p-2.5 cursor-pointer transition flex gap-2.5 items-start', on ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-card hover:border-brand-300')}>
                   <span className={clsx('w-5 h-5 rounded-[5px] border grid place-items-center shrink-0 mt-0.5', on ? 'bg-brand-600 border-brand-600 text-white' : 'border-line')}>{on && <Check size={13} />}</span>
                   <span className="min-w-0"><span className="block font-bold text-[13px]">{s.name}</span>
                     {s.description && <span className="block text-xs text-muted leading-snug">{s.description}</span>}
@@ -177,6 +180,7 @@ export function AgentForm() {
   useEffect(() => {
     if (!id) return
     get<Agent>(`/agents/${id}`).then((a) => {
+      if (a.visibility === 'company') { nav('/tro-ly-chuyen-trach', { replace: true }); return } // trợ lý công ty sửa ở trang riêng của quản trị
       if (!a.is_mine) { toast.warn('Chỉ chủ Agent mới sửa được — hãy nhân bản'); nav('/agents', { replace: true }); return }
       setF({ name: a.name, description: a.description || '', skill_ids: a.skills.map((s) => s.id), custom_instructions: a.custom_instructions || '', knowledge_mode: a.knowledge_mode, model_tier: a.model_tier, visibility: a.visibility, source_policy: a.source_policy || '', use_memory: a.use_memory !== false, memory_scope: a.memory_scope || 'user' })
     }).catch((e) => setLoadErr(e)).finally(() => setLoaded(true))
@@ -216,10 +220,10 @@ export function AgentForm() {
           <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
             {presets.map((p) => (
               <button type="button" key={p.key} onClick={() => applyPreset(p)}
-                className={clsx('text-left rounded-lg border p-3 cursor-pointer flex flex-col gap-2 transition', preset === p.key ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300')}>
-                <div className="flex items-center gap-2"><Wand2 size={16} className="text-brand-600" /><b className="flex-1">{p.name}</b><Pill sm tone="soft">{KNOWLEDGE_LABEL[p.knowledge_mode]}</Pill></div>
+                className={clsx('text-left rounded-lg border p-3 cursor-pointer flex flex-col gap-2 transition', preset === p.key ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-card hover:border-brand-300')}>
+                <div className="flex items-center gap-2"><Wand2 size={16} className="text-brand-fg" /><b className="flex-1">{p.name}</b><Pill sm tone="soft">{KNOWLEDGE_LABEL[p.knowledge_mode]}</Pill></div>
                 <div className="text-xs text-muted leading-snug">{p.description}</div>
-                <div className="flex gap-1 flex-wrap">{p.skills.map((s) => <span key={s.id} className="text-[10.5px] font-bold bg-brand-100 text-brand-800 rounded px-1.5 py-0.5">{s.name}</span>)}</div>
+                <div className="flex gap-1 flex-wrap">{p.skills.map((s) => <span key={s.id} className="text-[10.5px] font-bold bg-brand-100 text-brand-fg-strong rounded px-1.5 py-0.5">{s.name}</span>)}</div>
               </button>))}
           </div>
         </Section>)}
@@ -238,7 +242,7 @@ export function AgentForm() {
             const off = modeOff(m)
             return (
               <button type="button" key={m} disabled={off} onClick={() => up('knowledge_mode', m)} title={off ? 'Quản trị viên đã tắt chế độ này' : undefined}
-                className={clsx('text-left rounded-lg border p-3 flex flex-col gap-1 transition', off ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer', f.knowledge_mode === m ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300')}>
+                className={clsx('text-left rounded-lg border p-3 flex flex-col gap-1 transition', off ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer', f.knowledge_mode === m ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-card hover:border-brand-300')}>
                 <div className="flex items-center gap-2 font-bold">{m === 'documents' ? <FileText size={15} /> : m === 'hybrid' ? <Layers size={15} /> : <Sparkles size={15} />}{KNOWLEDGE_LABEL[m]}</div>
                 <div className="text-xs text-muted leading-snug">{KNOWLEDGE_HINT[m]}</div>
               </button>)
@@ -254,7 +258,7 @@ export function AgentForm() {
       <Section title="Trí nhớ dài hạn" right={<label className="check text-sm"><input type="checkbox" checked={f.use_memory} onChange={(e) => up('use_memory', e.target.checked)} />Bật trí nhớ</label>}>
         <div className={clsx('grid md:grid-cols-2 gap-3', !f.use_memory && 'opacity-50 pointer-events-none')}>
           {MEM_SCOPES.map(([v, l, d]) => (
-            <button type="button" key={v} onClick={() => up('memory_scope', v)} className={clsx('text-left rounded-lg border p-3 flex flex-col gap-1 cursor-pointer transition', f.memory_scope === v ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-white hover:border-brand-300')}>
+            <button type="button" key={v} onClick={() => up('memory_scope', v)} className={clsx('text-left rounded-lg border p-3 flex flex-col gap-1 cursor-pointer transition', f.memory_scope === v ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-200' : 'border-line bg-card hover:border-brand-300')}>
               <div className="font-bold flex items-center gap-2"><Brain size={15} />{l}</div><div className="text-xs text-muted leading-snug">{d}</div></button>))}
         </div>
         <p className="m-0 mt-2.5 text-xs text-muted">Sau mỗi cuộc trò chuyện, hệ thống tóm tắt ở nền và chắt lọc sự thật, sở thích, quyết định, việc dang dở. Ký ức chỉ chủ tài khoản xem được, quản lý tại Agent › Trí nhớ và hội thoại. Tắt trí nhớ: Agent chỉ dùng lịch sử của hội thoại hiện tại.</p>
@@ -310,13 +314,13 @@ export function AgentChat() {
     setQ(''); if (ta.current) ta.current.style.height = 'auto'
     setMsgs((m) => [...m, { id: ++mseq, role: 'user', text }]); setBusy(true)
     try {
-      const r = await post<{ conversation_id: number; answer: string; mode: KnowledgeMode; grounded: boolean; sources: never[]; consulted: number[]; tools_used: never[]; steps: number; warnings: string[]; model: string; cost_usd: number; memory?: AgentMemoryUse }>(`/agents/${aid}/chat`, { message: text.slice(0, 2000), ...(convId ? { conversation_id: convId } : {}) })
+      const r = await post<{ conversation_id: number; answer: string; mode: KnowledgeMode; grounded: boolean; sources: never[]; consulted: number[]; tools_used: never[]; steps: number; warnings: string[]; model: string; cost_usd: number; memory?: AgentMemoryUse; actions?: AiActionBrief[] }>(`/agents/${aid}/chat`, { message: text.slice(0, 2000), ...(convId ? { conversation_id: convId } : {}) })
       setConvId(r.conversation_id)
-      setMsgs((m) => [...m, { id: ++mseq, role: 'ai', text: r.answer, agentName: agent?.name, ans: { mode: r.mode as never, answer: r.answer, grounded: r.grounded, sources: r.sources, consulted: r.consulted, tools_used: r.tools_used, steps: r.steps, warnings: r.warnings, model: r.model, cost_usd: r.cost_usd, agentName: agent?.name, memory: r.memory } }])
+      setMsgs((m) => [...m, { id: ++mseq, role: 'ai', text: r.answer, agentName: agent?.name, ans: { mode: r.mode as never, answer: r.answer, grounded: r.grounded, sources: r.sources, consulted: r.consulted, tools_used: r.tools_used, steps: r.steps, warnings: r.warnings, model: r.model, cost_usd: r.cost_usd, agentName: agent?.name, memory: r.memory, actions: r.actions } }])
       convs.reload()
     } catch (e) {
       const er = e as ApiError
-      const m = er.status === 429 ? 'Đã hết hạn mức AI (10 yêu cầu mỗi phút, hạn mức ngày hoặc ngân sách tháng).' : er.status === 503 ? 'AI chưa bật hoặc tính năng Agent đang bị tắt.' : er.status === 409 ? (/đầy|full/i.test(er.message) ? 'Hội thoại đã đầy (200 tin) — hãy bắt đầu hội thoại mới.' : 'Agent đang tắt.') : er.status === 422 ? `Tin nhắn bị từ chối: ${er.full}` : errMsg(e)
+      const m = er.code ? errText(er.status, er.message, er) : er.status === 429 ? 'Bạn đã dùng hết lượt hỏi AI trong thời gian này, hoặc hệ thống đang bận. Bạn thử lại sau ít phút nhé.' : er.status === 503 ? 'AI chưa bật hoặc tính năng Agent đang bị tắt.' : er.status === 409 ? (/đầy|full/i.test(er.message) ? 'Hội thoại đã đầy (200 tin) — hãy bắt đầu hội thoại mới.' : 'Agent đang tắt.') : er.status === 422 ? `Tin nhắn bị từ chối: ${er.full}` : errMsg(e)
       if (er.status === 404) setConvId(null)
       setMsgs((x) => [...x, { id: ++mseq, role: 'ai', text: '', err: m, agentName: agent?.name }])
     } finally { setBusy(false) }
@@ -365,7 +369,7 @@ export function AgentChat() {
             {convs.data && convs.data.length === 0 && <div className="text-xs text-muted p-3 text-center">Chưa có hội thoại nào. Lịch sử chỉ bạn đọc được và tự xóa sau thời hạn lưu.</div>}
             {convs.data?.map((c) => (
               <div key={c.id} className={clsx('group flex items-start gap-2 rounded-md p-2 cursor-pointer border', convId === c.id ? 'bg-brand-soft border-brand-300 bg-brand-50' : 'border-transparent hover:bg-brand-50')} onClick={() => void openConv(c.id)}>
-                <MessageSquare size={14} className="text-brand-600 mt-0.5 shrink-0" />
+                <MessageSquare size={14} className="text-brand-fg mt-0.5 shrink-0" />
                 <div className="min-w-0 flex-1"><div className="text-[13px] font-bold truncate">{c.title}</div><div className="text-[11px] text-muted">{dt(c.updated_at)} · {c.messages} tin</div></div>
                 <button className="border-0 bg-transparent text-muted hover:text-red-600 cursor-pointer p-0.5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100" aria-label="Xóa hội thoại" onClick={(e) => { e.stopPropagation(); void removeConv(c) }}><Trash2 size={13} /></button>
               </div>))}
@@ -373,7 +377,7 @@ export function AgentChat() {
         </div>
         <div className="chat-panel !static !w-full !h-auto min-h-0 !animate-none" style={{ position: 'relative', inset: 'auto' }}>
           <div className="chat-body !p-5">
-            <Messages msgs={msgs} busy={busy} onPick={(t) => setQ(t)} onAsk={() => undefined} onOpenItem={(i) => nav(`/items/${i}`)} />
+            <Messages msgs={msgs} busy={busy} onPick={(t) => setQ(t)} onAsk={(t) => setQ(t)} onOpenItem={(i) => nav(`/items/${i}`)} />
             {msgs.length === 0 && !busy && <div className="text-center text-xs text-muted -mt-2">Agent tự tra cứu kho tri thức, đọc tài liệu và tệp đính kèm, xem ảnh/PDF theo quyền của bạn và trích nguồn <code>[doc:ID]</code>.</div>}
           </div>
           <div className="chat-foot">
@@ -409,7 +413,7 @@ function SummaryModal({ s, onClose }: { s: ConvSummary; onClose: () => void }) {
 // ====================================================================
 export function AgentMemoryPage() {
   const nav = useNavigate()
-  const [tab, setTab] = useState<'memory' | 'search'>('memory')
+  const [tab, setTab] = useState<'memory' | 'search' | 'notebook'>('memory')
   const { data: agents } = useGet<Agent[]>('/agents', { scope: 'mine' })
   const [q, setQ] = useState('')
   const [agentId, setAgentId] = useState('')
@@ -430,8 +434,8 @@ export function AgentMemoryPage() {
     <div className="flex flex-col gap-4">
       <AgentTabs />
       <PageHeader title="Trí nhớ và hội thoại" subtitle="Trí nhớ dài hạn được chắt lọc từ các cuộc trò chuyện với Agent. Chỉ bạn xem được; có thể sửa, ghim, xóa từng ký ức hoặc tìm lại hội thoại cũ theo nghĩa." />
-      <Seg value={tab} onChange={setTab} options={[{ value: 'memory', label: 'Trí nhớ dài hạn' }, { value: 'search', label: 'Tìm lại hội thoại và ký ức' }]} />
-      {tab === 'memory' ? <MemoryPanel agents={agents || []} /> : (
+      <Seg value={tab} onChange={setTab} options={[{ value: 'memory', label: 'Trí nhớ dài hạn' }, { value: 'notebook', label: 'Sổ tay của tôi' }, { value: 'search', label: 'Tìm lại hội thoại và ký ức' }]} />
+      {tab === 'notebook' ? <NotebookPanel /> : tab === 'memory' ? <MemoryPanel agents={agents || []} /> : (
         <div className="flex flex-col gap-4">
           <form className="card !p-4 grid md:grid-cols-[1fr_220px_auto] gap-3 items-end" onSubmit={(e) => { e.preventDefault(); void search() }}>
             <Field label="Nội dung cần tìm"><input className="input" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} placeholder="Hôm trước mình đã bàn gì về hạn mức chi?" /></Field>
@@ -440,12 +444,12 @@ export function AgentMemoryPage() {
           </form>
           {mem && <Section title={`Ký ức liên quan (${mem.memories.length})`}>
             {mem.memories.length === 0 ? <Empty text="Không có ký ức nào gần nghĩa" /> : <div className="flex flex-col gap-2">{mem.memories.map((m) => (
-              <div key={m.id} className="flex items-start gap-3 border border-line rounded-lg p-3 bg-white"><Pill sm tone="soft">{m.kind_label || m.kind}</Pill><div className="flex-1 leading-snug">{m.text}</div>{m.score != null && <span className="text-xs font-mono text-muted">{Number(m.score).toFixed(2)}</span>}</div>))}</div>}
+              <div key={m.id} className="flex items-start gap-3 border border-line rounded-lg p-3 bg-card"><Pill sm tone="soft">{m.kind_label || m.kind}</Pill><div className="flex-1 leading-snug">{m.text}</div>{m.score != null && <span className="text-xs font-mono text-muted">{Number(m.score).toFixed(2)}</span>}</div>))}</div>}
           </Section>}
           {res && <Section title={`Hội thoại khớp (${res.conversations.length})`}>
             {res.conversations.length === 0 ? <Empty text="Không có hội thoại nào khớp" /> : <div className="tbl-wrap !shadow-none"><table className="tbl"><thead><tr><th>Hội thoại</th><th>Đoạn khớp</th><th className="num">Điểm</th><th>Cập nhật</th><th /></tr></thead><tbody>
               {res.conversations.map((c) => (
-                <tr key={c.id}><td className="max-w-[260px]"><div className="font-bold">{c.title}</div>{c.summary && <div className="text-xs text-muted line-clamp-2">{c.summary}</div>}{c.topics?.length > 0 && <div className="text-[11px] text-brand-700">{c.topics.map((x) => '#' + x).join(' ')}</div>}</td>
+                <tr key={c.id}><td className="max-w-[260px]"><div className="font-bold">{c.title}</div>{c.summary && <div className="text-xs text-muted line-clamp-2">{c.summary}</div>}{c.topics?.length > 0 && <div className="text-[11px] text-brand-fg-strong">{c.topics.map((x) => '#' + x).join(' ')}</div>}</td>
                   <td className="max-w-[360px] text-xs">{c.matched_messages.slice(0, 3).map((m) => <div key={m.message_id} className="mb-1"><b>{m.role === 'user' ? 'Bạn' : 'Agent'}:</b> {m.excerpt}</div>)}</td>
                   <td className="num font-mono">{c.score.toFixed(2)}</td><td className="text-xs whitespace-nowrap">{dt(c.updated_at)}</td>
                   <td className="num"><button className="btn outline sm" onClick={() => nav(`/agents/${c.agent_id}/chat`)}>Mở Agent</button></td></tr>))}
@@ -498,12 +502,12 @@ export function SkillsLibrary() {
         <Section key={c.key} title={c.label || SKILL_CATEGORY[c.key]} right={<Pill sm tone="soft">{c.skills.length}</Pill>}>
           <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
             {c.skills.map((s) => (
-              <div key={s.id} className={clsx('border border-line rounded-lg p-3 flex flex-col gap-2 bg-white', s.is_active === false && 'opacity-60')}>
-                <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><div className="font-bold">{s.name}</div><code className="text-[11px] text-brand-700">{s.slug}</code></div>
+              <div key={s.id} className={clsx('border border-line rounded-lg p-3 flex flex-col gap-2 bg-card', s.is_active === false && 'opacity-60')}>
+                <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><div className="font-bold">{s.name}</div><code className="text-[11px] text-brand-fg-strong">{s.slug}</code></div>
                   {s.is_system ? <Pill sm tone="gray">Hệ thống</Pill> : <Pill sm tone="ok">Tùy chỉnh</Pill>}{s.is_active === false && <Pill sm tone="bad">Đã tắt</Pill>}</div>
                 {s.description && <div className="text-xs text-muted leading-snug">{s.description}</div>}
                 {s.exclusive_group && <div className="text-[11px] text-amber-700">Loại trừ nhóm “{s.exclusive_group}”</div>}
-                <button className="text-left text-xs text-brand-700 font-bold bg-transparent border-0 p-0 cursor-pointer w-fit" onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? 'Ẩn chỉ dẫn' : 'Xem chỉ dẫn gửi cho AI'}</button>
+                <button className="text-left text-xs text-brand-fg-strong font-bold bg-transparent border-0 p-0 cursor-pointer w-fit" onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? 'Ẩn chỉ dẫn' : 'Xem chỉ dẫn gửi cho AI'}</button>
                 {open === s.id && <pre className="m-0 text-[12px] whitespace-pre-wrap font-mono bg-brand-50 border border-line-soft rounded-md p-2.5">{s.instruction}</pre>}
                 {manage && (!s.is_system || admin) && <div className="flex gap-1.5 mt-auto"><button className="btn outline sm" onClick={() => edit(s)}><Pencil size={13} />Sửa</button>
                   {s.is_active !== false && <button className="btn ghost sm" disabled={busy} onClick={() => void disable(s)}><Power size={13} />Tắt</button>}</div>}

@@ -1,6 +1,6 @@
 import { DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { AlertCircle, CheckCircle2, Clipboard, ClipboardPaste, Download, Eye, FileUp, Image as ImageIcon, Info, Loader2, Paperclip, Replace, Trash2, UploadCloud, X } from 'lucide-react'
+import { AlertCircle, CheckCircle2, Clipboard, ClipboardPaste, Download, Eye, FileUp, Image as ImageIcon, Info, Loader2, Lock, Paperclip, Replace, Trash2, UploadCloud, X } from 'lucide-react'
 import {
   ApiError, LocalFile, checkFile, del, download, fetchAttachment, forgetAttachment, fromBrowserFile, get, isAiVisionName, isAudioName, pickLocalFiles, uploadAttachment, uploadAttachments, AUDIO_MB, UPLOAD_MB,
 } from '../lib/api'
@@ -18,10 +18,10 @@ const isAiText = (n: string) => ['text', 'md', 'csv'].includes(kindOf(n))
 /** Ảnh đính kèm tải qua API (cần token) nên hiển thị bằng data URL. */
 export function AttachImage({ id, alt, className, onClick }: { id: number; alt?: string; className?: string; onClick?: () => void }) {
   const [src, setSrc] = useState<string | null>(null)
-  const [err, setErr] = useState(false)
-  useEffect(() => { let on = true; fetchAttachment(id, true).then((r) => on && setSrc(r.dataUrl)).catch(() => on && setErr(true)); return () => { on = false } }, [id])
-  if (err) return <span className="inline-flex items-center gap-1 text-xs text-red-600 bg-red-50 border border-red-200 rounded-md px-2 py-1"><AlertCircle size={12} />Không tải được ảnh #{id}</span>
-  if (!src) return <span className={clsx('inline-flex items-center justify-center bg-brand-50 border border-line-soft rounded-md', className)} style={{ minHeight: 40, minWidth: 60 }}><Loader2 size={16} className="animate-spin text-brand-500" /></span>
+  const [err, setErr] = useState<string | false>(false)
+  useEffect(() => { let on = true; fetchAttachment(id, true).then((r) => on && setSrc(r.dataUrl)).catch((e) => on && setErr(e instanceof Error && e.message ? e.message : 'lỗi không rõ')); return () => { on = false } }, [id])
+  if (err !== false) return <span title={err} className="inline-flex items-start gap-1 text-xs text-red-600 bg-red-50 border border-red-200 rounded-md px-2 py-1 max-w-[190px] whitespace-normal break-words text-left"><AlertCircle size={12} className="shrink-0 mt-0.5" />Không tải được ảnh #{id}{err ? ' (' + err + ')' : ''}</span>
+  if (!src) return <span className={clsx('inline-flex items-center justify-center bg-brand-50 border border-line-soft rounded-md', className)} style={{ minHeight: 40, minWidth: 60 }}><Loader2 size={16} className="animate-spin text-brand-fg" /></span>
   return <img src={src} alt={alt || `Ảnh đính kèm #${id}`} className={clsx(onClick && 'cursor-zoom-in', className)} onClick={onClick} />
 }
 
@@ -37,7 +37,7 @@ function LocalThumb({ file, className }: { file: LocalFile; className?: string }
 export function AttachChip({ att, size = 64, onOpen }: { att: Attachment; size?: number; onOpen: (a: Attachment) => void }) {
   const image = isImg(att.filename)
   return (
-    <button className="group relative border border-line rounded-lg bg-white overflow-hidden cursor-pointer text-left hover:border-brand-400 hover:shadow transition" style={{ width: image ? size : undefined, height: size }}
+    <button className="group relative border border-line rounded-lg bg-card overflow-hidden cursor-pointer text-left hover:border-brand-400 hover:shadow transition" style={{ width: image ? size : undefined, height: size }}
       title={`${att.filename} — bấm để xem trước`} onClick={() => onOpen(att)}>
       {image ? <AttachImage id={att.id} alt={att.filename} className="w-full h-full object-cover" />
         : <span className="flex items-center gap-2 h-full px-2.5 pr-3"><span className="text-2xl">{FILE_ICON[att.filetype] || '📎'}</span>
@@ -68,7 +68,7 @@ export function AttachStrip({ itemId, size = 56, max = 8, atts: given, label = t
   return (
     <div ref={ref} className="flex flex-col gap-1.5">
       {atts == null ? <div className="h-3" /> : (<>
-        {label && <div className="text-[10.5px] font-bold uppercase text-muted tracking-wide flex items-center gap-1"><Paperclip size={11} />Tệp đính kèm ({atts.length})</div>}
+        {label && <div className="text-[10.5px] font-bold text-muted tracking-wide flex items-center gap-1"><Paperclip size={11} />Tệp đính kèm ({atts.length})</div>}
         <div className="flex gap-2 flex-wrap">{atts.slice(0, max).map((a) => <AttachChip key={a.id} att={a} size={size} onOpen={setView} />)}
           {atts.length > max && <span className="self-center text-xs text-muted">+{atts.length - max} tệp</span>}</div>
       </>)}
@@ -77,6 +77,8 @@ export function AttachStrip({ itemId, size = 56, max = 8, atts: given, label = t
 }
 
 /** Lưới tệp đính kèm có khung xem trước nhúng sẵn (tự mở tệp xem được đầu tiên). */
+export const LOCKED_TEXT = 'Tệp này có thông tin đăng nhập nên chỉ người tải lên và quản trị viên tải được'
+
 export function AttachmentGrid({ atts, canWrite, onChange, onInsert, inline = true }: { atts: Attachment[]; canWrite: boolean; onChange: () => void; onInsert?: (md: string) => void; inline?: boolean }) {
   const [sel, setSel] = useState<number | null>(null)
   const [modal, setModal] = useState<Attachment | null>(null)
@@ -99,7 +101,7 @@ export function AttachmentGrid({ atts, canWrite, onChange, onInsert, inline = tr
         {atts.map((a) => {
           const image = isImg(a.filename); const can = isPreviewable(a.filename)
           return (
-            <div key={a.id} className={clsx('border rounded-lg bg-white overflow-hidden flex flex-col transition', sel === a.id ? 'border-brand-500 ring-2 ring-brand-200' : 'border-line')}>
+            <div key={a.id} className={clsx('border rounded-lg bg-card overflow-hidden flex flex-col transition', sel === a.id ? 'border-brand-500 ring-2 ring-brand-200' : 'border-line')}>
               <button className={clsx('h-28 bg-brand-50 grid place-items-center border-0 border-b border-line-soft p-0', can ? 'cursor-pointer' : 'cursor-default')}
                 onClick={() => { if (!can) return; if (inline) setSel(a.id); else setModal(a) }} aria-label={`Xem ${a.filename}`}>
                 {image ? <AttachImage id={a.id} alt={a.filename} className="max-h-28 max-w-full object-contain" /> : <span className="text-5xl">{FILE_ICON[a.filetype] || '📎'}</span>}
@@ -110,7 +112,8 @@ export function AttachmentGrid({ atts, canWrite, onChange, onInsert, inline = tr
                     <TextBadge att={a} /></div></div>
                 <div className="flex gap-1.5 flex-wrap mt-auto">
                   {can && <button className="btn outline sm" onClick={() => (inline ? setSel(a.id) : setModal(a))}><Eye size={13} />Xem</button>}
-                  <button className="btn outline sm" onClick={() => dl(a)}><Download size={13} />Tải</button>
+                  {a.download_locked ? <span className="inline-flex items-center gap-1.5 text-[0.82em] text-amber-900 bg-amber-50 border border-amber-300 rounded-md px-2 py-1" role="note" data-testid="file-locked"><Lock size={13} aria-hidden />{a.locked_message || LOCKED_TEXT}</span>
+                    : <button className="btn outline sm" onClick={() => dl(a)}><Download size={13} />Tải</button>}
                   <AttachAiActions att={a} onChanged={onChange} />
                   {image && <button className="btn outline sm" title="Sao chép mã Markdown để dán vào nội dung" onClick={() => { void navigator.clipboard.writeText(md(a)); toast.ok('Đã sao chép mã Markdown ảnh') }}><Clipboard size={13} />MD</button>}
                   {image && onInsert && <button className="btn sm" onClick={() => onInsert(md(a))}><Replace size={13} />Chèn vào nội dung</button>}
@@ -122,7 +125,7 @@ export function AttachmentGrid({ atts, canWrite, onChange, onInsert, inline = tr
       </div>
       {inline && current && isPreviewable(current.filename) && (
         <div className="border border-line rounded-lg p-4 bg-brand-50/40">
-          <div className="flex items-center justify-between mb-2"><span className="text-[11px] font-bold uppercase tracking-wide text-muted">Xem trước</span>
+          <div className="flex items-center justify-between mb-2"><span className="text-[11px] font-bold tracking-wide text-muted">Xem trước</span>
             <button className="btn ghost sm" onClick={() => setModal(current)}>Mở rộng</button></div>
           <FileViewer key={current.id} toolbar src={{ type: 'att', id: current.id, name: current.filename, size: current.filesize, att: current }} height={440} />
         </div>)}
@@ -160,7 +163,7 @@ export function Uploader({ itemId, onUploaded, compact }: { itemId: number; onUp
           patch(j.key, { status: 'ok', attId: o.att.id, warn: [...(o.att.warnings || []), ...(o.att.duplicate_of ? [`Trùng với tệp #${o.att.duplicate_of}`] : [])] })
         } else {
           const st = o.status || 0; const text = isAiText(j.file.name)
-          patch(j.key, { status: 'err', msg: st === 409 ? 'Tệp này đã được đính kèm vào mục' : st === 413 ? `Tệp vượt quá ${UPLOAD_MB} MB (hoặc quá 10 tệp một lần)` : st === 415 ? (o.message || 'Loại tệp không được phép hoặc nội dung không khớp đuôi tệp') : st === 403 ? 'Chỉ chủ sở hữu mục (hoặc quản trị) mới được đính kèm' : (o.message || 'Tải lên thất bại'), needMask: st === 422 && text })
+          patch(j.key, { status: 'err', msg: st === 409 ? 'Tệp này đã được đính kèm vào mục' : st === 413 ? `Tệp vượt quá ${UPLOAD_MB} MB, quá 10 tệp, hoặc tổng dung lượng một lần gửi vượt 60 MB. Hãy chia nhỏ ra gửi nhiều lần` : st === 415 ? (o.message || 'Loại tệp không được phép hoặc nội dung không khớp đuôi tệp') : st === 403 ? 'Chỉ chủ sở hữu mục (hoặc quản trị) mới được đính kèm' : (o.message || 'Tải lên thất bại'), needMask: st === 422 && text })
         }
       })
       if (any) onUploaded()
@@ -208,7 +211,7 @@ export function Uploader({ itemId, onUploaded, compact }: { itemId: number; onUp
       <div ref={zone} tabIndex={0}
         className={clsx('border-2 border-dashed rounded-lg text-center transition-colors outline-none', compact ? 'p-4' : 'p-7', over ? 'border-brand-500 bg-brand-100' : 'border-brand-200 bg-brand-50 hover:border-brand-400')}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
-        <UploadCloud size={compact ? 26 : 34} className="mx-auto text-brand-500" strokeWidth={1.6} />
+        <UploadCloud size={compact ? 26 : 34} className="mx-auto text-brand-fg" strokeWidth={1.6} />
         <div className="font-bold mt-1.5">Kéo thả tệp vào đây hoặc dán ảnh (Ctrl+V)</div>
         <div className="text-xs text-muted mt-1">Ảnh, PDF, Word/Excel/PowerPoint, văn bản, CSV, JSON, ZIP… · tối đa {UPLOAD_MB} MB/tệp · 10 tệp mỗi lần</div>
         <div className="flex gap-2 justify-center mt-3 flex-wrap">
@@ -221,7 +224,7 @@ export function Uploader({ itemId, onUploaded, compact }: { itemId: number; onUp
       <div className="flex items-start gap-2 text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-3 py-2"><Info size={14} className="shrink-0 mt-0.5" />
         <span>Hệ thống <b>tự đọc chữ</b> của docx, xlsx, pptx, odt/ods/odp, rtf, txt, md, csv, tsv, log, json, xml, yaml. <b>Ảnh và PDF</b> chỉ được lưu — bấm <b>“AI đọc chữ”</b> sau khi tải lên để tìm kiếm/AI dùng được. <b>File ghi âm</b> (mp3, m4a, wav…, tối đa {AUDIO_MB} MB) được AI chép lời. doc/xls/ppt bản cũ chưa đọc được (hãy chuyển sang bản mới).</span></div>
       {jobs.length > 0 && (
-        <div className="border border-line rounded-lg divide-y divide-line-soft bg-white max-h-[320px] overflow-y-auto">
+        <div className="border border-line rounded-lg divide-y divide-line-soft bg-card max-h-[320px] overflow-y-auto">
           {jobs.map((j) => (
             <div key={j.key} className="flex items-center gap-3 px-3 py-2 text-sm">
               <button className="shrink-0 border-0 bg-transparent p-0 cursor-pointer" title="Xem trước tệp" onClick={() => j.file.bytes && setLocal({ type: 'local', name: j.file.name, bytes: j.file.bytes })}><LocalThumb file={j.file} className="w-10 h-10" /></button>
@@ -229,8 +232,8 @@ export function Uploader({ itemId, onUploaded, compact }: { itemId: number; onUp
                 {j.status === 'err' && <div className="text-xs text-red-700">{j.msg}</div>}
                 {j.status === 'ok' && <div className="text-xs text-green-700">Đã tải lên{j.warn?.length ? ` · ${j.warn.join(' · ')}` : ''}</div>}
                 {j.status === 'wait' && <div className="text-xs text-muted">Đang chờ…</div>}
-                {j.status === 'run' && <div className="text-xs text-brand-700">Đang tải lên…</div>}</div>
-              {j.status === 'run' || j.status === 'wait' ? <Loader2 size={16} className={clsx('text-brand-500 shrink-0', j.status === 'run' && 'animate-spin')} /> : j.status === 'ok' ? <CheckCircle2 size={16} className="text-green-600 shrink-0" /> : <AlertCircle size={16} className="text-red-600 shrink-0" />}
+                {j.status === 'run' && <div className="text-xs text-brand-fg-strong">Đang tải lên…</div>}</div>
+              {j.status === 'run' || j.status === 'wait' ? <Loader2 size={16} className={clsx('text-brand-fg shrink-0', j.status === 'run' && 'animate-spin')} /> : j.status === 'ok' ? <CheckCircle2 size={16} className="text-green-600 shrink-0" /> : <AlertCircle size={16} className="text-red-600 shrink-0" />}
               {j.needMask && <button className="btn outline sm" onClick={() => retryMasked(j)}>Đã che bí mật — thử lại</button>}
               {j.status === 'ok' && j.attId && (isAiVisionName(j.file.name) || isAudioName(j.file.name)) && <button className="btn outline sm" onClick={() => setExtract({ id: j.attId!, filename: j.file.name })}>{isAudioName(j.file.name) ? 'AI chép lời' : 'AI đọc chữ'}</button>}
               {(j.status === 'ok' || j.status === 'err') && <button className="btn ghost sm icon" aria-label="Bỏ" onClick={() => setJobs((x) => x.filter((y) => y.key !== j.key))}><X size={14} /></button>}
@@ -255,14 +258,14 @@ export function PendingFiles({ files, onChange }: { files: LocalFile[]; onChange
       <div className={clsx('border-2 border-dashed rounded-lg text-center p-5 transition-colors', over ? 'border-brand-500 bg-brand-100' : 'border-brand-200 bg-brand-50')}
         onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
         onDrop={async (e) => { e.preventDefault(); setOver(false); add(await Promise.all(Array.from(e.dataTransfer.files).map(fromBrowserFile))) }}>
-        <UploadCloud size={28} className="mx-auto text-brand-500" strokeWidth={1.6} />
-        <div className="font-bold mt-1">Đính kèm tệp / ảnh (sẽ tải lên sau khi tạo mục)</div>
+        <UploadCloud size={28} className="mx-auto text-brand-fg" strokeWidth={1.6} />
+        <div className="font-bold mt-1">Đính kèm tệp / ảnh (sẽ tải lên sau khi tạo tài liệu)</div>
         <div className="flex gap-2 justify-center mt-3"><button className="btn sm" onClick={async () => { try { add(await pickLocalFiles(false)) } catch (e) { toast.error(e) } }}><FileUp size={14} />Chọn tệp</button>
           <button className="btn outline sm" onClick={async () => { try { add(await pickLocalFiles(true)) } catch (e) { toast.error(e) } }}><ImageIcon size={14} />Chọn ảnh</button></div>
       </div>
       {files.length > 0 && (
         <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">{files.map((f, i) => (
-          <div key={i} className="flex items-center gap-3 border border-line rounded-lg p-2 bg-white">
+          <div key={i} className="flex items-center gap-3 border border-line rounded-lg p-2 bg-card">
             <button className="border-0 bg-transparent p-0 cursor-pointer" title="Xem trước" onClick={() => f.bytes && setLocal({ type: 'local', name: f.name, bytes: f.bytes })}><LocalThumb file={f} className="w-12 h-12" /></button>
             <div className="min-w-0 flex-1"><div className="font-semibold truncate text-sm">{f.name}</div><div className="text-xs text-muted">{KIND_LABEL[kindOf(f.name)]} · {fmtBytes(f.size)}</div></div>
             <button className="btn ghost sm icon" onClick={() => onChange(files.filter((_, j) => j !== i))} aria-label="Bỏ tệp"><X size={14} /></button></div>))}</div>)}

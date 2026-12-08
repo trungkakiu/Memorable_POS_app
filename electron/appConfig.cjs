@@ -12,9 +12,11 @@ const DEFAULTS = {
   MEMORABLE_LEGACY_SERVERS: 'http://26.118.183.122:3001,https://memorable.clearlink.io.vn',
   MEMORABLE_DEV_SERVER: 'http://localhost:3001',
   MEMORABLE_TIMEOUT_SEC: '30',
+  // Câu hỏi AI (hỏi đáp, Agent, nghiên cứu…): 0 = KHÔNG hủy phía trình duyệt vì lâu; người dùng tự bấm Dừng. Máy chủ giữ hạn riêng (QUESTION_/DEEP_TIMEOUT_SECONDS).
+  MEMORABLE_ASK_TIMEOUT_SEC: '0',
   MEMORABLE_DOWNLOAD_TIMEOUT_SEC: '120',
   MEMORABLE_UPLOAD_TIMEOUT_SEC: '900',
-  MEMORABLE_MAX_UPLOAD_MB: '10',
+  MEMORABLE_MAX_UPLOAD_MB: '25',
   MEMORABLE_MAX_AUDIO_MB: '25',
 }
 
@@ -48,6 +50,11 @@ function loadRaw() {
 
 const trimUrl = (u) => String(u || '').trim().replace(/\/+$/, '')
 const num = (v, d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : d }
+/** Giây cho phép 0 (= không giới hạn) */
+const secOr = (v, d) => { const n = Number(v); return v !== undefined && v !== '' && Number.isFinite(n) && n >= 0 ? n : d }
+/** Đường dẫn là một CÂU HỎI AI (chờ lâu được): dùng MEMORABLE_ASK_TIMEOUT_SEC thay cho hạn thường. Giữ khớp với src/lib/timeouts.ts */
+const QUESTION_PATH = /^\/(ai\/|agents\/\d+\/chat|agents\/conversations|research|executive\/advisor|knowledge\/(compare|gap-drafts|ask)|knowledge-questions|field-experience|incidents\/explain|chat|tts\/?$)/
+const isQuestionPath = (p) => QUESTION_PATH.test(String(p || ''))
 
 function loadConfig() {
   const r = loadRaw()
@@ -57,9 +64,10 @@ function loadConfig() {
     legacyServers: String(r.MEMORABLE_LEGACY_SERVERS || '').split(/[,\s]+/).map(trimUrl).filter(Boolean),
     devServer: trimUrl(r.MEMORABLE_DEV_SERVER),
     timeoutMs: num(r.MEMORABLE_TIMEOUT_SEC, 30) * 1000,
+    askTimeoutMs: secOr(r.MEMORABLE_ASK_TIMEOUT_SEC, 0) * 1000,
     downloadTimeoutMs: num(r.MEMORABLE_DOWNLOAD_TIMEOUT_SEC, 120) * 1000,
     uploadTimeoutMs: num(r.MEMORABLE_UPLOAD_TIMEOUT_SEC, 900) * 1000,
-    maxUploadBytes: num(r.MEMORABLE_MAX_UPLOAD_MB, 10) * 1024 * 1024,
+    maxUploadBytes: num(r.MEMORABLE_MAX_UPLOAD_MB, 25) * 1024 * 1024,
     maxAudioBytes: num(r.MEMORABLE_MAX_AUDIO_MB, 25) * 1024 * 1024,
   }
 }
@@ -70,4 +78,16 @@ function publicValues() {
   return Object.fromEntries(Object.entries(r).filter(([k]) => k.startsWith('MEMORABLE_')))
 }
 
-module.exports = { loadConfig, publicValues, parseEnvFile, DEFAULTS, ROOT }
+/**
+ * Khóa bí mật (chỉ dùng trong tiến trình chính của Electron / script Node).
+ * Đọc từ biến môi trường hệ điều hành hoặc .env; KHÔNG nằm trong publicValues(), nên không vào giao diện hay bản build.
+ * Bản cài không chứa .env: cần đặt biến môi trường trên máy chạy, hoặc dùng khóa phía máy chủ.
+ */
+const SECRET_NAMES = ['ANTHROPIC_API_KEY']
+function getSecret(name) {
+  if (!SECRET_NAMES.includes(name)) throw new Error('Khóa không được khai báo: ' + name)
+  const v = process.env[name] || parseEnvFile(path.join(ROOT, '.env'))[name] || ''
+  return String(v).trim()
+}
+
+module.exports = { loadConfig, publicValues, getSecret, parseEnvFile, isQuestionPath, DEFAULTS, ROOT }

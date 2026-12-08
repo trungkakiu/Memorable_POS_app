@@ -1,0 +1,112 @@
+@use "tokens" as *;
+
+// Việc của chủ hệ thống ngay tại chỗ: cảnh báo, việc cần sửa (lỗi AI, tệp lỗi, bản trùng), dọn dữ liệu thử, khối Phiên bản phát hành thu gọn.
+// Vùng bấm tối thiểu 44px, không tràn ngang ở 390px.
+
+// Khối Cảnh báo: lưới thẻ 2 cột; thẻ = chip mức độ, câu cảnh báo, chân hành động "Điều tra" có viền trên.
+.fa { display: flex; flex-direction: column; min-width: 0; background: var(--card); border: 1px solid var(--bd-ced3dc); border-radius: 6px; overflow: hidden;
+  > h2 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 4px 12px; min-height: 32px; background: var(--bg-f7f8fa); border-bottom: 1px solid var(--bd-ced3dc); font-size: 13px; line-height: 18px; font-weight: 600; }
+  .fa-n { padding: 0 6px; border-radius: 4px; background: var(--bg-e1e4ea); font-size: 12px; line-height: 18px; color: var(--fg-3b4254); }
+  .fa-wrap { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+  .fa-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; padding: 0; list-style: none; align-items: stretch;
+    @media (min-width: 1024px) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .fa-card { display: flex; flex-direction: column; min-width: 0; background: var(--card); border: 1px solid var(--bd-ced3dc); border-radius: 6px; overflow: hidden; }
+  .fa-top { padding: 8px 12px 0; }
+  .fa-chip { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: 4px; font-size: 11px; line-height: 14px; font-weight: 600; background: var(--bg-fff4e0); color: var(--fg-93500b); }
+  .fa-card.bad .fa-chip { background: var(--bg-fdecea); color: var(--fg-b42318); }
+  .fa-body { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 8px 12px 12px; }
+  .fa-main { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--fg-1c2030); text-decoration: none; &:hover { text-decoration: underline; text-underline-offset: 3px; } }
+  .fa-sub { margin: 0; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 12px; line-height: 16px; color: var(--fg-5b6475); }
+  .fa-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px; border-top: 1px solid var(--bd-e1e4ea); background: var(--bg-f7f8fa); }
+  .fa-lbl { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; font-size: 11px; line-height: 14px; font-weight: 600; color: var(--fg-5b6475); }
+  .fa-act { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 1px solid var(--bd-ced3dc); border-radius: 4px; background: var(--card); font-size: 12px; line-height: 16px; font-weight: 500; color: var(--fg-3b4254); text-decoration: none; &:hover { border-color: var(--bd-3b4254); } &:focus-visible { outline: 2px solid $brand; outline-offset: 1px; } }
+  .fa-more { align-self: center; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 14px; border: 1px solid var(--bd-ced3dc); border-radius: 4px; background: var(--card); font: inherit; font-size: 12px; font-weight: 500; color: var(--fg-3b4254); cursor: pointer; &:hover { border-color: var(--bd-3b4254); } svg.on { transform: rotate(180deg); } }
+  .adm-empty { background: transparent; border: 0; }
+  @media (max-width: 640px) { .fa-act, .fa-more { min-height: 44px; } .fa-card { min-width: 0; } }
+}
+
+.fa-line { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 12px; background: var(--card); border: 1px solid var(--bd-ced3dc); border-radius: 6px; font-size: 13px; line-height: 18px; color: var(--fg-1c2030);
+  > svg { flex: none; color: var(--fg-b45309); }
+  &.bad > svg { color: var(--fg-b42318); }
+  .fa-line-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .fa-line-act { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0 10px; border: 1px solid var(--bd-ced3dc); border-radius: 4px; background: var(--card); font-size: 12px; font-weight: 500; color: var(--fg-3b4254); text-decoration: none; &:hover { border-color: var(--bd-3b4254); } }
+  @media (max-width: 640px) { .fa-line-act { min-height: 44px; } }
+}
+
+.fx { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fx-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start;
+  @container (min-width: 900px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.fx-card { min-width: 0; background: var(--card); border: 1px solid $line; border-radius: $r-lg;
+  &.bad { border-color: var(--bd-f4b4ad); }
+  &.warn { border-color: #f3c88b; }
+}
+.fx-head, .fx-go { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; background: none; border: 0; text-align: left; font: inherit; color: $ink; cursor: pointer; text-decoration: none; }
+.fx-go { border: 1px solid $line; background: var(--card); border-radius: $r-lg; &:hover { border-color: $brand-line; } }
+.fx-head:focus-visible, .fx-go:focus-visible { outline: 2px solid $brand; outline-offset: 2px; border-radius: $r-lg; }
+.fx-ic { flex: none; display: inline-flex; color: $brand-fg; }
+.fx-t { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; }
+.fx-n { flex: none; font-size: 13px; font-weight: 700; color: $ink-2; }
+.fx-card.bad .fx-n { color: var(--fg-b42318); }
+.fx-card.warn .fx-n { color: var(--fg-93500b); }
+.fx-c { flex: none; color: $muted; transition: transform .15s; &.on { transform: rotate(180deg); } }
+.fx-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 14px; border-top: 1px solid $line-soft; }
+.fx-none { padding: 10px 0; font-size: 14px; color: $muted; &.ok { color: var(--fg-0b7a3b); font-weight: 600; } }
+.fx-sum { margin: 0; font-size: 14px; color: $ink-2; }
+.fx-warn { margin: 0; padding: 8px 10px; font-size: 13px; line-height: 18px; color: var(--fg-93500b); background: var(--bg-fff7ea); border-radius: $r-md; }
+.fx-tabs { display: inline-flex; align-self: flex-start; gap: 4px; padding: 3px; background: $surface; border-radius: $r-md;
+  button { min-height: 44px; padding: 0 14px; font: inherit; font-size: 14px; color: $ink-2; background: none; border: 0; border-radius: $r-sm; cursor: pointer;
+    &.on { background: var(--card); font-weight: 700; color: $brand-fg; box-shadow: $shadow-xs; }
+  }
+}
+.fx-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none;
+  > li { padding: 10px 0; border-top: 1px solid $line-soft; min-width: 0; &:first-child { border-top: 0; } }
+}
+.fx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font-size: 14px;
+  b { min-width: 0; max-width: 100%; overflow-wrap: anywhere; font-weight: 600; a { color: inherit; } }
+  span { color: $muted; }
+  em { font-style: normal; font-weight: 700; color: $ink-2; }
+  time { margin-left: auto; font-size: 13px; color: $muted; }
+}
+.fx-hint, .fx-sub { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: $muted; overflow-wrap: anywhere; }
+a.fx-sub { display: inline-block; min-height: 28px; color: $brand-fg; text-decoration: underline; text-underline-offset: 3px; }
+.fx-more, .fx-link { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: $brand-fg; background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; font: inherit; font-size: 14px; font-weight: 600; color: $ink-2; background: var(--card); border: 1px solid $line; border-radius: $r-md; cursor: pointer; text-align: center;
+  &:hover:not(:disabled) { border-color: $brand-line; background: $brand-tint; }
+  &:disabled { opacity: .55; cursor: not-allowed; }
+  &.primary { color: #fff; background: $brand; border-color: $brand; &:hover:not(:disabled) { background: $brand-dark; } }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 2px; }
+}
+.fx-row .fx-btn { margin-left: auto; }
+
+// Phiên bản phát hành thu gọn
+.fx-rel { background: var(--card); border: 1px solid $line; border-radius: $r-lg;
+  #fx-rel-body { padding: 0 8px 8px; }
+}
+.fx-rel-b { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; background: none; border: 0; text-align: left; font: inherit; color: $ink; cursor: pointer;
+  b { display: block; font-size: 15px; }
+  small { display: block; font-size: 13px; line-height: 18px; color: $muted; overflow-wrap: anywhere; }
+  &:focus-visible { outline: 2px solid $brand; outline-offset: 2px; border-radius: $r-lg; }
+}
+
+// Dọn dữ liệu thử
+.td { gap: 16px; }
+.td-sec { padding: 12px 16px; background: var(--card); border: 1px solid $line; border-radius: $r-lg;
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { border-top: 1px solid $line-soft; &:first-child { border-top: 0; } &.off { opacity: .7; } }
+  label { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; padding: 10px 0; cursor: pointer; }
+  input[type=checkbox] { flex: none; width: 22px; height: 22px; margin-top: 1px; accent-color: $brand; }
+}
+.td-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px;
+  h2 { margin: 0; font-size: 16px; font-weight: 700; small { font-size: 13px; font-weight: 600; color: $muted; } }
+}
+.td-all { min-height: 44px; padding: 0 8px; font: inherit; font-size: 14px; font-weight: 600; color: $brand-fg; background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.td-t { display: flex; flex-direction: column; min-width: 0; font-size: 14px; line-height: 20px;
+  b { font-weight: 600; overflow-wrap: anywhere; }
+  small { font-size: 13px; color: $muted; }
+}
+.td-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: $muted; }
+.td-bar { position: sticky; bottom: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 16px; background: var(--card); border: 1px solid $brand-line; border-radius: $r-lg; box-shadow: $shadow-pop;
+  span { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: $ink-2; }
+  .fx-btn { flex: 1 1 200px; }
+}

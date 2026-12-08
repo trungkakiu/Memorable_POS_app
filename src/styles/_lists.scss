@@ -1,0 +1,119 @@
+// Danh sách tài liệu, Chi tiết tài liệu, Cần duyệt (pages/Items*.tsx, ItemDetail.tsx, Review.tsx).
+// Cỡ này là trước khi phóng to: từ 1280px, html.ui-admin nhân thêm $zoom (xem _admin-scale.scss).
+@use "tokens" as *;
+
+// ---- Huy hiệu trạng thái: chấm màu + chữ trung tính, nền rất nhạt (một huy hiệu mỗi hàng)
+.ls-state { --c: #98a2b3; display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 7px; border-radius: 999px; border: 1px solid $line; background: var(--card);
+  font-size: 12px; font-weight: 600; line-height: 18px; color: $ink-2; white-space: nowrap;
+  i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex-shrink: 0; }
+  &.ok { --c: #12a150; }
+  &.warn { --c: #e08a00; background: var(--bg-fffaf0); border-color: var(--bd-f6dfae); color: var(--fg-7a3d06); }
+  &.bad { --c: #d92d20; background: var(--bg-fff5f4); border-color: var(--bd-f7c9c4); color: var(--fg-a3221a); }
+  &.info { --c: #{$brand}; }
+}
+
+// ---- Bảng tài liệu gọn: hàng ~58px
+.ls-tbl {
+  tbody td { padding-top: 9px; padding-bottom: 9px; }
+  tbody tr:nth-child(even) { background: transparent; }
+}
+.ls-title-cell { max-width: 0; width: 56%; }
+.ls-title { display: flex; align-items: center; gap: 5px; min-width: 0; font-weight: 700; color: $ink; text-decoration: none; line-height: 20px;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  svg { flex-shrink: 0; color: $muted; } }
+.ls-title:hover { color: $brand-fg; }
+.ls-sub { margin-top: 1px; font-size: 12px; line-height: 18px; color: $muted; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ls-tags { color: var(--fg-4f6857); }
+.ls-owner { white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+
+// Điện thoại: thẻ thay bảng
+.ls-cards { display: none; flex-direction: column; gap: 8px; }
+.ls-card { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; padding: 11px 13px; background: var(--card); border: 1px solid $line; border-radius: $r-lg;
+  font: inherit; text-align: left; cursor: pointer; color: $ink;
+  &:hover, &:focus-visible { border-color: $brand-line; background: $brand-tint; }
+  .ls-sub { white-space: normal; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+}
+.ls-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; min-width: 0; }
+.ls-card-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; font-weight: 700; line-height: 20px; overflow-wrap: anywhere;
+  svg { display: inline; vertical-align: -2px; margin-right: 4px; color: $muted; } }
+.ls-card-meta { font-size: 12px; line-height: 18px; color: $muted; }
+.ls-card-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px;
+  .btn { min-height: 44px; } .ls-grow { flex: 1 1 auto; } }
+
+@media (max-width: 767px) {
+  .ls-table { display: none; }
+  .ls-cards { display: flex; }
+}
+
+// ---- Chi tiết tài liệu
+.ls-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
+.ls-head-main { min-width: 0; flex: 1 1 420px; display: flex; flex-direction: column; gap: 6px; }
+.ls-head-badges { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: $muted; }
+.ls-head-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ls-kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; }
+.ls-kv-cell { min-width: 0; grid-column: span var(--s2, 1); display: flex; flex-direction: column; gap: 2px;
+  .k { font-size: 11.5px; font-weight: 600; color: $muted; }
+  .v { font-size: 13.5px; font-weight: 600; color: $ink; overflow-wrap: anywhere; line-height: 1.4; } }
+@media (min-width: 768px) {
+  .ls-kv { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ls-kv-cell { grid-column: span var(--s4, 1); }
+}
+.ls-summary { margin: 0; font-size: 13px; line-height: 1.5; color: $ink-2; }
+.ls-empty-line { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px dashed $line; border-radius: $r-lg; background: var(--card); font-size: 13px; color: $muted;
+  svg { flex-shrink: 0; } }
+.ls-tabs { min-width: 0; max-width: 100%; overflow-x: auto; }
+@media (max-width: 767px) {
+  // Tab chi tiết tài liệu xuống dòng thay vì cuộn ngang (cuộn ngang cắt chữ tab cuối)
+  .ls-tabs { overflow: visible; }
+  .ls-tabs .seg { flex-wrap: wrap; button { white-space: nowrap; } }
+  .ls-head-actions { width: 100%; .ls-grow { flex: 1 1 auto; } }
+}
+
+// ---- Cần duyệt
+.ls-due { font-size: 13px; font-weight: 600; color: $ink-2; white-space: nowrap;
+  &.warn { color: var(--fg-93370d); } &.bad { color: $danger; } }
+.ls-muted { color: $muted; font-size: 12.5px; }
+
+// ---- Danh sách tài liệu: thanh lọc nhanh luôn hiện
+.it-quick { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.it-seg .seg button { white-space: nowrap; }
+.it-seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; &::-webkit-scrollbar { display: none; } .seg { flex-wrap: nowrap; } }
+.it-pick { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid $line; border-radius: $r-md; background: var(--card);
+  font-size: 13px; font-weight: 600; color: $ink-2; cursor: pointer; white-space: nowrap;
+  input { accent-color: $brand; width: 16px; height: 16px; }
+  &:has(input:checked) { border-color: $brand-line; background: $brand-soft; color: $brand-fg-strong; } }
+@media (max-width: 767px) {
+  .it-seg .seg { width: max-content; button { height: 40px; padding: 0 14px; white-space: nowrap; } }
+  .it-pick { min-height: 44px; }
+  .ls-card { min-height: 64px; padding: 12px 14px; }
+  .ls-card-title { font-size: 15px; }
+}
+
+// ---- Module kiến thức: lọc nhanh theo loại, thẻ có vạch trạng thái, liên kết module
+.mk-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; &::-webkit-scrollbar { display: none; } }
+.mk-chip { flex: 0 0 auto; min-height: 36px; padding: 0 14px; border: 1px solid $line; border-radius: 999px; background: var(--card); font: inherit; font-size: 13px; font-weight: 600; color: $ink-2; cursor: pointer;
+  &:hover { border-color: $brand-line; background: $brand-tint; }
+  &.on { border-color: $brand; background: $brand-soft; color: $brand-fg-strong; } }
+@media (max-width: 767px) { .mk-chip { min-height: 44px; } }
+.mk-card { border-left: 3px solid transparent;
+  &.is-flag { border-left-color: $danger; }
+  &.is-pending { border-left-color: #e08a00; } }
+.mk-link { display: flex; flex-direction: column; gap: 1px; width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; font: inherit; background: var(--card); border: 1px solid $line; border-radius: $r-lg; cursor: pointer; color: $ink;
+  b { color: $brand-fg; font-size: 13.5px; overflow-wrap: anywhere; } span { font-size: 12px; color: $muted; }
+  &:hover:not(:disabled) { border-color: $brand-line; background: $brand-tint; } &:disabled { cursor: default; opacity: .7; } }
+
+// ---- Công cụ khác
+.hub-search { max-width: 560px; .input { height: 44px; padding-right: 40px; } }
+.hub-clear { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: $muted; cursor: pointer; border-radius: $r-md; &:hover { background: $brand-soft; } }
+.hub-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 0 10px; font-size: 15px; font-weight: 800; color: $ink;
+  svg { align-self: center; color: $brand-fg; margin-right: -4px; } }
+.hub-about { font-size: 12.5px; font-weight: 500; color: $muted; }
+.hub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.hub-tool { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 11px 14px; background: var(--card); border: 1px solid $line; border-radius: $r-lg; color: $ink; text-decoration: none; min-width: 0;
+  transition: border-color .15s, background .15s, box-shadow .15s;
+  &:hover, &:focus-visible { border-color: $brand-line; background: $brand-tint; box-shadow: $shadow-xs; } }
+.hub-ico { flex: 0 0 auto; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; border-radius: $r-lg; background: $brand-soft; color: $brand-fg; }
+.hub-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hub-name { font-weight: 700; line-height: 20px; overflow-wrap: anywhere; }
+.hub-hint { font-size: 12.5px; line-height: 17px; color: $muted; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 639px) { .hub-grid { grid-template-columns: 1fr; } .hub-tool { min-height: 64px; } }
