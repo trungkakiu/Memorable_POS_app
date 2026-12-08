@@ -5,7 +5,7 @@ import { ArrowLeft, Check, CircleDashed, FilePlus2, Loader2, Microscope, Square,
 import { get } from '../lib/api'
 import { dt } from '../lib/format'
 import { actOnResearch, cancelResearch, deleteResearch, getResearch, isRunning, KIND_TEXT, listResearch, researchError, ResearchRecommendation, ResearchReport, ResearchSource, startResearch, STATUS_TEXT, STATUS_TONE } from '../lib/research'
-import { toast } from '../store/ui'
+import { confirmDialog, toast } from '../store/ui'
 import { Empty, PageHeader, Pill } from '../components/ui'
 import { ErrorBox, Loading } from '../components/shared'
 
@@ -160,7 +160,7 @@ export default function ResearchPage() {
     try { const r = await startResearch(q.trim()); setQ(''); await reload(); setSp({ id: String(r.id) }) } catch (e) { toast.error(researchError(e)) } finally { setBusy(false) }
   }
   async function remove(r: ResearchReport) {
-    if (!window.confirm('Xóa báo cáo này? Không khôi phục được.')) return
+    if (!(await confirmDialog('Xóa báo cáo này?', 'Báo cáo bị xóa sẽ không khôi phục được.', { danger: true, okText: 'Xóa' }))) return
     try { await deleteResearch(r.id); await reload() } catch (e) { toast.error(researchError(e)) }
   }
 

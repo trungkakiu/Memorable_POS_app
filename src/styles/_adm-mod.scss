@@ -1,0 +1,73 @@
+// Giao diện Kiểm duyệt viên (trưởng phòng): dùng khung quản trị (adm-ui, màu trà xanh) cho các trang trưởng phòng làm hằng ngày.
+// Chỉ có hiệu lực dưới html.adm-mod (Layout gắn khi vai là Kiểm duyệt viên) nên Admin, Giám đốc và người đọc không đổi.
+// Quy chuẩn: docs/QUY-CHUAN-GIAO-DIEN-QUAN-TRI.md. Dùng lại token của _adm-ui.scss.
+@use "tokens" as *;
+@use "adm-ui" as *;
+
+html.adm-mod {
+  // Lớp Tailwind màu tím (brand) trong khối quản trị chuyển sang màu trà
+  .adm-ui {
+    .text-brand-500, .text-brand-600, .text-brand-700, .text-brand-800 { color: var(--ac-fg-strong); }
+    .bg-brand-50, .hover\:bg-brand-50:hover { background: var(--ac-soft); }
+    .border-brand-200, .border-brand-300, .border-brand-400 { border-color: var(--ac-line); }
+    .hover\:border-brand-500:hover { border-color: var(--ac); }
+    .hm-report, .hm-sys-btn, .ks-all-go, .ks-all-ic, .dv-up-ico, .dv-up-card:hover { color: var(--ac-fg-strong); }
+    .hm-report { font-weight: 500; font-size: $adm-fs-md; }
+    .dv-up-card { border-radius: $adm-r-card; box-shadow: none; border-color: $adm-line; background: var(--card); &:hover { border-color: var(--ac); background: var(--card); } }
+    .dv-up-name { font-size: $adm-fs-md; font-weight: 600; }
+    .dv-up-card { min-height: 76px; padding: $adm-pad; justify-content: center; }
+    .dv-up-ico { width: 24px; height: 24px; margin-bottom: 4px; }
+    // Ô hỏi trên trang chủ: bỏ bóng và nút gửi tím, dùng màu trà
+    .hm-ask .hc { border: 1px solid $adm-line; border-radius: $adm-r-card; box-shadow: none; }
+    .hm-ask .fc-box { border-width: 1px; border-radius: $adm-r-card; box-shadow: none; &:focus-within { border-color: var(--ac); box-shadow: none; } }
+    .hm-ask .fc-send { background: var(--ac-dark); box-shadow: none; &:disabled { background: var(--bg-e1e4ea); color: var(--fg-8b93a3); } }
+    .hm-ask .fc-ico:hover:not(:disabled) { background: var(--ac-soft); border-color: var(--ac-line); color: var(--ac-fg-strong); }
+    .hm-ask .fc-ico, .hm-ask .fc-send { min-width: 44px; min-height: 44px; }
+  }
+
+  // Trang Kho tri thức: ô chọn kho gọn, số căn giữa, không nền tím và không biểu tượng lớn
+  .adm-ui .ks-over { gap: $adm-gap; }
+  .adm-ui .ks-all { background: var(--card); border: 1px solid $adm-line; border-radius: $adm-r-card; box-shadow: none; min-height: 56px; padding: 8px $adm-pad; gap: 12px;
+    &:hover { border-color: var(--ac); }
+    .ks-all-ic { width: 32px; height: 32px; background: transparent; box-shadow: none; svg { width: 20px; height: 20px; } }
+    .ks-all-txt { flex-direction: row; align-items: baseline; gap: 12px; }
+    .ks-all-name { font-size: $adm-fs-md; font-weight: 600; }
+    .ks-all-n { font-size: $adm-fs-kpi; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; small { font-size: $adm-fs-cap; font-weight: 400; margin-left: 6px; } }
+    .ks-all-go { font-size: $adm-fs-md; font-weight: 500; } }
+  .adm-ui .ks-cards { gap: $adm-gap; }
+  .adm-ui .ks-card { align-items: center; justify-content: center; text-align: center; min-height: 92px; padding: $adm-pad; border-radius: $adm-r-card; box-shadow: none; border-color: $adm-line; gap: 2px;
+    &:hover { border-color: var(--ac); }
+    .ks-card-ic, .ks-card-go { display: none; }
+    .ks-card-num { font-size: $adm-fs-kpi; line-height: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .ks-card-name { font-size: $adm-fs-md; font-weight: 400; color: $adm-ink-2; } }
+  .adm-ui .ks-search, .adm-ui .ks-hits { border-radius: $adm-r-card; border-color: $adm-line; box-shadow: none; }
+  .adm-ui .ks-search { min-height: 36px; }
+
+  // Hộp thoại (hộp Duyệt, Từ chối, Xem thay đổi...): cùng chuẩn với hộp thoại Giám đốc, không dải tím ở tiêu đề
+  .modal { border-radius: $adm-r-card; box-shadow: 0 8px 24px rgba(28, 32, 48, .18); font-size: $adm-fs-md;
+    .modal-head { padding: 4px $adm-pad; min-height: 36px; background: $adm-head-bg; border-bottom: 1px solid $adm-line;
+      h3 { font-size: $adm-fs-md; line-height: 18px; font-weight: 600; letter-spacing: 0; color: $adm-ink; &::before { display: none; } }
+      .icon-btn { width: 32px; height: 32px; } }
+    .modal-foot { background: $adm-head-bg; border-top: 1px solid $adm-line; }
+    .input, .select, .textarea { border-radius: $adm-r-ctl; box-shadow: none; border-color: $adm-line; }
+    input[type=checkbox] { accent-color: var(--ac-dark); } }
+
+  // Trang chi tiết tài liệu và danh sách: bỏ nền tím và sọc màu bên trái; trạng thái chỉ bằng màu chữ/biểu tượng
+  .adm-ui .sop-cover { background: var(--card); border-color: $adm-line; border-radius: $adm-r-card; padding: $adm-pad; gap: 6px;
+    .sop-cover-code { font-size: $adm-fs-xl; font-weight: 600; letter-spacing: 0; color: $adm-ink; }
+    .sop-cover-meta { font-size: $adm-fs-sm; } }
+  .adm-ui .sop-badge { border-color: $adm-line; color: var(--ac-fg-strong); font-weight: 500; font-size: $adm-fs-cap; border-radius: $adm-r-ctl; }
+  .adm-ui .sop-step { border-left-width: 1px; border-left-color: $adm-line; border-radius: $adm-r-card; &.on { box-shadow: none; border-color: var(--ac); } }
+  .adm-ui .sop-no { background: var(--ac-dark); border-radius: $adm-r-ctl; }
+  .adm-ui .mk-card { border-left: 0; box-shadow: none; }
+  .adm-ui .text-brand-300, .adm-ui .hover\:border-brand-300:hover { border-color: var(--ac); }
+  .adm-ui [class*="border-l-"] { border-left-width: 1px; }
+  .adm-ui .ks-tab { border-radius: $adm-r-card; min-height: 36px; font-size: $adm-fs-md; font-weight: 500; border-color: $adm-line;
+    &.on { background: var(--ac-soft); border-color: var(--ac); color: var(--ac-fg-strong); } }
+  .adm-ui .ks-tab-n { font-family: inherit; font-size: $adm-fs-cap; }
+  .adm-ui .bz-tab { border-radius: $adm-r-card; min-height: 36px; font-weight: 500; font-size: $adm-fs-md; border-color: $adm-line;
+    &.on { background: var(--ac-dark); border-color: var(--ac-dark); color: #fff; } }
+  .adm-ui .bv-badge { background: var(--ac-soft); color: var(--ac-fg-strong); border-radius: $adm-r-ctl; font-weight: 500; font-size: $adm-fs-cap; }
+  .adm-ui .sop-runbar { background: var(--card); border: 1px solid $adm-line; border-radius: $adm-r-card; }
+  .adm-ui table th { color: $adm-ink-2; font-weight: 600; }
+}

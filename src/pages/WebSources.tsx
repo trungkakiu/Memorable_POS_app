@@ -178,7 +178,7 @@ function LearnedTab() {
           {data?.rows.length === 0 && <tr><td colSpan={9} className="center text-muted">Chưa có câu trả lời nào</td></tr>}
           {data?.rows.map((r) => (
             <tr key={r.id} className={clsx((r.status === 'hidden' || r.expired) && 'opacity-60')}>
-              <td><button className="text-left font-semibold text-brand-700 bg-transparent border-0 p-0 cursor-pointer hover:underline" onClick={() => setOpen(r)}>{r.question}</button></td>
+              <td><button className="text-left font-semibold text-brand-fg-strong bg-transparent border-0 p-0 cursor-pointer hover:underline" onClick={() => setOpen(r)}>{r.question}</button></td>
               <td className="text-[12.5px]">{r.topic}<div className="text-[11px] text-muted">{r.type_label}</div></td>
               <td>{r.verification ? <Pill sm tone={r.verification.level === 'high' ? 'ok' : r.verification.level === 'medium' ? 'warn' : 'bad'}>{r.verification.score}/100</Pill> : '—'}</td>
               <td className="num">{r.sources.length}<span className="text-muted text-[11px]"> ({r.sources.filter((s) => s.tier === 'official').length} CT)</span></td>

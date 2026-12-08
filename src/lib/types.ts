@@ -5,16 +5,27 @@ export type Risk = 'R1' | 'R2' | 'R3'
 
 /** Khối làm việc của người đọc: Văn phòng (hành chính, kinh doanh) hoặc Sản xuất (vườn, xưởng). */
 export type Audience = 'office' | 'field'
-export interface UserInfo { id: number; name: string; email: string; role: Role; audience?: Audience | null; can_upload?: boolean }
-export interface Space { id: number; name: string; description?: string | null; owner_id?: number | null; default_sensitivity_level?: 'internal' | 'restricted'; default_knowledge_level?: number }
+/** Vai thật của tài khoản (từ 20/11/2026 chỉ còn 3 vai; sponsor là vai cũ giữ nguyên). */
+export type AccountRole = 'user' | 'admin' | 'ceo' | 'sponsor'
+/** Mức giao diện gán lúc tạo tài khoản: Đơn giản (giao diện xưởng) hoặc Đầy đủ (giao diện người đọc). */
+export type UiLevel = 'simple' | 'full'
+/** `role` là vai HIỆU LỰC để giao diện hiểu (Người dùng có quyền đăng tài liệu = 'contributor', không có = 'reader'); vai thật nằm ở `account_role`. Xem lib/account.ts. */
+/** Hồ sơ công việc từ hệ thống nhân sự (HRBP): phòng ban, chức danh, cấp bậc. Trống nếu tài khoản chưa có hồ sơ. */
+export interface WorkProfile { employee_code?: string | null; department?: string | null; position?: string | null; unit?: string | null; level?: string | null; level_label?: string | null; manager_name?: string | null }
+export interface UserInfo { id: number; name: string; email: string; role: Role; account_role?: AccountRole; audience?: Audience | null; ui_level?: UiLevel; can_upload?: boolean; can_feedback?: boolean; auth_source?: 'local' | 'hrbp'; profile?: WorkProfile | null }
+export interface SpaceAudience { min_level: string | null; min_level_label: string | null; departments: string[]; positions: string[]; blocks?: string[]; summary: string }
+export interface Space { id: number; name: string; description?: string | null; owner_id?: number | null; default_sensitivity_level?: 'internal' | 'restricted'; default_knowledge_level?: number
+  min_level?: string | null; audience_departments?: string[]; audience_positions?: string[]; audience_blocks?: string[]; audience?: SpaceAudience | null }
 export interface Tag { id: number; name: string; description?: string | null; kind?: TagKind; origin?: 'manual' | 'ai'; uses?: number; source?: 'manual' | 'ai'; confidence?: number | null }
 export interface VersionRef { id: number; number: number; edited_by: number; edited_at: string; change_note?: string | null }
 
 export interface ItemRow {
   id: number; type: ItemType; title: string; summary?: string | null
-  space?: { id: number; name: string }; owner?: { id: number; name: string }
+  space?: { id: number; name: string }; business?: { id: number; name: string } | null; owner?: { id: number; name: string }
   risk_level: Risk; sensitivity_level: 'internal' | 'restricted'; status: ItemStatus
   trust_label?: string; freshness?: 'overdue' | 'due_soon' | 'fresh'
+  /** Quá hạn rà soát (nhắc nhẹ, không chặn đọc) và ngày rà soát gần nhất suy từ chu kỳ */
+  past_review?: boolean; last_reviewed_at?: string | null
   effective_date?: string; next_review_date?: string; tags?: Tag[]
   current_version?: VersionRef; updated_at?: string
   /** Chủ mục / người duyệt: có bản mới đang chờ duyệt trong khi bản hiện hành vẫn là bản cũ */
@@ -22,6 +33,10 @@ export interface ItemRow {
   is_official?: boolean
   /** Bộ số liệu nghiệp vụ hiện nhãn "Nghiệp vụ" thay vì "Tài liệu" */
   data_kind?: 'document' | 'process' | 'business' | null
+  /** Trợ lý không dùng tài liệu này (người xem vẫn xem, tìm, tải bình thường) */
+  ai_excluded?: boolean
+  /** Trợ lý không dùng vì cả nhóm bị tắt (kho / lĩnh vực / thư mục) hoặc ngoài bộ tri thức đang dùng; label đã viết sẵn, ví dụ "theo kho Nghiệp vụ" */
+  ai_blocked_by?: { kind: string; label: string } | null
 }
 export interface Attachment {
   id: number; filename: string; filetype: string; filesize: number; content_hash?: string
@@ -41,10 +56,14 @@ export interface ItemDetail extends ItemRow {
   knowledge_level?: number | null; effective_knowledge_level?: number | null
   version?: VersionRef; content?: string | null; detail?: Record<string, any> | null; attachments?: Attachment[]
   last_rejection?: { reason: string; rejected_at: string; rejected_by: { id: number; name: string } | null; version: number | null } | null
-  /** Kiểm soát tài liệu: bắt buộc xác nhận đã đọc bản hiện hành; ack_roles null = mọi người xem được tài liệu */
+  /** Kiểm soát tài liệu: bắt buộc đọc bản hiện hành (tự ghi nhận khi mở đủ lâu hoặc được trích dẫn khi hỏi trợ lý); ack_roles null = mọi người xem được tài liệu */
   require_ack?: boolean; ack_roles?: Role[] | null; ack?: import('./docControl').AckInfo
   /** Quy trình (sop): độ đạt chuẩn tính ở máy chủ và chi tiết của bản đang chờ duyệt */
   compliance?: import('./sopCompliance').Compliance; pending_detail?: Record<string, any> | null
+  /** Chỗ tự mâu thuẫn số liệu của quy trình (bằng luật, chỉ cảnh báo): bản hiện hành và bản đang chờ duyệt */
+  contradictions?: import('./sopContradictions').Contradiction[]; pending_contradictions?: import('./sopContradictions').Contradiction[]
+  /** Bài có gì để đọc: ok | in_files (chữ nằm ở tệp, kèm đoạn xem trước) | file_only | empty (rỗng thật) */
+  content_state?: { state: 'ok' | 'in_files' | 'file_only' | 'empty'; text_chars: number; files: { id: number; filename: string; chars: number; file_missing: boolean }[]; preview?: string; preview_from?: string; file_missing?: boolean }
 }
 export interface PromptVar { name: string; type?: 'string' | 'number' | 'text' | 'boolean'; description?: string; example?: string }
 export interface RunbookStep { action: string; expected: string; dangerous?: boolean }
@@ -57,7 +76,7 @@ export interface Notice { id: number; type: string; content: string; status: 'un
 export interface TimeLog { id: number; log_date: string; work_type: string; hours: string | number; claude_supported: boolean; notes?: string | null }
 export interface Cost { id: number; cost_item: string; amount: string | number; period: string; source: string; notes?: string | null }
 export interface Benchmark { id: number; batch: string; task_code: string; performer_id: number; minutes: string | number; success: boolean; notes?: string | null; measured_at: string }
-export interface AdminUser { id: number; name: string; email: string; role: Role; status: 'active' | 'locked' | 'pending'; audience?: Audience | null; totp_enabled?: boolean; knowledge_clearance?: number | null; can_upload?: boolean; created_at: string }
+export interface AdminUser { id: number; name: string; email: string; role: Role | 'user'; ui_level?: UiLevel; can_feedback?: boolean; status: 'active' | 'locked' | 'pending'; audience?: Audience | null; totp_enabled?: boolean; last_login_at?: string | null; last_activity_at?: string | null; days_idle?: number | null; knowledge_clearance?: number | null; can_upload?: boolean; created_at: string }
 export interface Template { id: number; name: string; content?: string | null; created_by?: number; created_at?: string }
 export interface Synonym { id: number; word: string; synonym_with: string }
 

@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { Printer } from 'lucide-react'
 import { dt } from '../../lib/format'
-import { roleName, targetText, totalMinutes } from './sopModel'
+import { targetText, totalMinutes, whoName } from './sopModel'
 import type { SopDetail } from './sopModel'
 
 export interface PrintMeta { title: string; version?: number | null; effective?: string | null; approver?: string | null; owner?: string | null; status?: string }
@@ -41,8 +41,8 @@ export default function SopPrint({ detail, meta }: { detail: SopDetail; meta: Pr
               {detail.steps.map((s, i) => (
                 <tr key={i}>
                   <td className="c"><b>{i + 1}</b></td>
-                  <td><b>{s.title}</b>{s.how && <div>{s.how}</div>}{s.warning && <div className="sp-w">⚠ {s.warning}</div>}{s.check && <div className="sp-c">Đạt → {targetText(detail, s.check.yes)}; Không đạt → {targetText(detail, s.check.no)}</div>}{s.form && <div className="sp-f">Biểu mẫu: {s.form}</div>}<div className="sp-m"><b>Người làm:</b> {roleName(detail, s.role)}{(s.params || []).map((p, j) => <div key={j}>{p.name}: {p.target}{p.unit ? ` ${p.unit}` : ''}{p.tolerance ? ` (${p.tolerance})` : ''}</div>)}{s.minutes ? <div>{s.minutes} phút</div> : null}</div></td>
-                  <td>{roleName(detail, s.role)}</td>
+                  <td><b>{s.title}</b>{s.how && <div>{s.how}</div>}{s.warning && <div className="sp-w">⚠ {s.warning}</div>}{s.check && <div className="sp-c">Đạt → {targetText(detail, s.check.yes)}; Không đạt → {targetText(detail, s.check.no)}</div>}{s.form && <div className="sp-f">Biểu mẫu: {s.form}</div>}<div className="sp-m"><b>Người làm:</b> {whoName(s)}{(s.params || []).map((p, j) => <div key={j}>{p.name}: {p.target}{p.unit ? ` ${p.unit}` : ''}{p.tolerance ? ` (${p.tolerance})` : ''}</div>)}{s.minutes ? <div>{s.minutes} phút</div> : null}</div></td>
+                  <td>{whoName(s)}</td>
                   <td>{(s.params || []).map((p, j) => <div key={j}>{p.name}: {p.target}{p.unit ? ` ${p.unit}` : ''}{p.tolerance ? ` (${p.tolerance})` : ''}</div>)}{s.minutes ? <div>{s.minutes} phút</div> : null}</td>
                   <td className="c"><span className="sp-box" /></td>
                   <td />

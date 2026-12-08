@@ -27,7 +27,7 @@ export const MAX_MODULE_LINKS = 6
 /** Loại liên kết mạnh, bật sẵn; các loại còn lại người xem tự bật */
 export const STRONG_KINDS = ['sequence', 'refers']
 export const ALL_KINDS = ['sequence', 'refers', 'same_entity', 'similar', 'same_topic']
-export const ZONE_COLORS = ['#6f63d8', '#4f86cf', '#9a6ccb', '#3f9bb0', '#8087dc', '#b574b8', '#5f9ac2', '#7a70b8', '#4aa39b']
+export const ZONE_COLORS = ['#38824e', '#4f86cf', '#3e9157', '#3f9bb0', '#6aa5d6', '#659573', '#5f9ac2', '#568264', '#4aa39b']
 /** Khóa nút của kho: kho thật theo mã; module chưa xếp kho trong một vùng thì mã âm riêng của vùng, nhưng khóa hiển thị chung là s-1 */
 export const noColId = (zone: number) => -(zone + 1)
 export const colKey = (id: number) => `s${id < 0 ? -1 : id}`
@@ -281,7 +281,7 @@ export function buildZoneModel(md: ModuleLike, L: ZoneLayout, nav: Nav, sel: num
     for (const cid of L.byZone.get(zoneId)?.cols || []) {
       const c = L.cols.get(cid)!
       if (c.size < 2 && cid !== colId) continue
-      push({ key: colKey(cid), kind: 'space', id: cid < 0 ? -1 : cid, label: `${c.name} · ${c.size}`, x: c.center[0], y: c.center[1], z: c.center[2] - c.radius * 1.02, size: 0.6, color: '#5b4aa8', alpha: 0, spaceId: cid < 0 ? -1 : cid, prio: cid === colId ? 90 : 20 + c.size, dim: colId !== null && cid !== colId })
+      push({ key: colKey(cid), kind: 'space', id: cid < 0 ? -1 : cid, label: `${c.name} · ${c.size}`, x: c.center[0], y: c.center[1], z: c.center[2] - c.radius * 1.02, size: 0.6, color: '#3d6148', alpha: 0, spaceId: cid < 0 ? -1 : cid, prio: cid === colId ? 90 : 20 + c.size, dim: colId !== null && cid !== colId })
     }
   }
 

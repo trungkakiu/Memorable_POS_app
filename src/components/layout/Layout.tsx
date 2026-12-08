@@ -1,4 +1,5 @@
 import { useAdminOffice, usePersona } from "../../lib/persona";
+import ThemeSwitch from "../ui/ThemeSwitch";
 import { KeyboardEvent as ReactKeyboardEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { GatedOutlet } from "../StageGate";
@@ -12,6 +13,7 @@ import {
   Maximize2,
   Menu,
   Search,
+  Sparkles,
   UserRound,
 } from "lucide-react";
 import { can } from "../../lib/permissions";
@@ -19,12 +21,15 @@ import { deskApi } from "../../lib/api";
 import { ROLE_LABEL } from "../../lib/format";
 import { useAuth } from "../../store/auth";
 import { useNotices } from "../../store/notices";
+import { useChat } from "../../store/chat";
+import { admSkinNow, isAdmRole } from "../../lib/admSkin";
 import { Modal } from "../ui";
 import { useUiMode } from "../../reader/common";
 import ChatWidget from "../chat/Chat";
 import AdminSidebar from "./AdminSidebar";
 import CommandPalette from "./CommandPalette";
 import { NotificationBell } from "../Notifications";
+import { WorkLine } from "../WorkLine";
 
 /** Menu tài khoản: gom các thao tác ít dùng để thanh đầu trang chỉ còn tìm, thông báo và tài khoản. */
 function UserMenu({ onHelp }: { onHelp: () => void }) {
@@ -80,6 +85,7 @@ function UserMenu({ onHelp }: { onHelp: () => void }) {
           <div className="um-head" role="presentation">
             <b>{user.name}</b>
             <span>{ROLE_LABEL[user.role]}</span>
+            <WorkLine className="um-work" />
           </div>
           <button type="button" role="menuitem" onClick={run(() => nav("/connection"))}>
             <UserRound size={17} aria-hidden />
@@ -101,6 +107,8 @@ function UserMenu({ onHelp }: { onHelp: () => void }) {
             <span className="um-l">Trợ giúp nhanh</span>
           </button>
           <div className="um-sep" role="separator" />
+          <div style={{ padding: "6px 10px" }}><ThemeSwitch /></div>
+          <div className="um-sep" role="separator" />
           <button type="button" role="menuitem" onClick={run(() => { logout(); nav("/login"); })}>
             <LogOut size={17} aria-hidden />
             <span className="um-l">Đăng xuất</span>
@@ -108,6 +116,18 @@ function UserMenu({ onHelp }: { onHelp: () => void }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Lối vào trợ lý AI trên thanh đầu trang. Chỉ hiện ở giao diện quản trị (nơi nút nổi bị ẩn để không che bảng, nút). */
+function AiHeaderButton() {
+  const open = useChat((s) => s.open);
+  const unseen = useChat((s) => s.unseen);
+  return (
+    <button type="button" className="icon-btn hdr-ai" onClick={() => useChat.getState().toggle()} aria-label="Trợ lý AI (Ctrl+J)" aria-pressed={open} title="Trợ lý AI (Ctrl+J)">
+      <Sparkles size={20} aria-hidden />
+      {!open && unseen > 0 && <span className="dot">{unseen}</span>}
+    </button>
   );
 }
 
@@ -147,6 +167,7 @@ function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
             <span>Mất kết nối</span>
           </button>
         )}
+        <AiHeaderButton />
         <NotificationBell allPath="/notifications" />
         <UserMenu onHelp={() => setHelp(true)} />
       </div>
@@ -190,6 +211,17 @@ export default function Layout() {
     document.documentElement.classList.add("ui-admin");
     return () => document.documentElement.classList.remove("ui-admin");
   }, []);
+  // Màu nhấn quản trị (styles/_adm-skin.scss): chỉ cho Admin và Giám đốc, lên html để khung và hộp thoại cùng màu
+  const myRole = useAuth((s) => s.user?.role);
+  useEffect(() => {
+    if (!isAdmRole(myRole)) return;
+    const h = document.documentElement.classList;
+    h.add("adm-skin");
+    if (admSkinNow() === "b") h.add("adm-skin-b");
+    // Kiểm duyệt viên: thêm lớp riêng cho các chỉnh trình bày của trang trưởng phòng (styles/_adm-mod.scss)
+    if (myRole === "moderator") h.add("adm-mod");
+    return () => { h.remove("adm-skin"); h.remove("adm-skin-b"); h.remove("adm-mod"); };
+  }, [myRole]);
   useEffect(() => {
     n.refresh();
     n.ping();

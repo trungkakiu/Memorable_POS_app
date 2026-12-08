@@ -89,12 +89,12 @@ export default function HealthPage() {
     source_type: s.space_id == null ? null : 'space', source_ref: s.space_id == null ? null : String(s.space_id),
   })
   return (
-    <div className="hm ov ceo">
+    <div className="hm ov ceo adm-ui adm-ceo">
       <CeoHead title="Sức khỏe tri thức" question="Tri thức công ty có khỏe không, chỗ nào yếu?" at={brief?.generated_at} loading={loading} onRefresh={() => void reload()} />
       <BriefError error={error} />
       {!brief && loading ? <ChartSkeleton height={320} /> : !h ? (!error && <FailNote />) : (
         <div className={clsx('ov-body', loading && 'stale')} aria-busy={loading}>
-          <div className="ceo-2col ceo-2col-score">
+          <div className="ceo-2col ceo-2col-score adm-pair-start">
             <ScoreCard h={h} />
             <Trend h={h} />
           </div>

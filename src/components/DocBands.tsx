@@ -15,5 +15,5 @@ export function PendingVersionBand({ it }: { it: Pick<ItemDetail, 'pending_versi
 
 /** Huy hiệu "Bắt buộc đọc" cho tài liệu kiểm soát */
 export function RequiredBadge({ className }: { className?: string }) {
-  return <span className={`sop-badge warn ${className || ''}`} title="Tài liệu bắt buộc xác nhận đã đọc"><BookCheck size={14} />Bắt buộc đọc</span>
+  return <span className={`sop-badge warn ${className || ''}`} title="Tài liệu bắt buộc đọc: tự ghi nhận khi mở đủ lâu hoặc được trích dẫn khi hỏi trợ lý"><BookCheck size={14} />Bắt buộc đọc</span>
 }

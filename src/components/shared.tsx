@@ -1,10 +1,12 @@
 import { useCite } from './chat/citeContext'
-import { ReactNode, useEffect, useRef, useState } from 'react'
+import { Children, Fragment, ReactNode, useEffect, useRef, useState } from 'react'
 import Markdown, { defaultUrlTransform } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import rehypeUnderline from '../lib/rehypeUnderline'
 import clsx from 'clsx'
 import { AlertCircle, Bot, ChevronLeft, ChevronRight, Loader2, ShieldAlert, Lock } from 'lucide-react'
 import { ApiError } from '../lib/api'
+import { friendlyError } from '../lib/friendlyError'
 import { FRESH_LABEL, FRESH_TONE, RISK_LABEL, RISK_TONE, SENS_LABEL, STATUS_LABEL, STATUS_TONE, TIER_LABEL, TIER_PLAIN, TIER_TONE, TYPE_LABEL } from '../lib/format'
 import type { ItemRow, Tag } from '../lib/types'
 import { Pill } from './ui'
@@ -12,18 +14,19 @@ import { toast } from '../store/ui'
 import { AttachImage } from './Attachments'
 
 export const Loading = ({ text = 'Đang tải…' }: { text?: string }) =>
-  <div className="empty"><Loader2 className="animate-spin text-brand-600" size={30} /><div>{text}</div></div>
+  <div className="empty"><Loader2 className="animate-spin text-brand-fg" size={30} /><div>{text}</div></div>
 
 export function ErrorBox({ error, onRetry }: { error: ApiError | string | null; onRetry?: () => void }) {
   if (!error) return null
   const e = typeof error === 'string' ? null : error
   const forbidden = e?.status === 403
+  const busy = !!e?.retryable
   return (
     <div className={clsx('rounded-lg border p-4 flex items-start gap-3', forbidden ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-red-50 border-red-200 text-red-800')}>
       {forbidden ? <ShieldAlert size={20} className="shrink-0 mt-0.5" /> : <AlertCircle size={20} className="shrink-0 mt-0.5" />}
       <div className="flex-1">
-        <div className="font-bold">{forbidden ? 'Vai trò của bạn không đủ quyền' : 'Không tải được dữ liệu'}</div>
-        <div className="text-sm opacity-90">{typeof error === "string" ? error : error.full}</div>
+        <div className="font-bold">{forbidden ? 'Vai trò của bạn không đủ quyền' : busy ? 'Chưa tải được' : 'Không tải được dữ liệu'}</div>
+        <div className="text-sm opacity-90">{typeof error === "string" ? error : friendlyError(error)}</div>
       </div>
       {onRetry && !forbidden && <button className="btn outline sm" onClick={onRetry}>Thử lại</button>}
     </div>
@@ -68,9 +71,9 @@ export function Tags({ tags, max }: { tags?: Tag[]; max?: number }) {
   const hidden = max && !all ? Math.max(0, sorted.length - max) : 0
   return <span className="inline-flex gap-1 flex-wrap">{(hidden ? sorted.slice(0, max) : sorted).map((t) => (
     <span key={t.id} title={t.source === 'ai' ? `AI gắn${t.confidence != null ? ` · độ tin cậy ${Math.round(Number(t.confidence) * 100)}%` : ''}` : t.kind === 'category' ? 'Nhóm kiến thức' : 'Chủ đề'}
-      className={clsx('text-xs font-bold rounded-md px-2 py-0.5 inline-flex items-center gap-1', t.kind === 'category' ? 'text-white bg-brand-600 border border-brand-600' : 'text-brand-700 bg-brand-50 border border-brand-200', t.source === 'ai' && '!border-dashed')}>
+      className={clsx('text-xs font-bold rounded-md px-2 py-0.5 inline-flex items-center gap-1', t.kind === 'category' ? 'text-white bg-brand-600 border border-brand-600' : 'text-brand-fg-strong bg-brand-50 border border-brand-200', t.source === 'ai' && '!border-dashed')}>
       {t.kind === 'category' ? '' : '#'}{t.name}{t.source === 'ai' && <Bot size={11} className="opacity-70" />}</span>))}
-    {hidden > 0 && <button type="button" className="text-xs font-bold rounded-md px-2 py-0.5 border border-dashed border-brand-300 text-brand-700 bg-white cursor-pointer" title={sorted.slice(max).map((t) => t.name).join(', ')} onClick={(e) => { e.stopPropagation(); setAll(true) }}>+{hidden}</button>}</span>
+    {hidden > 0 && <button type="button" className="text-xs font-bold rounded-md px-2 py-0.5 border border-dashed border-brand-300 text-brand-fg-strong bg-card cursor-pointer" title={sorted.slice(max).map((t) => t.name).join(', ')} onClick={(e) => { e.stopPropagation(); setAll(true) }}>+{hidden}</button>}</span>
 }
 
 /** Chuẩn hóa trích dẫn nguồn trong câu trả lời AI thành liên kết mở bài:
@@ -137,6 +140,12 @@ const ckLoad = (c: { docId: number; version?: number }): Record<number, boolean>
 const ckSave = (c: { docId: number; version?: number }, v: Record<number, boolean>) => { try { if (Object.keys(v).length) localStorage.setItem(ckKey(c), JSON.stringify(v)); else localStorage.removeItem(ckKey(c)) } catch { /* trình duyệt chặn lưu: vẫn tick được trong phiên này */ } }
 const HAS_TASKS = /^\s*(?:[-*+]|\d+[.)])\s+\[[ xX]\]/m
 
+// Ô bảng có xuống dòng dạng chữ <br> (chữ trích từ Word/PDF): đổi thành xuống dòng thật, KHÔNG render HTML tùy ý
+const BR = /<br\s*\/?>/i
+const brNodes = (c: ReactNode): ReactNode => Children.map(c, (n) => (typeof n === 'string' && BR.test(n)
+  ? n.split(/<br\s*\/?>/i).map((part, i) => <Fragment key={i}>{i > 0 && <br />}{part}</Fragment>)
+  : n))
+
 export function Md({ children, citeIds, citeTitles, chips, citeSeed, checklist }: { children: string; citeIds?: number[]; citeTitles?: Record<number, string>; chips?: boolean; citeSeed?: number[]; checklist?: { docId: number; version?: number } }) {
   children = fixNewlines(children || '')
   const tasks = !!checklist && HAS_TASKS.test(children)
@@ -152,7 +161,7 @@ export function Md({ children, citeIds, citeTitles, chips, citeSeed, checklist }
   return (
     <div className="md-body">
       {tasks && <p className="md-ck-note">Đánh dấu này chỉ lưu trên máy bạn.{Object.keys(marks).length > 0 && <> <button type="button" className="md-ck-reset" onClick={() => { setMarks({}); if (checklist) ckSave(checklist, {}) }}>Bỏ hết dấu</button></>}</p>}
-      <Markdown remarkPlugins={[remarkGfm]}
+      <Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeUnderline]}
         urlTransform={(url) => (url.startsWith('attachment:') ? url : defaultUrlTransform(url))}
         components={{
           input: (props) => {
@@ -166,8 +175,13 @@ export function Md({ children, citeIds, citeTitles, chips, citeSeed, checklist }
             if (!tasks || !String(className || '').includes('task-list-item')) return <li className={className} {...(rest as object)}>{c}</li>
             return <li className={className} onClick={(e) => { const t = e.target as HTMLElement; if (t.closest('a,input,button')) return; (e.currentTarget.querySelector('input.md-ck') as HTMLInputElement | null)?.click() }}>{c}</li>
           },
+          td: ({ children: c, node: _n, ...rest }) => { void _n; return <td {...(rest as object)}>{brNodes(c)}</td> },
+          th: ({ children: c, node: _n, ...rest }) => { void _n; return <th {...(rest as object)}>{brNodes(c)}</th> },
           a: ({ href, title, children: c }) => (href && href.startsWith('#/')
-            ? <a href={href} title={chips ? title : undefined} onClick={(e) => { e.preventDefault(); const id = Number(/^#\/items\/(\d+)/.exec(href)?.[1]); if (chips && cite && id) cite.openCite(id); else window.location.hash = href }} className={chips ? 'cite cite-n' : 'cite'}>{c}</a>
+            ? (() => {
+              const isNum = Boolean(chips && /^\d{1,2}$/.test(String(c ?? '').trim()))
+              return <a href={href} title={isNum ? title : undefined} onClick={(e) => { e.preventDefault(); const id = Number(/^#\/items\/(\d+)/.exec(href)?.[1]); if (isNum && cite && id) cite.openCite(id); else window.location.hash = href }} className={isNum ? 'cite cite-n' : 'cite'}>{c}</a>
+            })()
             : <a href={href} target="_blank" rel="noreferrer noopener">{c}</a>),
           img: ({ src, alt }) => { const m = typeof src === 'string' ? /^attachment:(\d+)$/.exec(src) : null; return m ? <AttachImage id={Number(m[1])} alt={alt} className="max-w-full rounded-md border border-line" /> : <img src={src as string} alt={alt} /> },
         }}>{linkCitations(children, citeIds, citeTitles, chips, citeSeed)}</Markdown>
@@ -186,7 +200,7 @@ export function TagPicker({ all, value, onChange }: { all: Tag[]; value: number[
         {list.length === 0 && <span className="text-muted text-sm">Chưa có thẻ nào{all.length === 0 ? ' (kiểm duyệt viên có thể tạo ở mục Thẻ)' : ''}</span>}
         {list.map((t) => (
           <button type="button" key={t.id} onClick={() => toggle(t.id)}
-            className={clsx('text-xs font-bold rounded-md px-3 py-1 border cursor-pointer', value.includes(t.id) ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-brand-700 border-brand-200 hover:bg-brand-50')}>
+            className={clsx('text-xs font-bold rounded-md px-3 py-1 border cursor-pointer', value.includes(t.id) ? 'bg-brand-600 text-white border-brand-600' : 'bg-card text-brand-fg-strong border-brand-200 hover:bg-brand-50')}>
             #{t.name}
           </button>
         ))}

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, ArrowLeft, Check, CheckCircle2, ChevronRight, RotateCcw, X } from 'lucide-react'
 import clsx from 'clsx'
+import { useBackClose } from '../../lib/useBackClose'
 import { ParamTable, RoleChip } from './SopSteps'
 import { branchLabel, targetText } from './sopModel'
 import type { SopDetail, SopTarget } from './sopModel'
@@ -23,6 +24,7 @@ export default function SopRunner({ detail, title, onClose, startAt }: { detail:
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'
     return () => { window.removeEventListener('keydown', k); document.body.style.overflow = prev }
   }, [onClose])
+  useBackClose(onClose)
   useEffect(() => { document.getElementById('sop-run-body')?.scrollTo({ top: 0 }) }, [pos])
 
   const go = (to: SopTarget | undefined, markDone?: number) => {
@@ -57,7 +59,7 @@ export default function SopRunner({ detail, title, onClose, startAt }: { detail:
       <div className="sop-run-body" id="sop-run-body">
         {step && pos.kind === 'step' && (
           <div className="sop-run-card">
-            <div className="sop-run-who"><span>Việc của</span><RoleChip detail={detail} role={step.role} />{step.minutes ? <span>⏱ {step.minutes} phút</span> : null}</div>
+            <div className="sop-run-who"><span>Việc của</span><RoleChip step={step} />{step.minutes ? <span>⏱ {step.minutes} phút</span> : null}</div>
             <h2>{step.title}</h2>
             {step.how && <p className="sop-run-how">{step.how}</p>}
             <ParamTable params={step.params || []} />

@@ -66,7 +66,7 @@ export function KnowledgeSources() {
         {data?.sources.map((s) => (
           <tr key={s.attachment_id}>
             <td className="max-w-[260px]"><div className="font-bold truncate" title={s.filename}>{niceFileName(s.filename)}</div><div className="text-xs text-muted">{s.filetype.toUpperCase()} · {bytes(s.filesize)}{s.pages ? ` · ${s.pages} trang` : ''}{s.doc_type ? ` · ${s.doc_type}` : ''}</div></td>
-            <td className="max-w-[240px]"><button className="bg-transparent border-0 p-0 text-left font-semibold text-brand-800 cursor-pointer hover:underline truncate block max-w-full" onClick={() => nav(`/items/${s.item.id}`)}>{s.item.title}</button>
+            <td className="max-w-[240px]"><button className="bg-transparent border-0 p-0 text-left font-semibold text-brand-fg-strong cursor-pointer hover:underline truncate block max-w-full" onClick={() => nav(`/items/${s.item.id}`)}>{s.item.title}</button>
               {s.item.is_official && <Pill sm tone="ok">Chính thống</Pill>}</td>
             <td><Pill sm tone={TIER_TONE[s.tier] || 'gray'}>{TIER_LABEL[s.tier] || s.tier}</Pill>{s.tier_flags?.length > 0 && <div className="text-[11px] text-amber-700 mt-1">{s.tier_flags.includes('ai_text_unverified') ? 'chữ AI chưa kiểm chứng' : s.tier_flags.join(', ')}</div>}</td>
             <td><Pill sm tone={INGEST_TONE[s.ingest_status] || 'gray'}>{(s.ingest_status === 'processing' || s.ingest_status === 'pending') && <Loader2 size={11} className="animate-spin" />}{INGEST_LABEL[s.ingest_status] || s.ingest_status}</Pill>{s.ingest_method && <div className="text-[11px] text-muted mt-1">{INGEST_METHOD[s.ingest_method] || s.ingest_method}</div>}
@@ -135,7 +135,7 @@ export function KnowledgeSearch() {
             {res.stats.excluded_by_policy > 0 && <Pill sm tone="warn">{res.stats.excluded_by_policy} đoạn bị loại do chính sách nguồn ({POLICY_NAME[res.source_policy] || res.source_policy})</Pill>}
           </div>
           {res.expanded_queries && res.expanded_queries.length > 0 && <div className="text-xs text-muted">Cách diễn đạt khác đã thử: {res.expanded_queries.map((x) => `“${x}”`).join(' · ')}</div>}
-          {res.documents.length > 0 && <div className="flex gap-2 flex-wrap">{res.documents.map((d) => <button key={d.item_id} className="inline-flex items-center gap-2 border border-line rounded-md bg-white px-3 py-1.5 text-sm cursor-pointer hover:bg-brand-50" onClick={() => nav(`/items/${d.item_id}`)}><b className="max-w-[240px] truncate">{d.title}</b><Pill sm tone={TIER_TONE[d.tier] || 'gray'}>{TIER_LABEL[d.tier] || d.tier}</Pill><span className="text-xs text-muted">{d.passages} đoạn</span></button>)}</div>}
+          {res.documents.length > 0 && <div className="flex gap-2 flex-wrap">{res.documents.map((d) => <button key={d.item_id} className="inline-flex items-center gap-2 border border-line rounded-md bg-card px-3 py-1.5 text-sm cursor-pointer hover:bg-brand-50" onClick={() => nav(`/items/${d.item_id}`)}><b className="max-w-[240px] truncate">{d.title}</b><Pill sm tone={TIER_TONE[d.tier] || 'gray'}>{TIER_LABEL[d.tier] || d.tier}</Pill><span className="text-xs text-muted">{d.passages} đoạn</span></button>)}</div>}
           {res.passages.length === 0 ? <Empty text="Không có đoạn nào khớp" /> : <div className="flex flex-col gap-3">{res.passages.map((p) => <PassageCard key={p.chunk_id} p={p} q={q} scores onOpen={(id) => nav(`/items/${id}`)} />)}</div>}
         </div>)}
     </div>)

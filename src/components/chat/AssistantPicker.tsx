@@ -44,6 +44,6 @@ export function AssistantStarters() {
   if (!empty || !qs.length) return null
   return (
     <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Câu hỏi gợi ý">
-      {qs.map((q) => <button key={q} type="button" disabled={busy} className="rounded-full border border-line bg-brand-50 px-2.5 py-1 text-[11.5px] max-sm:min-h-[44px] max-sm:px-3.5 font-semibold text-brand-700 cursor-pointer hover:bg-brand-100 text-left" onClick={() => void ask(q)}>{q}</button>)}
+      {qs.map((q) => <button key={q} type="button" disabled={busy} className="rounded-full border border-line bg-brand-50 px-2.5 py-1 text-[11.5px] max-sm:min-h-[44px] max-sm:px-3.5 font-semibold text-brand-fg-strong cursor-pointer hover:bg-brand-100 text-left" onClick={() => void ask(q)}>{q}</button>)}
     </div>)
 }

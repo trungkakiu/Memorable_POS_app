@@ -10,6 +10,8 @@ import { assignedOpenQuestions } from '../lib/askExpert'
 import { myCaptureInvites } from '../components/capture/api'
 import { useAuth } from '../store/auth'
 import { PageHeader } from '../components/ui'
+import { HelpTip } from '../components/settings/HelpTip'
+import { Panel } from '../components/overview/FlowOverview'
 
 // Hàng chờ gồm cả việc chính người xem yêu cầu: chỉ đếm việc họ duyệt được (can_approve), như CeoHome
 const countOf = (d: unknown): number => {
@@ -64,11 +66,47 @@ function Tool({ l, n, onOpen, tag }: { l: HubLink; n: number; onOpen: () => void
     </Link>)
 }
 
+/** Công cụ khác của Admin và Giám đốc: ô tìm, rồi các khối theo chặng; mỗi dòng một công cụ (tên bên trái, cụm 3-5 chữ bên phải). */
+function FlowHub({ sections }: { sections: ReturnType<typeof hubFor> }) {
+  const counts = useCounts(sections.flatMap((s) => s.links.map((l) => l.to)).filter((to) => COUNTERS[to]))
+  const [q, setQ] = useState('')
+  const words = fold(q.trim()).split(/\s+/).filter(Boolean)
+  const shown = sections.map((s) => ({ ...s, links: s.links.filter((l) => !words.length || words.every((w) => ` ${fold(`${l.label} ${l.hint} ${s.title}`)}`.includes(` ${w}`))) })).filter((s) => s.links.length)
+  return (
+    <div className="bt hub-flow">
+      <header className="bt-head"><h1 className="bt-title">Công cụ khác</h1></header>
+      <label className="search-box hub-search"><Search size={17} />
+        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm công cụ" aria-label="Tìm công cụ" />
+        {q && <button type="button" className="hub-clear" onClick={() => setQ('')} aria-label="Xóa ô tìm"><X size={16} /></button>}
+      </label>
+      <div className="bt-grid">
+        {shown.map((s) => (
+          <Panel key={s.title} title={s.title}>
+            <ul>
+              {s.links.map((l) => {
+                const n = counts[l.to] ?? 0
+                return (
+                  <li key={l.to}>
+                    <Link to={l.to} className="bt-r bt-hub-r">
+                      <span className="bt-l">{l.label}</span>
+                      <span className="bt-hint">{l.hint}</span>
+                      {n > 0 && <span className="sb-bdg">{n > 99 ? '99+' : n}</span>}
+                    </Link>
+                  </li>)
+              })}
+            </ul>
+          </Panel>))}
+      </div>
+      {!shown.length && <p className="bt-none">Không có công cụ nào khớp “{q}”.</p>}
+    </div>)
+}
+
 export default function AdminHub() {
   const role = useAuth((s) => s.user?.role)
   const stage = useReleaseStage((s) => s.stage)
   const adminPreview = useReleaseStage((s) => s.adminPreview)
   const sections = useMemo(() => hubFor(role), [role, stage, adminPreview])
+  if (role === 'admin' || role === 'ceo') return <FlowHub sections={sections} />
   const counts = useCounts(sections.flatMap((s) => s.links.map((l) => l.to)).filter((to) => COUNTERS[to]))
   const [q, setQ] = useState('')
   const [use, setUse] = useState<Record<string, Use>>(readUse)
@@ -102,7 +140,7 @@ export default function AdminHub() {
       </label>
 
       {(top.length > 0 || recent.length > 0) && (
-        <section aria-label="Hay dùng">
+        <section className="adm-sec" aria-label="Hay dùng">
           <h2 className="hub-h"><Clock size={15} />Hay dùng và vừa mở</h2>
           <div className="hub-grid">
             {[...top, ...recent].map((l) => <Tool key={l.to} l={l} n={counts[l.to] ?? 0} onOpen={() => opened(l.to)} />)}
@@ -110,8 +148,8 @@ export default function AdminHub() {
         </section>)}
 
       {shown.map((s) => (
-        <section key={s.title} aria-label={s.title}>
-          <h2 className="hub-h">{s.title}<span className="hub-about">{s.about}</span></h2>
+        <section key={s.title} className="adm-sec" aria-label={s.title}>
+          <h2 className="hub-h">{s.title}<span className="hub-about">{s.about}</span><HelpTip className="adm-only" label={s.title}>{s.about}</HelpTip></h2>
           <div className="hub-grid">
             {s.links.map((l) => <Tool key={l.to} l={l} n={counts[l.to] ?? 0} onOpen={() => opened(l.to)} />)}
           </div>

@@ -5,10 +5,12 @@ import { DragEvent, MouseEvent as ReactMouse, useCallback, useEffect, useMemo, u
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { ArrowLeft, ArrowRight, ArrowUp, ClipboardPaste, Copy, Eye, FilePlus, Files, FolderOpen, FolderPlus, FolderTree, LayoutGrid, List, Lock, RefreshCw, Rows3, Scissors, Search, Siren, Trash2, Upload, X } from 'lucide-react'
-import { LocalFile, download, fromBrowserFile, get, pickLocalFiles, post } from '../lib/api'
+import { LocalFile, download, fromBrowserFile, get, pickLocalFiles, post, useGet } from '../lib/api'
 import { can } from '../lib/permissions'
 import { useAuth } from '../store/auth'
 import { confirmDialog, toast } from '../store/ui'
+import { bulkWithConfirm } from '../lib/bulkItems'
+import { toggleAiGroup, type AiScopeOverview } from '../lib/aiScope'
 import { Modal, MoreMenu } from '../components/ui'
 import PageHead from '../components/layout/PageHead'
 import { PreviewModal } from '../components/FileViewer'
@@ -24,7 +26,7 @@ import UploadHub from '../components/upload/UploadHub'
 import BusinessList from '../components/business/BusinessList'
 import { copyText, fmtSize, friendly, loadPref, savePref, usePhone } from '../components/drive/common'
 import { collectDropped } from '../components/drive/dropFiles'
-import type { Scope } from '../components/knowledge/scope'
+import type { Kho } from '../components/knowledge/kho'
 import { fileName, matchTyped, resolvePath, sortEntries, wouldNest } from '../components/drive/entries'
 import { MenuActs, blankMenu, itemMenu } from '../components/drive/menus'
 import type { Entry, FileEntry, FolderNode, ItemEntry, Listing, Loc, Manifest, Notice, SearchResult, Sort, SortKey, SpaceNode, Target, ViewMode } from '../components/drive/types'
@@ -50,15 +52,19 @@ function RenameInput({ value, onDone }: { value: string; onDone: (next: string |
       onBlur={(e) => finish(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') finish(e.currentTarget.value); if (e.key === 'Escape') finish(null) }} />)
 }
 
-/** `scope`: kho đang chọn ở trang Kho tri thức (máy chủ chỉ trả tài liệu thuộc kho đó); 'all' hoặc bỏ trống là Kho chung. */
-export default function Drive({ scope = 'all' }: { scope?: Scope | 'all' }) {
-  const apiScope = scope === 'all' ? undefined : scope
+/** `kho`: kho đang chọn ở trang Kho tri thức (máy chủ chỉ trả tài liệu thuộc kho đó); 'all' hoặc bỏ trống là Kho chung. Cây thư mục chỉ có ở Kho chung, Nghiệp vụ và Tài liệu / Bài viết. */
+export default function Drive({ kho = 'all' }: { kho?: Kho }) {
+  const apiScope = kho === 'business' ? 'kho_business' : kho === 'document' ? 'kho_document' : undefined
+  const hubStart = kho === 'document' ? ('document' as const) : undefined // Nghiệp vụ gồm nhiều loại: để người dùng chọn trong hộp tải lên
   const nav = useNavigate()
   const role = useAuth((s) => s.user?.role)
   const phone = usePhone()
   // Sắp xếp (thư mục mới, đổi tên, chuyển, chép, xóa, thùng rác): chỉ quản trị. Tải lên: mọi vai trò có quyền upload, kể cả Giám đốc
   // (Giám đốc xem cây nhưng không sửa; tệp tải lên vào lĩnh vực đang mở, quản trị xếp thư mục khi duyệt).
   const writable = can(role, 'admin')
+  // Quản trị viên: lĩnh vực / thư mục đã tắt khỏi trợ lý (hiện biểu tượng ở cây, menu chuột phải đổi được)
+  const aiScope = useGet<AiScopeOverview>('/ai-scope', {}, writable)
+  const aiOffGroup = (e: Entry) => !!aiScope.data && (e.kind === 'space' ? aiScope.data.off_spaces.some((s) => s.id === e.id) : e.kind === 'folder' ? aiScope.data.off_folders.some((f) => f.id === e.id) : false)
   const uploader = can(role, 'upload')
   const [spaces, setSpaces] = useState<SpaceNode[]>([])
   const [folders, setFolders] = useState<FolderNode[]>([])
@@ -428,6 +434,8 @@ export default function Drive({ scope = 'all' }: { scope?: Scope | 'all' }) {
     paste: (t) => void paste(t), rename: (e, inTree) => setRenaming(inTree ? `tree:${keyOf(e)}` : keyOf(e)), remove: (l) => void remove(l),
     copyPath: (e) => void copyPath(e), properties: showProps,
     newFolder: (t) => void newFolder(t), upload: (t) => void uploadPicked(t), refresh: () => void reload(),
+    aiGroup: can(role, 'admin') ? { isOff: (e) => aiOffGroup(e), toggle: (e, on) => void toggleAiGroup(e.kind === 'space' ? 'space' : 'folder', e.id, on, () => void aiScope.reload()) } : undefined,
+    aiToggle: can(role, 'admin') ? (files, on) => void bulkWithConfirm({ ids: files.map((f) => f.id) }, on ? 'ai_on' : 'ai_off', undefined, () => void reload()).then((done) => { if (done) void reload() }) : undefined,
     selectAll: s.all, setView, setSort,
   }
   function openItemMenu(ev: ReactMouse, e: Entry) {
@@ -607,10 +615,10 @@ export default function Drive({ scope = 'all' }: { scope?: Scope | 'all' }) {
             <button aria-label="Đóng thông báo" onClick={() => setNotice(null)}><X size={15} /></button>
           </div>)}
 
-        {!loc.trash && loc.spaceId !== null && scope === 'business' && <BusinessList spaceId={loc.spaceId} />}
+        {!loc.trash && loc.spaceId !== null && kho === 'business' && <BusinessList spaceId={loc.spaceId} />}
         <div className={clsx('dv-body', previewOn && !loc.trash && 'pv', treeOpen && 'tree-open')}>
           {treeOpen && <div className="dv-tree-dim" onClick={() => setTreeOpen(false)} aria-hidden />}
-          <TreePane spaces={spaces} childrenOf={childrenOf} open={open} loc={loc} dropOn={dnd.dropOn} cut={cutKeys} renaming={renaming} canEdit={writable} scoped={!!apiScope}
+          <TreePane spaces={spaces} childrenOf={childrenOf} open={open} loc={loc} dropOn={dnd.dropOn} cut={cutKeys} renaming={renaming} canEdit={writable} scoped={!!apiScope} aiOff={writable ? aiOffGroup : undefined}
             onToggle={toggle} onExpand={(k) => setOpen((o) => new Set(o).add(k))} onGo={go} onMenu={openTreeMenu}
             dropProps={dnd.dropProps} dragProps={dnd.dragProps} renderRename={(e) => <RenameInput value={e.name} onDone={(v) => commitRename(e, v)} />} />
 
@@ -661,9 +669,9 @@ export default function Drive({ scope = 'all' }: { scope?: Scope | 'all' }) {
           </Modal>)}
         {confirming !== null && <ConfirmDialog id={confirming} onOpenFull={() => { const id = confirming; setConfirming(null); nav(`/items/${id}`) }} onClose={() => { setConfirming(null); void reload() }} />}
         {incoming && uploadSpace && (
-          <UploadHub start={apiScope === 'process' ? undefined : apiScope} files={incoming.files} subPaths={incoming.subPaths} space={uploadSpace} folderId={incoming.target.folderId}
+          <UploadHub start={hubStart} files={incoming.files} subPaths={incoming.subPaths} space={uploadSpace} folderId={incoming.target.folderId}
             onClose={() => { setIncoming(null); void reload() }} />)}
-        {hub && hubSpace && <UploadHub start={apiScope} space={hubSpace} folderId={hub.folderId} onClose={() => { setHub(null); void reload() }} />}
+        {hub && hubSpace && <UploadHub start={hubStart} space={hubSpace} folderId={hub.folderId} onClose={() => { setHub(null); void reload() }} />}
       </div>
     </div>
   )

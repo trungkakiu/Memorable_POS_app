@@ -53,7 +53,7 @@ export function DirectiveDialog({ preset, onClose, onDone }: { preset: Directive
     } catch (e) { setErr(e instanceof ApiError ? e.full : (e as Error).message); setBusy(false) }
   }
   return (
-    <Modal title="Giao chỉ đạo" onClose={onClose} closable={!busy}
+    <Modal title="Giao chỉ đạo" className="adm-ui adm-ceo" onClose={onClose} closable={!busy}
       footer={<>
         <button type="button" className="btn outline" disabled={busy} onClick={onClose}>Hủy</button>
         <button type="button" className="btn" disabled={busy || people.loading} onClick={() => void submit()}>{busy && <Spin />}Giao việc</button>

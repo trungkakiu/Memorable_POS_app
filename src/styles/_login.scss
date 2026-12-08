@@ -1,0 +1,15 @@
+// Trang Đăng nhập: chỉ phần NỀN (bố cục và chữ giữ như bản cũ, xem pages/Login.tsx).
+// Nửa trái: xanh thương hiệu đậm, chuyển sắc rất nhẹ cùng tông, lưới chấm mờ. Nửa phải: nền trung tính có lưới chấm mờ, Tối dịu.
+.tdvn-hero { background: linear-gradient(160deg, #15593d 0%, #0f4631 52%, #0b3826 100%); }
+.tdvn-hero-grid { background-image: radial-gradient(rgba(255, 255, 255, .10) 1px, transparent 1.2px); background-size: 24px 24px; opacity: .8;
+  mask-image: radial-gradient(ellipse 90% 85% at 40% 45%, #000 15%, transparent 85%); -webkit-mask-image: radial-gradient(ellipse 90% 85% at 40% 45%, #000 15%, transparent 85%); }
+.tdvn-orb-gold, .tdvn-orb-warm { display: none; }
+.tdvn-orb-mint { opacity: .28; }
+.tdvn-waves { opacity: .55; }
+
+.tdvn-form-pane { background: radial-gradient(520px 380px at 92% 4%, var(--brand-soft), transparent 72%), var(--surface); }
+.tdvn-form-pane::before { background-image: radial-gradient(var(--line) 1px, transparent 1.2px); background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 85% 85% at 50% 50%, #000 20%, transparent 90%); -webkit-mask-image: radial-gradient(ellipse 85% 85% at 50% 50%, #000 20%, transparent 90%); }
+:root[data-theme='dark'] .tdvn-form-pane { background: radial-gradient(520px 380px at 92% 4%, rgba(var(--shadow-rgb), 0), transparent 72%), radial-gradient(520px 380px at 92% 4%, rgba(58, 127, 80, .10), transparent 72%), var(--surface); }
+:root[data-theme='dark'] .tdvn-form-pane::before { background-image: radial-gradient(rgba(255, 255, 255, .08) 1px, transparent 1.2px); }
+:root[data-theme='dark'] .tdvn-hero { background: linear-gradient(160deg, #124a33 0%, #0d3b29 52%, #092e20 100%); }

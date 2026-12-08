@@ -1,10 +1,14 @@
 // Trung tâm xử lý sự cố (quản lý): số liệu nhanh, danh sách theo trạng thái / mức độ, báo sự cố, chi tiết sự cố với
 // gợi ý quy trình (không dùng AI), làm theo quy trình gắn với sự cố, phân công, đóng sự cố có kết luận, dòng thời gian.
-import { ReactNode, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { AdmEmpty } from '../components/admin/AdmEmpty'
+import { AdmKpiRow } from '../components/admin/AdmKpiRow'
+import TestToggle from '../components/TestToggle'
+import { isTestTitle, useShowTest } from '../lib/testData'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import {
-  AlertTriangle, ArrowRight, BookOpenCheck, CheckCircle2, Clock, FileUp, Flame, Hand, History, ListChecks, Loader2, Play, Plus, RefreshCw, Search, Siren, Timer, UserRound, XCircle, LayoutGrid, List,
+  AlertTriangle, ArrowRight, BookOpenCheck, CheckCircle2, Clock, FileUp, Hand, History, ListChecks, Loader2, Play, Plus, RefreshCw, Search, Siren, UserRound, XCircle, LayoutGrid, List,
 } from 'lucide-react'
 import { ApiError, get, patch, post, useGet } from '../lib/api'
 import { can } from '../lib/permissions'
@@ -13,14 +17,15 @@ import {
   Followup, IncidentDetail, IncidentRow, IncidentStats, IncidentStatus, KnownIncident as KnownData, ROOT_CAUSE_TEXT, ROOT_CAUSES, RootCause, RunbookSuggestion, Severity, SEVERITY_COLOR, SEVERITY_LIST, SEVERITY_TEXT, STATUS_TEXT, STATUS_TONE, ago, fmtMinutes,
 } from '../lib/incident'
 import type { ItemRow } from '../lib/types'
-import IncidentLessons from './IncidentLessons'
+import IncidentLessons, { LessonsAside } from './IncidentLessons'
 import { Empty, Field, FilterButton, Modal, MoreMenu, PageHeader, Pill } from '../components/ui'
 import { ErrorBox, Loading, Pager, useBusy } from '../components/shared'
 import { useAuth } from '../store/auth'
 import { KnownIncident } from '../components/KnownIncident'
 import { toast } from '../store/ui'
+import { friendlyName } from '../lib/friendlyName'
 
-const TABS: { k: '' | IncidentStatus; t: string }[] = [{ k: '', t: 'Tất cả' }, { k: 'open', t: 'Mới báo' }, { k: 'investigating', t: 'Đang xử lý' }, { k: 'resolved', t: 'Đã khắc phục' }, { k: 'declined', t: 'Lưu trữ · Từ chối' }]
+const TABS: { k: '' | IncidentStatus; t: string }[] = [{ k: '', t: 'Tất cả' }, { k: 'open', t: 'Mới báo' }, { k: 'investigating', t: 'Đang xử lý' }, { k: 'resolved', t: 'Đã khắc phục' }, { k: 'declined', t: 'Lưu trữ' }]
 
 // Dòng phụ dưới tên sự cố: mô tả nếu khác tên, không thì nhóm lỗi (bỏ "Chưa phân loại")
 const subLine = (i: IncidentRow) => {
@@ -59,13 +64,15 @@ export default function IncidentCenter() {
   const changeView = (v: 'list' | 'board') => { setView(v); try { localStorage.setItem('inc_view', v) } catch { /* không lưu được thì bỏ qua */ } }
   const board = view === 'board' && !status
   const [report, setReport] = useState(false)
-  const [showStats, setShowStats] = useState(false)
   const [filters, setFilters] = useState(false)
   const openId = Number(sp.get('open')) || null
   const lessons = sp.get('tab') === 'bai-hoc'
   const setPage2 = (on: boolean) => { const n = new URLSearchParams(sp); if (on) n.set('tab', 'bai-hoc'); else n.delete('tab'); setSp(n, { replace: true }) }
-  const stats = useGet<IncidentStats>('/incidents/stats')
-  const { data, loading, error, reload } = useGet<{ incidents: IncidentRow[]; total: number; page: number; pages: number }>('/incidents', { page, limit: 20, status: status || undefined, severity: severity || undefined, q: q.trim() || undefined, mine: mine || undefined })
+  const [showTest, setShowTest] = useShowTest()
+  const stats = useGet<IncidentStats>('/incidents/stats', { include_test: showTest ? 1 : undefined }) // tab "Mới báo" đếm cùng bộ lọc với danh sách
+  const { data: rawData, loading, error, reload } = useGet<{ incidents: IncidentRow[]; total: number; page: number; pages: number }>('/incidents', { page, limit: 20, status: status || undefined, severity: severity || undefined, q: q.trim() || undefined, mine: mine || undefined })
+  const data = useMemo(() => (rawData && !showTest ? { ...rawData, incidents: rawData.incidents.filter((i) => !(i.is_test ?? isTestTitle(i.title))) } : rawData), [rawData, showTest])
+  const nTestHidden = rawData && data ? rawData.incidents.length - data.incidents.length : 0
   type ColData = { incidents: IncidentRow[]; total: number }
   const colQ = { limit: 30, severity: severity || undefined, q: q.trim() || undefined, mine: mine || undefined }
   const colOpen = useGet<ColData>('/incidents', { ...colQ, status: 'open' }, board)
@@ -82,19 +89,17 @@ export default function IncidentCenter() {
   // Quy trình còn nháp: nhân viên không thấy, sự cố không được gợi ý
   const drafts = useGet<{ total: number }>('/items', { type: 'runbook', status: 'draft', limit: 1 })
   const draftCount = manage ? drafts.data?.total || 0 : 0
-  const topGroups = (s?.last_30_days.top_error_groups || []).map((g) => g.name).filter((n) => n && n !== 'Chưa phân loại')
   const mttrNow = s?.last_30_days.mttr_minutes ?? null
   const mttrPrev = s?.previous_30_days?.mttr_minutes ?? null
-  const mttrChange = mttrNow != null && mttrPrev != null && mttrPrev > 0 ? (mttrNow - mttrPrev) / mttrPrev : null
-  const mttrTrend = mttrChange == null ? '' : `${mttrChange <= 0 ? 'Nhanh hơn' : 'Chậm hơn'} ${Math.round(Math.abs(mttrChange) * 100)}% so với 30 ngày trước`
+  const resPrev = s?.previous_30_days?.resolved ?? null
+  const mttrStr = mttrNow == null ? '' : fmtMinutes(mttrNow)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 adm-w-table">
       <PageHeader title="Sự cố" subtitle={lessons ? 'Lỗi nào hay lặp lại và việc sửa quy trình nào còn mở, gom theo nguyên nhân gốc.' : canReport ? 'Báo sự cố, làm theo hướng dẫn xử lý từng bước rồi đóng sự cố.' : 'Theo dõi các sự cố và tiến độ xử lý.'}
         actions={lessons ? undefined : <>
           {canReport && <button className="btn" onClick={() => setReport(true)}><Plus size={16} />Báo sự cố</button>}
           <MoreMenu items={[
-            { label: showStats ? 'Ẩn thống kê' : 'Xem thống kê', icon: <Timer size={15} />, onClick: () => setShowStats(!showStats) },
             { label: view === 'board' ? 'Xem dạng danh sách' : 'Xem dạng bảng công việc', icon: view === 'board' ? <List size={15} /> : <LayoutGrid size={15} />, onClick: () => changeView(view === 'board' ? 'list' : 'board') },
             { label: 'Tải lại', icon: <RefreshCw size={15} />, onClick: refresh },
             { label: 'Nhập hướng dẫn xử lý', icon: <FileUp size={15} />, hidden: !manage, onClick: () => nav('/runbooks/import') },
@@ -111,18 +116,20 @@ export default function IncidentCenter() {
           <AlertTriangle size={18} className="shrink-0" /><span className="flex-1 min-w-[240px]"><b>{draftCount} hướng dẫn xử lý đang ở bản nháp</b>: nhân viên chưa thấy và hệ thống chưa gợi ý được khi có sự cố. Gửi duyệt để đưa vào sử dụng.</span>
           <button className="btn outline sm" onClick={() => nav('/kho-tri-thuc?kho=all&xem=ds&type=runbook&status=draft')}>Xem và gửi duyệt</button>
         </div>)}
-      {showStats && <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <StatCard tone="bad" icon={<Siren size={18} />} label="Mới báo, chưa ai nhận" value={s?.open} onClick={() => { setStatus('open'); setPage(1) }} />
-        <StatCard tone="warn" icon={<Flame size={18} />} label="Đang xử lý" value={s?.investigating} onClick={() => { setStatus('investigating'); setPage(1) }} />
-        <StatCard tone="ok" icon={<CheckCircle2 size={18} />} label="Đã khắc phục (30 ngày)" value={s?.last_30_days.resolved} hint={s ? `${s.last_30_days.with_runbook} có dùng quy trình` : ''} />
-        <StatCard icon={<Timer size={18} />} label="Thời gian khắc phục trung bình (30 ngày)" value={s ? fmtMinutes(s.last_30_days.mttr_minutes) : undefined} hint={[mttrTrend, topGroups.length ? `Hay gặp: ${topGroups.slice(0, 2).join(', ')}` : ''].filter(Boolean).join(' · ')} />
-      </div>}
-
+      <AdmKpiRow loading={!s} items={s ? [
+        { label: 'Đang mở', value: s.open + s.investigating, tone: s.open + s.investigating > 0 ? 'warn' : undefined, sub: `${s.investigating} đang xử lý`, onClick: () => { setStatus(''); setPage(1) } },
+        { label: 'Chưa ai nhận', value: s.open, tone: s.open > 0 ? 'bad' : undefined, sub: s.open > 0 ? 'cần nhận ngay' : 'không tồn', onClick: () => { setStatus('open'); setPage(1) }, active: status === 'open' },
+        { label: 'Đã khắc phục 30 ngày', value: s.last_30_days.resolved, ...(resPrev != null ? { trend: { delta: s.last_30_days.resolved - resPrev, text: 'so 30 ngày trước', goodWhen: 'up' as const } } : { sub: `${s.last_30_days.with_runbook} có dùng quy trình` }), onClick: () => { setStatus('resolved'); setPage(1) }, active: status === 'resolved' },
+        { label: 'Xử lý trung bình', value: mttrStr || '-', ...(mttrNow != null && mttrPrev != null ? { trend: { delta: Math.round(mttrNow - mttrPrev), text: 'phút so 30 ngày trước', goodWhen: 'down' as const } } : { sub: mttrNow == null ? 'chưa có sự cố đóng' : undefined }) },
+      ] : []} />
+      <div className={clsx('p1-main', !board && 'p1-cols')}>
+      <div className="p1-col">
       <div className="card !p-3 flex items-center gap-3 flex-wrap">
         <div className="inc-tabs" role="tablist">
           {TABS.map((t) => <button key={t.k} role="tab" aria-selected={status === t.k} className={clsx(status === t.k && 'on')} onClick={() => { setStatus(t.k); setPage(1) }}>{t.t}{t.k === 'open' && s?.open ? <b>{s.open}</b> : t.k === 'investigating' && s?.investigating ? <b>{s.investigating}</b> : null}</button>)}
         </div>
         <label className="search-box inc-search sm:!w-64 ml-auto"><Search size={17} /><input className="input" value={q} onChange={(e) => { setQ(e.target.value); setPage(1) }} placeholder="Tìm theo tên sự cố…" /></label>
+        <TestToggle show={showTest} onChange={(v) => { setShowTest(v); setPage(1) }} hidden={nTestHidden} />
         <FilterButton open={filters} onToggle={() => setFilters(!filters)} count={(severity ? 1 : 0) + (mine ? 1 : 0)} />
         {filters && <div className="w-full flex items-center gap-4 flex-wrap">
           <select className="select !w-auto" value={severity} onChange={(e) => { setSeverity(e.target.value); setPage(1) }} aria-label="Lọc mức độ"><option value="">Mọi mức độ</option>{SEVERITY_LIST.map((x) => <option key={x} value={x}>{SEVERITY_TEXT[x]}</option>)}</select>
@@ -134,7 +141,12 @@ export default function IncidentCenter() {
       {board && <IncidentBoard cols={[['open', colOpen], ['investigating', colInv], ['resolved', colRes]]} manage={manage} onOpen={openDetail} onMove={(id, to) => void moveTo(id, to)} />}
       {/* Đang tải / trống: một dòng riêng, không đặt trong bảng (bảng cuộn ngang trên điện thoại làm cắt chữ) */}
       {!board && loading && !data && <Loading />}
-      {!board && data && data.incidents.length === 0 && <div className="card"><Empty text={status || severity || q || mine ? 'Không có sự cố khớp bộ lọc' : 'Chưa có sự cố nào. Tuyệt vời!'} icon={<Siren size={42} strokeWidth={1.4} />} /></div>}
+      {!board && data && data.incidents.length === 0 && (status || severity || q || mine
+        ? <div className="card"><Empty text="Không có sự cố khớp bộ lọc" icon={<Siren size={42} strokeWidth={1.4} />} /></div>
+        : <AdmEmpty icon={<Siren />} title="Không có sự cố mới" hint="Sự cố được báo sẽ hiện ở đây để nhận và xử lý theo hướng dẫn."
+            stats={[{ value: s?.last_30_days.resolved ?? '', label: 'đã khắc phục 30 ngày' }, { value: s && s.resolved > 0 ? s.resolved : '', label: 'đã khắc phục tổng cộng' }, { value: mttrNow != null ? (mttrNow < 60 ? `${mttrNow} phút` : `${Math.round(mttrNow / 60)} giờ`) : '', label: 'xử lý trung bình' }]}
+            action={canReport ? { label: 'Báo sự cố', icon: <Plus size={15} />, onClick: () => setReport(true) } : undefined}
+            hiddenTest={nTestHidden} onShowTest={() => setShowTest(true)} />)}
       {!board && !!data?.incidents.length && <div className="tbl-wrap ls-table"><table className="tbl inc-tbl"><thead><tr><th>Sự cố</th><th>Mức độ</th><th>Trạng thái</th><th>Hệ thống</th><th>Người báo / xử lý</th><th>Phát hiện</th><th className="num" title="Thời gian từ lúc phát hiện đến lúc khắc phục">Khắc phục</th></tr></thead><tbody>
         {data.incidents.map((i) => (
           <tr key={i.id} className="clickable" onClick={() => openDetail(i.id)}>
@@ -142,7 +154,7 @@ export default function IncidentCenter() {
             <td><SeverityDot s={i.severity} label /></td>
             <td><Pill sm tone={STATUS_TONE[i.status]}>{STATUS_TEXT[i.status]}</Pill></td>
             <td><div className="max-w-[130px] truncate" title={i.system}>{i.system}</div></td>
-            <td className="text-xs"><div>{i.reporter?.name || '—'}</div><div className="text-muted">{i.assignee ? `→ ${i.assignee.name}` : 'Chưa ai nhận'}</div></td>
+            <td className="text-xs"><div>{friendlyName(i.reporter?.name) || '—'}</div><div className="text-muted">{i.assignee ? `→ ${friendlyName(i.assignee.name)}` : 'Chưa ai nhận'}</div></td>
             <td className="whitespace-nowrap text-xs" title={dt(i.detected_at)}>{ago(i.detected_at)}</td>
             <td className="num font-bold whitespace-nowrap">{i.resolved_at ? fmtMinutes(i.mttr_minutes) : <span className="text-muted font-normal text-xs" title="Chưa khắc phục">mở {fmtMinutes((Date.now() - new Date(i.detected_at).getTime()) / 60000)}</span>}</td>
           </tr>))}
@@ -152,10 +164,13 @@ export default function IncidentCenter() {
         <button key={i.id} type="button" className="ls-card" onClick={() => openDetail(i.id)}>
           <span className="ls-card-top"><span className="ls-card-title">{i.title}</span><Pill sm tone={STATUS_TONE[i.status]}>{STATUS_TEXT[i.status]}</Pill></span>
           <span className="ls-card-meta inc-card-meta"><SeverityDot s={i.severity} label />{i.system ? <span>· {i.system}</span> : null}</span>
-          <span className="ls-card-meta">{i.assignee ? `${i.assignee.name} đang xử lý` : 'Chưa ai nhận'} · {i.resolved_at ? `khắc phục sau ${fmtMinutes(i.mttr_minutes)}` : `phát hiện ${ago(i.detected_at)}`}</span>
+          <span className="ls-card-meta">{i.assignee ? `${friendlyName(i.assignee.name)} đang xử lý` : 'Chưa ai nhận'} · {i.resolved_at ? `khắc phục sau ${fmtMinutes(i.mttr_minutes)}` : `phát hiện ${ago(i.detected_at)}`}</span>
         </button>))}
       </div>}
       {!board && data && <Pager page={data.page} pages={data.pages} total={data.total} onPage={setPage} />}
+      </div>
+      {!board && <LessonsAside onMore={() => setPage2(true)} />}
+      </div>
       </>}
 
       {report && <ReportIncident manage={manage} onClose={() => setReport(false)} onDone={(id) => { setReport(false); refresh(); openDetail(id) }} />}
@@ -174,7 +189,7 @@ function IncidentBoard({ cols, manage, onOpen, onMove }: {
       {cols.map(([k, col]) => {
         const canDrop = manage && k !== 'resolved'
         return (
-          <div key={k} className={clsx('card !p-2.5 flex flex-col gap-2 min-h-[180px]', over === k && 'ring-2 ring-violet-300')}
+          <div key={k} className={clsx('card !p-2.5 flex flex-col gap-2 min-h-[180px]', over === k && 'ring-2 ring-brand-300')}
             onDragOver={(e) => { if (canDrop) { e.preventDefault(); setOver(k) } }}
             onDragLeave={() => setOver((o) => (o === k ? null : o))}
             onDrop={(e) => { e.preventDefault(); setOver(null); const id = Number(e.dataTransfer.getData('text/plain')); if (canDrop && id) onMove(id, k) }}>
@@ -183,24 +198,16 @@ function IncidentBoard({ cols, manage, onOpen, onMove }: {
             {col.data && col.data.incidents.length === 0 && <div className="text-xs text-muted px-1 py-4 text-center">Không có sự cố</div>}
             {col.data?.incidents.map((i) => (
               <div key={i.id} draggable={manage && i.status !== 'resolved'} onDragStart={(e) => e.dataTransfer.setData('text/plain', String(i.id))} onClick={() => onOpen(i.id)}
-                className="rounded-lg border border-gray-200 bg-white p-2.5 cursor-pointer hover:shadow-sm flex flex-col gap-1.5">
+                className="rounded-lg border border-gray-200 bg-card p-2.5 cursor-pointer hover:shadow-sm flex flex-col gap-1.5">
                 <div className="font-bold text-sm leading-snug line-clamp-2">{i.title}</div>
                 {i.repeat && <div><RepeatTag i={i} /></div>}
                 <div className="flex items-center gap-2 flex-wrap text-xs"><SeverityDot s={i.severity} label /><span className="text-muted truncate max-w-[150px]">{i.system}</span></div>
-                <div className="text-xs text-muted flex justify-between gap-2"><span className="truncate">{i.assignee ? `→ ${i.assignee.name}` : 'Chưa ai nhận'}</span><span className="shrink-0">{ago(i.detected_at)}</span></div>
+                <div className="text-xs text-muted flex justify-between gap-2"><span className="truncate">{i.assignee ? `→ ${friendlyName(i.assignee.name)}` : 'Chưa ai nhận'}</span><span className="shrink-0">{ago(i.detected_at)}</span></div>
               </div>))}
             {col.data && col.data.total > col.data.incidents.length && <div className="text-xs text-muted text-center">Hiện {col.data.incidents.length}/{col.data.total}. Lọc hoặc đổi sang dạng danh sách để xem thêm.</div>}
           </div>)
       })}
     </div>)
-}
-
-function StatCard({ icon, label, value, hint, tone, onClick }: { icon: ReactNode; label: string; value?: number | string; hint?: string; tone?: 'bad' | 'warn' | 'ok'; onClick?: () => void }) {
-  return (
-    <button type="button" className={clsx('inc-stat', tone, onClick && 'click')} onClick={onClick} disabled={!onClick}>
-      <span className="ic">{icon}</span>
-      <span className="min-w-0"><span className="v">{value ?? <Loader2 size={18} className="animate-spin" />}</span><span className="l">{label}</span>{hint && <span className="h">{hint}</span>}</span>
-    </button>)
 }
 
 /** Báo sự cố (người quản lý ghi thêm được nhóm lỗi, thời điểm phát hiện) */
@@ -242,7 +249,7 @@ export function ReportIncident({ manage, onClose, onDone }: { manage: boolean; o
       {sugg.length > 0 && (
         <div className="inc-hint mt-4">
           <div className="font-bold text-sm flex items-center gap-2"><BookOpenCheck size={16} />Có sẵn hướng dẫn xử lý có thể dùng:</div>
-          {sugg.map((s) => <div key={s.id} className="text-sm flex items-center gap-2"><ArrowRight size={13} className="text-brand-600 shrink-0" /><span className="truncate">{s.title}</span><span className="text-muted text-xs shrink-0">{s.steps} bước</span></div>)}
+          {sugg.map((s) => <div key={s.id} className="text-sm flex items-center gap-2"><ArrowRight size={13} className="text-brand-fg shrink-0" /><span className="truncate">{s.title}</span><span className="text-muted text-xs shrink-0">{s.steps} bước</span></div>)}
           <div className="text-xs text-muted">Ghi nhận sự cố xong, mở sự cố để bắt đầu làm theo quy trình.</div>
         </div>)}
     </Modal>)
@@ -317,7 +324,7 @@ function IncidentDrawer({ id, manage, canReport, meId, onClose, onChanged }: { i
               {d.description && d.description.trim() !== d.title.trim() && <p className="mt-1.5 mb-0 text-[13.5px] text-ink-2 whitespace-pre-wrap leading-relaxed">{d.description}</p>}
               <div className="text-xs text-muted mt-2 flex gap-x-4 gap-y-1 flex-wrap">
                 <span><Clock size={12} className="inline -mt-0.5 mr-1" />Phát hiện {dt(d.detected_at)} ({ago(d.detected_at)})</span>
-                <span><UserRound size={12} className="inline -mt-0.5 mr-1" />Báo bởi {d.reporter?.name || '—'}</span>
+                <span><UserRound size={12} className="inline -mt-0.5 mr-1" />Báo bởi {friendlyName(d.reporter?.name) || '—'}</span>
                 {d.resolved_at && <span><CheckCircle2 size={12} className="inline -mt-0.5 mr-1" />Khắc phục sau {fmtMinutes(d.mttr_minutes)}</span>}
               </div>
             </div>
@@ -333,7 +340,7 @@ function IncidentDrawer({ id, manage, canReport, meId, onClose, onChanged }: { i
                 <label className="flex items-center gap-1.5 text-xs text-muted ml-auto">Giao cho
                   <select className="select !w-auto !py-1.5 !text-[13px]" value={d.assignee_id ?? ''} disabled={busy || resolved} onChange={(e) => { const v = Number(e.target.value); const who = people.find((p) => p.id === v)?.name; void update({ assignee_id: v, status: d.status === 'open' ? 'investigating' : undefined }, `Đã giao cho ${who || 'người phụ trách'}`) }} aria-label="Giao cho">
                     <option value="" disabled>Chưa ai nhận</option>
-                    {d.assignee && !people.some((p) => p.id === d.assignee_id) && <option value={d.assignee_id ?? ''}>{d.assignee.name}</option>}
+                    {d.assignee && !people.some((p) => p.id === d.assignee_id) && <option value={d.assignee_id ?? ''}>{friendlyName(d.assignee.name)}</option>}
                     {people.map((p) => <option key={p.id} value={p.id}>{p.id === meId ? `${p.name} (tôi)` : p.name}</option>)}
                   </select></label>
               </div>)}
@@ -370,7 +377,7 @@ function IncidentDrawer({ id, manage, canReport, meId, onClose, onChanged }: { i
               <section>
                 <h3 className="inc-h"><BookOpenCheck size={16} />Hướng dẫn xử lý gợi ý</h3>
                 {sugg === null && <Loading text="" />}
-                {sugg && sugg.length === 0 && <div className="inc-empty">Chưa có quy trình phù hợp. {manage && <button className="text-brand-700 font-bold bg-transparent border-0 p-0 cursor-pointer underline" onClick={() => nav('/runbooks/import')}>Nhập hướng dẫn xử lý</button>}</div>}
+                {sugg && sugg.length === 0 && <div className="inc-empty">Chưa có quy trình phù hợp. {manage && <button className="text-brand-fg-strong font-bold bg-transparent border-0 p-0 cursor-pointer underline" onClick={() => nav('/runbooks/import')}>Nhập hướng dẫn xử lý</button>}</div>}
                 <div className="flex flex-col gap-2">
                   {sugg?.map((s) => (
                     <div key={s.id} className={clsx('inc-rb', d.runbook_id === s.id && 'on')}>

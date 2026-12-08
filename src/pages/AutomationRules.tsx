@@ -13,6 +13,9 @@ import { ago, usd } from '../lib/agentsCenter'
 import type { Space } from '../lib/types'
 import { confirmDialog, toast } from '../store/ui'
 import { Empty, Field, Modal, PageHeader, Pill } from '../components/ui'
+import AdmEmpty from '../components/admin/AdmEmpty'
+import AdmKpiRow from '../components/admin/AdmKpiRow'
+import AdmExamples from '../components/admin/AdmExamples'
 import { ErrorBox, Loading } from '../components/shared'
 import ItemPick from '../components/ItemPick'
 
@@ -222,11 +225,33 @@ export default function AutomationRules() {
   const load = useCallback(async () => { try { setData(await loadRules()); setErr(null) } catch (e) { setErr(automationError(e)) } }, [])
   useEffect(() => { void load(); get<Space[]>('/spaces').then(setSpaces).catch(() => {}) }, [load])
   return (
-    <div className="ac-page">
+    <div className="ac-page adm-w-table">
       <PageHeader title="Quy tắc tự động" subtitle="Đặt sẵn: khi có việc xảy ra hoặc đến giờ thì hệ thống tự báo đúng người, hoặc nhờ trợ lý chuyên trách đọc giúp. Mỗi quy tắc có hạn mức chi phí AI riêng."
         actions={<><Link className="btn outline" to="/tro-ly-chuyen-trach"><Bot size={15} />Trợ lý chuyên trách</Link><button className="btn" onClick={() => setForm('new')}><Plus size={15} />Thêm quy tắc</button></>} />
+      {data && data.rules.length > 0 && (() => {
+        const rs = data.rules
+        const failed = rs.filter((r) => r.last_run?.status === 'failed').length
+        const spent = rs.reduce((n, r) => n + (r.spent_month_usd || 0), 0)
+        const budget = rs.filter((r) => r.action_type === 'agent_summary').reduce((n, r) => n + (r.monthly_budget_usd || 0), 0)
+        return <AdmKpiRow items={[
+          { label: 'Quy tắc', value: rs.length, sub: `tối đa ${data.limits.max_rules}` },
+          { label: 'Đang bật', value: rs.filter((r) => r.enabled).length, tone: 'good' },
+          { label: 'Lần chạy gần nhất lỗi', value: failed, tone: failed ? 'bad' : undefined },
+          { label: 'Chi phí AI tháng', value: usd(spent), sub: budget ? `hạn mức ${usd(budget)}` : 'chưa dùng AI', tone: rs.some((r) => r.budget_reached) ? 'warn' : undefined },
+        ]} />
+      })()}
       {err && !data ? <ErrorBox error={err} onRetry={() => void load()} /> : !data ? <Loading /> : !data.rules.length
-        ? <Empty text="Chưa có quy tắc nào. Thử tạo quy tắc báo cho kiểm duyệt viên khi có tài liệu mới được xuất bản." icon={<Zap size={34} strokeWidth={1.5} />} />
+        ? <>
+          <AdmEmpty icon={<Zap />} title="Chưa có quy tắc tự động nào"
+            hint="Quy tắc dạng “khi có việc xảy ra thì báo đúng người”, hoặc nhờ trợ lý chuyên trách đọc giúp; mỗi quy tắc có hạn mức chi phí AI riêng."
+            stats={[...(data.agents.length ? [{ value: data.agents.length, label: 'trợ lý có thể nhờ' }] : []), { value: data.limits.max_rules, label: 'quy tắc tối đa' }]}
+            action={{ label: 'Thêm quy tắc đầu tiên', icon: <Plus size={15} />, onClick: () => setForm('new') }} />
+          <AdmExamples items={[
+            { label: 'Có tài liệu mới được xuất bản', text: 'thì báo cho kiểm duyệt viên của lĩnh vực.' },
+            { label: 'Có tài liệu mới tải lên', text: 'thì báo cho người phụ trách duyệt.' },
+            { label: 'Thứ Hai hằng tuần', text: 'nhờ trợ lý đọc tài liệu mới trong tuần rồi gửi bản tóm tắt.' },
+          ]} />
+        </>
         : <ul className="ac-grid">{data.rules.map((r) => <RuleCard key={r.id} r={r} onEdit={() => setForm(r)} onChanged={() => void load()} />)}</ul>}
       {form && data && <RuleForm initial={form === 'new' ? null : form} data={data} spaces={spaces} onClose={() => setForm(null)} onSaved={() => { setForm(null); void load() }} />}
     </div>)

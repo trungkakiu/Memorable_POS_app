@@ -83,7 +83,7 @@ export function SubmissionList({ items, reader, max }: { items: Submission[]; re
     <div className="flex flex-col gap-2.5" data-testid="submission-list">
       {list.map((s) => (
         <button key={s.id} type="button" onClick={() => nav(`/items/${s.id}`)}
-          className={clsx('text-left w-full flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 border rounded-xl p-3.5 bg-white cursor-pointer font-[inherit]', s.state === 'returned' ? 'border-red-300 hover:border-red-500' : 'border-line hover:border-brand-500', reader && 'text-[1.02em]')}>
+          className={clsx('text-left w-full flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 border rounded-xl p-3.5 bg-card cursor-pointer font-[inherit]', s.state === 'returned' ? 'border-red-300 hover:border-red-500' : 'border-line hover:border-brand-500', reader && 'text-[1.02em]')}>
           <span className="flex-1 min-w-0">
             <span className="block font-extrabold leading-snug break-words">{s.title}</span>
             {s.state === 'returned' && <span className="block text-[0.9em] text-red-800 mt-1 break-words">{plainReason(s.reason) || 'Người duyệt không ghi lý do.'}{s.rejected_by?.name ? ` (${s.rejected_by.name})` : ''}</span>}

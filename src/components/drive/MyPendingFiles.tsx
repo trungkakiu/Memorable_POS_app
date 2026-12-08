@@ -1,5 +1,6 @@
 // Tệp người dùng đã tải lên và còn chờ họ xác nhận. Không có tệp hoặc lỗi tải thì không hiện gì.
 // Có thể tích nhiều tệp, chọn một lĩnh vực chung rồi "Xác nhận & gửi duyệt" một lượt (không gọi AI).
+import { usePublishUi } from '../../lib/publish'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { CheckCircle2, ChevronRight, FileText, Loader2 } from 'lucide-react'
@@ -20,9 +21,11 @@ const NOTE: Partial<Record<FileState, { text: string; tone: string }>> = {
   unreadable: { text: 'Chưa đọc được', tone: 'warn' },
   error: { text: 'Đọc bị lỗi', tone: 'bad' },
 }
+const SHOW_FIRST = 6
 const pickable = (f: MineRow) => f.state !== 'reading' // tệp đang được đọc thì chờ xong mới xác nhận được
 
 export default function MyPendingFiles() {
+  const pub = usePublishUi()
   const nav = useNavigate()
   const writable = can(useAuth((s) => s.user?.role), 'upload')
   const spaces = useAuth((s) => s.spaces)
@@ -31,6 +34,7 @@ export default function MyPendingFiles() {
   const [sel, setSel] = useState<Set<number>>(new Set())
   const [spaceId, setSpaceId] = useState<number | ''>('')
   const [busy, setBusy] = useState(false)
+  const [all, setAll] = useState(false) // mặc định chỉ hiện 6 tệp đầu để trang chủ không dài hàng chục dòng
   const [result, setResult] = useState<(BatchResult & { names: Record<number, string> }) | null>(null)
   const seq = useRef(0)
   const load = useCallback(async () => {
@@ -71,7 +75,7 @@ export default function MyPendingFiles() {
     setBusy(true)
     try {
       const names = Object.fromEntries(files.map((f) => [f.id, f.title || f.filename || `Tệp ${f.id}`]))
-      const r = await post<BatchResult>('/drive/files/confirm-batch', { ids: [...sel].slice(0, 50), space_id: spaceId, submit: true })
+      const r = await post<BatchResult>('/drive/files/confirm-batch', { ids: [...sel].slice(0, 50), space_id: spaceId, submit: true, ...pub.extra })
       setResult({ ...r, names })
       setSel(new Set())
       window.dispatchEvent(new Event(DRIVE_CHANGED))
@@ -103,7 +107,7 @@ export default function MyPendingFiles() {
     <section className="dv-mine">
       {files.length > 0 && <>
         <h2 className="dv-mine-h">Tệp chờ xác nhận của bạn</h2>
-        <p className="dv-mine-warn">Chưa xác nhận nên chưa tìm thấy được. Xác nhận xong và được duyệt, mọi người mới tìm thấy.</p>
+        {/* bỏ dòng mô tả nhỏ (21/11/2026) */}
         <div className="dv-mine-bar">
           <label className="dv-mine-all"><input type="checkbox" checked={allOn} disabled={!selectable.length || busy} onChange={toggleAll} /><span>Chọn tất cả</span></label>
           {sel.size > 0 && <>
@@ -111,14 +115,15 @@ export default function MyPendingFiles() {
               <option value="">Chọn lĩnh vực chung</option>
               {spaces.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
+            {pub.tick}
             <button type="button" className="btn" disabled={busy || spaceId === ''} onClick={() => void confirmBatch()}>
-              {busy ? <Loader2 size={16} className="animate-spin" /> : null}Xác nhận & gửi duyệt ({sel.size})
+              {busy ? <Loader2 size={16} className="animate-spin" /> : null}{pub.admin ? 'Đăng' : 'Xác nhận'} đã chọn ({sel.size})
             </button>
             {spaceId === '' && <span className="dv-mine-hint" role="status">Chọn lĩnh vực để tiếp tục</span>}
           </>}
         </div>
         <div className="dv-mine-list">
-          {files.map((f) => {
+          {(all ? files : files.slice(0, SHOW_FIRST)).map((f) => {
             const note = NOTE[f.state]!
             return (
               <div key={f.id} className="dv-mine-row">
@@ -127,12 +132,15 @@ export default function MyPendingFiles() {
                 </label>
                 <button type="button" onClick={() => setOpening(f.id)}>
                   <FileText className="dv-mine-ico" aria-hidden />
-                  <span className="dv-mine-t" title={f.filename || f.title}>{f.title || f.filename}</span>
-                  <span className={`dv-state ${note.tone}`}>{note.text}</span>
+                  <span className="dv-mine-main">
+                    <span className="dv-mine-t" title={f.filename || f.title}>{f.title || f.filename}</span>
+                    <span className={`dv-state ${note.tone}`}>{note.text}</span>
+                  </span>
                   <ChevronRight className="dv-mine-go" aria-hidden />
                 </button>
               </div>)
           })}
+          {files.length > SHOW_FIRST && <button type="button" className="btn outline sm dv-mine-more" onClick={() => setAll((v) => !v)}>{all ? 'Thu gọn danh sách' : `Xem thêm ${files.length - SHOW_FIRST} tệp`}</button>}
         </div>
       </>}
       {opening !== null && <ConfirmDialog id={opening} plain onOpenFull={() => { const id = opening; setOpening(null); nav(`/items/${id}`) }} onClose={() => { setOpening(null); void load() }} />}

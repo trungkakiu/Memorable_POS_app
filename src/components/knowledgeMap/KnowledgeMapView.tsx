@@ -16,6 +16,7 @@ import ModulePanel, { RelatedList, type MModule, type ModuleData } from './Modul
 import ZoneList from './ZoneList'
 import { ColPanel, Crumbs, CrumbPick, HelpLegend, LinksMenu, MoreMenu, type PickItem } from './ZoneControls'
 import { ALL_KINDS, buildZoneModel, colKey, layoutZones, noColId, STRONG_KINDS, zoneStats, type Nav } from './zoneModel'
+import { friendlyName } from '../../lib/friendlyName'
 
 const Scene3D = lazy(() => import('./Scene3D'))
 
@@ -450,7 +451,7 @@ function Legend({ collapsed, modules, links }: { collapsed: number; modules: boo
   return (
     <div className="km-legend">
       <ul>
-        <li>{dot('#8b7bd8')}{modules ? 'Một chấm là một module (phần kiến thức tách từ tài liệu)' : 'Một chấm là một tài liệu'}</li>
+        <li>{dot('#41985b')}{modules ? 'Một chấm là một module (phần kiến thức tách từ tài liệu)' : 'Một chấm là một tài liệu'}</li>
         {modules && links && <li><i className="line" />Đường nối là liên kết giữa hai module (bước kế tiếp, nhắc tới, cùng đối tượng, gần giống); càng đậm càng chặt</li>}
         {!modules && <li>{dot(C.spaceRisk)}Nhóm phụ thuộc một người (một người giữ từ 70% tài liệu)</li>}
         {collapsed > 0 && <li><i className="ring" />Nhóm đã gom, bấm để mở</li>}
@@ -583,7 +584,7 @@ function SidePanel({ graph, docTitle, node, nodeKey, demo, onClose, onPick, onEx
             {s.top_holder && <><dt>Giữ nhiều nhất</dt><dd>{s.top_holder.name || 'Người dùng'} ({pct(s.top_holder_share)})</dd></>}
             <dt>Quá hạn kiểm tra lại</dt><dd>{n0(s.overdue)}</dd>
             <dt>Lượt xem {graph.thresholds.view_days} ngày</dt><dd>{n0(s.views)}</dd>
-            {s.owner && <><dt>Phụ trách lĩnh vực</dt><dd>{s.owner.name || 'Người dùng'}</dd></>}
+            {s.owner && <><dt>Phụ trách lĩnh vực</dt><dd>{friendlyName(s.owner.name) || 'Người dùng'}</dd></>}
           </dl>)}
         <div className="km-btns">
           {node?.kind === 'cluster' && <button className="btn primary" onClick={() => onExpand(s.id)}>Mở cụm</button>}

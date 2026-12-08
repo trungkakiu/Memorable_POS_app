@@ -21,7 +21,7 @@ export function ScopeChanger({ itemId, scope, onDone }: { itemId: number; scope:
   return (
     <span className="inline-flex items-center gap-2 flex-wrap">
       <span>{label}</span>
-      {canChange && <button type="button" className="text-brand-700 font-semibold text-xs underline min-h-[44px] -my-3 px-1" onClick={() => { setNext(isScope(scope) ? scope : 'document'); setOpen(true) }}>Đổi</button>}
+      {canChange && <button type="button" className="text-brand-fg-strong font-semibold text-xs underline min-h-[44px] -my-3 px-1" onClick={() => { setNext(isScope(scope) ? scope : 'document'); setOpen(true) }}>Đổi</button>}
       {open && (
         <Modal title="Đổi kho tổng của tài liệu" size="sm" onClose={() => setOpen(false)}
           footer={<><button className="btn outline" onClick={() => setOpen(false)}>Hủy</button><button className="btn" disabled={busy || next === scope} onClick={() => void save()}>Xác nhận đổi</button></>}>

@@ -1,0 +1,88 @@
+// Màu nhấn của khung quản trị (Admin, Giám đốc): thay tông tím bằng 1 trong 2 phương án. Layout gắn lớp lên <html>:
+//   html.adm-skin           phương án A (mặc định): xanh lá đậm kiểu trà/dược liệu
+//   html.adm-skin.adm-skin-b  phương án B: xám than trung tính
+// Đổi mặc định: lib/admSkin.ts (ADM_SKIN). Xanh/đỏ/cam chỉ dùng cho trạng thái. Người đọc/công nhân không có lớp này nên giữ tím.
+@use "tokens" as *;
+
+html.adm-skin {
+  --ac: var(--brand); --ac-dark: var(--brand-dark); --ac-soft: var(--brand-soft); --ac-tint: var(--brand-tint); --ac-line: var(--brand-line); --series-0: var(--brand); --ac-fg: var(--brand-fg); --ac-fg-strong: var(--brand-fg-strong);
+  &.adm-skin-b { --ac: #374151; --ac-dark: #1f2937; --ac-soft: #f1f3f5; --ac-tint: #f8f9fa; --ac-line: #d1d5db; --series-0: #374151; }
+
+  // ---------- Khung: header ----------
+  .app-header { box-shadow: none; border-bottom-color: var(--bd-ced3dc); }
+  .brand .logo { background: var(--ac-dark); box-shadow: none; }
+  .brand .t1 { color: var(--ac-fg-strong); font-weight: 800; }
+  .user-chip { background: var(--ac-tint); border-color: var(--bd-ced3dc);
+    .av { background: var(--ac-dark); } }
+  .hdr-search { background: var(--ac-tint); border-color: var(--bd-ced3dc); }
+  .icon-btn:hover { background: var(--ac-soft); color: var(--ac-fg-strong); }
+  .app-header .nt-wrap > .icon-btn .dot { background: var(--ac-dark); }
+  .chat-fab { background: var(--ac-dark); }
+
+  // ---------- Khung: thanh bên ----------
+  .sidebar { border-right-color: var(--bd-ced3dc); }
+  .sb-item:hover:not(.on) { background: var(--ac-tint); .sb-ico { color: var(--ac-fg-strong); } }
+  .sb-item.on { background: var(--ac-soft); color: var(--ac-fg-strong); font-weight: 600;
+    .sb-ico { color: var(--ac-fg-strong); }
+    &::before { background: var(--ac-dark); } }
+  .sb-bdg { background: var(--ac-soft); color: var(--ac-fg-strong); font-weight: 600; &.bad { background: $danger; color: #fff; } }
+  .sb-item:focus-visible, :focus-visible { outline-color: var(--ac); }
+
+  // ---------- Nội dung quản trị (.adm-ui) ----------
+  .adm-ui {
+    a:focus-visible, button:focus-visible, input:focus-visible { outline-color: var(--ac); }
+    .btn { background: var(--ac-dark); }
+    .btn.outline { background: var(--card); color: var(--ac-fg-strong); border-color: var(--bd-ced3dc); &:hover:not(:disabled) { background: var(--ac-soft); border-color: var(--ac); } }
+    .btn.ghost { color: var(--ac-fg-strong); &:hover:not(:disabled) { background: var(--ac-soft); } }
+    .btn.danger { background: $danger; }
+    .ov-link, .ov-budget-none a, .sw-t a, .ceo-foot a, .sys-line .ov-link { color: var(--ac-fg-strong) !important; }
+    .ceo-a:hover, .hb-list a:hover .hb-t, .hb-q a:hover span { color: var(--ac-fg-strong); }
+    .ov-ask:focus-within { border-color: var(--ac); }
+    .ov-ask button { background: var(--ac-dark); &:hover { background: var(--ac); } }
+    .ov-ask > svg { color: var(--ac-fg-strong); }
+    .ov-period button.on { color: var(--ac-fg-strong); }
+    .ov-refresh:hover:not(:disabled) { border-color: var(--ac); color: var(--ac-fg-strong); }
+    .ov-tile:hover, .hb-cell:is(a):hover, .up-row-btn:hover, .ov-extra-t:hover, .fx-go:hover, .up-row-btn.drop { border-color: var(--ac); background: var(--card); }
+    .ov-tile-ic, .up-row-ico { color: var(--ac-fg-strong); }
+    .ov-tile-ic { background: transparent; }
+    .up-row-ico { background: transparent; }
+    .up-row-btn.soon .up-row-ico { color: $muted; }
+    .fx-ic, .up-row-go { color: var(--ac-fg-strong); }
+    .hm-todo a:hover, .ov-rows a:hover, .ov-gaps a:hover, .dv-mine-row > button:hover, .dv-mine-list > button:hover { background: var(--ac-tint); }
+    .ov-meter i:not(.warn):not(.bad), .ceo-bar.brand i { background: var(--ac); }
+    .ov-meter { background: var(--bg-e1e4ea); }
+    .bg-brand-500 { background: var(--ac); }
+    .text-brand-700 { color: var(--ac-fg-strong); }
+    .pill { background: var(--ac-dark); color: #fff; }
+    .pill.soft, .ov-av, .hb-tag, .ceo-tag.brand { background: var(--ac-soft); color: var(--ac-fg-strong); }
+    .pill.ok { background: var(--bg-e3f3ea); color: var(--fg-0b6b36); }
+    .pill.warn { background: var(--bg-fdf0d9); color: var(--fg-8a4a09); }
+    .pill.bad { background: var(--bg-fde8e6); color: var(--fg-a8201a); }
+    .pill.gray { background: var(--bg-eceef2); color: var(--fg-3b4254); }
+    .hb-cell { background: var(--bg-f7f8fa); border-color: var(--bd-e1e4ea); }
+    .ceo-def, .ceo-formula, .ceo-mini { background: var(--ac-tint); }
+    .dp-more, .dp-row:hover { color: var(--ac-fg-strong); }
+    .dv-mine-all input, .dv-mine-ck input, input[type=checkbox] { accent-color: var(--ac-dark); }
+    .fx-tabs button.on { color: var(--ac-fg-strong); }
+  }
+}
+
+// Hộp thoại và menu mở ra ngoài khung (portal) cũng cùng màu
+html.adm-skin .more-menu button:hover:not(:disabled), html.adm-skin .more-menu button.on { background: var(--ac-soft); }
+html.adm-skin .modal .btn:not(.outline):not(.ghost):not(.danger) { background: var(--ac-dark); }
+html.adm-skin .modal .btn.outline { color: var(--ac-fg-strong); border-color: var(--bd-ced3dc); }
+
+// ===================================================================== v4: lỗi chung khung quản trị
+// Thanh cuộn trung tính (hết tím) cho cả sidebar, thân trang, hộp thoại trong phạm vi quản trị
+html.adm-skin, html.adm-skin * { scrollbar-color: #c3c9d3 transparent; }
+html.adm-skin ::-webkit-scrollbar-thumb { background: #c3c9d3; border-radius: 4px; }
+html.adm-skin ::-webkit-scrollbar-thumb:hover { background: #9aa3b2; }
+// Sidebar: mục gọn hơn + đệm đáy để mục cuối không bị cắt nửa dòng khi cuộn
+html.adm-skin .sb-nav { padding-bottom: 24px; scroll-padding-bottom: 24px; }
+html.adm-skin .sb-item { min-height: 36px; }
+html.adm-skin .sb-group + .sb-group { margin-top: 12px; }
+// Nút trợ lý nổi: ẩn ở giao diện quản trị (hay che nút, số cuối bảng); lối vào chuyển lên thanh đầu trang (.hdr-ai) và Ctrl+J
+html.adm-skin .chat-fab { display: none; }
+html.adm-skin .hdr-ai { display: grid; color: var(--ac-fg-strong); &:hover { background: var(--ac-soft); }
+  &[aria-pressed="true"] { background: var(--ac-soft); }
+  .dot { top: -2px; right: -4px; background: var(--ac-dark); } }

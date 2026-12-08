@@ -7,6 +7,7 @@ import SopRunner from './SopRunner'
 import SopView, { SOP_TABS } from './SopView'
 import type { SopTab } from './SopView'
 import { sopFromApi } from './sopModel'
+import { friendlyName } from '../../lib/friendlyName'
 
 const remembered = (field: boolean): SopTab => {
   const t = loadView<SopTab>('sopTab')
@@ -29,7 +30,7 @@ export default function SopReader({ item, field, autoRun, startAt, openFlow }: {
         {SOP_TABS.map((t) => <button key={t.v} role="tab" aria-selected={tab === t.v} className={clsx(tab === t.v && 'on')} onClick={() => pick(t.v)}>{t.l}</button>)}
       </div>
       <SopView tab={tab} detail={detail} onTab={pick}
-        meta={{ title: item.title, version: item.version?.number, effective: item.effective_date, owner: item.owner?.name, official: item.is_official, requireAck: item.require_ack }} />
+        meta={{ title: item.title, version: item.version?.number, effective: item.effective_date, owner: friendlyName(item.owner?.name), official: item.is_official, requireAck: item.require_ack }} />
       {run && <SopRunner detail={detail} title={item.title} startAt={startAt} onClose={() => setRun(false)} />}
     </section>)
 }

@@ -6,7 +6,7 @@
 const { getSecret } = require('./appConfig.cjs')
 
 const MODEL = 'claude-sonnet-5-5'
-const TIMEOUT_MS = 120000
+const TIMEOUT_MS = (() => { try { return require('./appConfig.cjs').loadConfig().askTimeoutMs } catch { return 0 } })() // 0 = không giới hạn (MEMORABLE_ASK_TIMEOUT_SEC)
 const MAX_IMG = 5 * 1024 * 1024
 const MAX_TEXT_CHARS = 200000
 const IMG = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', jpe: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
@@ -95,7 +95,7 @@ async function chat({ mode, messages, files, webScope }) {
 
   const f = pickFetch()
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  const timer = TIMEOUT_MS > 0 ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null
   let content = []; let searches = 0
   try {
     for (let turn = 0; turn < 4; turn++) {
@@ -121,7 +121,7 @@ async function chat({ mode, messages, files, webScope }) {
       if (j.stop_reason !== 'pause_turn') break
       body.messages = [...msgs, { role: 'assistant', content }] // máy chủ tạm dừng giữa chừng: tiếp tục lượt
     }
-  } finally { clearTimeout(timer) }
+  } finally { if (timer) clearTimeout(timer) }
 
   // Ghép văn bản; mỗi nguồn trích dẫn được đánh số [n] theo thứ tự xuất hiện lần đầu
   const index = new Map(); const citations = []

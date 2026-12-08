@@ -9,6 +9,7 @@ import type { ItemRow, Space } from '../lib/types'
 import { toast } from '../store/ui'
 import { Empty, Field, Modal, Pill, SearchBox } from './ui'
 import { ErrorBox, Loading } from './shared'
+import { friendlyName } from '../lib/friendlyName'
 
 // Kho công cụ không dùng AI (Trung tâm Agent): danh sách, thử chạy một công cụ, xem kết quả gọn. Máy chủ: /agents-center/tools.
 
@@ -274,7 +275,7 @@ function SpaceTree({ r }: { r: R }) {
       <p className="tk-line">Tổng cộng <b>{r.total_documents}</b> tài liệu bạn dùng được, trong {spaces.length} lĩnh vực.</p>
       {spaces.map((s) => (
         <section key={s.id}>
-          <h4>{s.name} <small>({s.documents} tài liệu{s.owner ? ` · chủ: ${s.owner.name}, ${s.owner.role}` : ''})</small></h4>
+          <h4>{s.name} <small>({s.documents} tài liệu{s.owner ? ` · chủ: ${friendlyName(s.owner.name)}, ${s.owner.role}` : ''})</small></h4>
           {s.description && <Note>{s.description}</Note>}
           {folders(arr(s.folders), 0)}
         </section>))}

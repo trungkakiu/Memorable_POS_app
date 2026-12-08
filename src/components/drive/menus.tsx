@@ -1,7 +1,7 @@
 // Nội dung menu chuột phải theo ngữ cảnh: một mục, nhiều mục, nút cây, vùng trống.
-import { ArrowDown, ArrowUp, ClipboardPaste, Copy, Download, Eye, ExternalLink, FolderOpen, FolderPlus, Info, LayoutGrid, Link2, List, Pencil, RefreshCw, Rows3, Scissors, Trash2, Upload } from 'lucide-react'
+import { Bot, BotOff, ArrowDown, ArrowUp, ClipboardPaste, Copy, Download, Eye, ExternalLink, FolderOpen, FolderPlus, Info, LayoutGrid, Link2, List, Pencil, RefreshCw, Rows3, Scissors, Trash2, Upload } from 'lucide-react'
 import { MenuItem, cleanMenu } from './ContextMenu'
-import type { Entry, ItemEntry, Sort, SortKey, Target, ViewMode } from './types'
+import type { Entry, FileEntry, ItemEntry, Sort, SortKey, Target, ViewMode } from './types'
 import { isItem, targetOf } from './types'
 
 export interface MenuActs {
@@ -12,6 +12,10 @@ export interface MenuActs {
   paste: (t?: Target) => void; rename: (e: Entry, inTree: boolean) => void; remove: (list: ItemEntry[]) => void
   copyPath: (e: Entry) => void; properties: (list: Entry[]) => void
   newFolder: (t?: Target) => void; upload: (t?: Target) => void; refresh: () => void
+  /** Tắt / bật lại tài liệu cho trợ lý (chỉ Quản trị viên). Không có thì menu không hiện mục này. */
+  aiToggle?: (files: FileEntry[], on: boolean) => void
+  /** Tắt / bật trợ lý cho cả một lĩnh vực hoặc thư mục (chỉ Quản trị viên) */
+  aiGroup?: { isOff: (e: Entry) => boolean; toggle: (e: Entry, on: boolean) => void }
   selectAll: () => void; setView: (v: ViewMode) => void; setSort: (s: Sort) => void
 }
 
@@ -26,11 +30,18 @@ export function itemMenu(list: Entry[], a: MenuActs, inTree = false): MenuItem[]
   const into = single ? targetOf(single) : null
   const isFile = single?.kind === 'file'
   const att = isFile && single.kind === 'file' ? single.file.attachment_id : null
+  const files = list.filter((e): e is FileEntry => e.kind === 'file')
+  const anyOn = files.some((f) => !f.file.ai_excluded); const anyOff = files.some((f) => f.file.ai_excluded)
   return cleanMenu([
     single && { label: 'Mở', shortcut: inTree ? undefined : 'Enter', icon: <FolderOpen size={15} />, onClick: () => a.open(single) },
     isFile && { label: 'Xem trước', icon: <Eye size={15} />, disabled: !att, onClick: () => a.preview(single!) },
     a.searching && single && isItem(single) && !inTree && { label: 'Mở vị trí chứa tệp', icon: <ExternalLink size={15} />, onClick: () => a.openContaining(single) },
     items.length === list.length && { label: list.length > 1 ? `Tải về ${list.length} mục` : 'Tải về', icon: <Download size={15} />, onClick: () => a.download(items) },
+    a.aiGroup && single && (single.kind === 'space' || single.kind === 'folder') && (a.aiGroup.isOff(single)
+      ? { label: `Bật lại cho trợ lý (cả ${single.kind === 'space' ? 'lĩnh vực' : 'thư mục'})`, icon: <Bot size={15} />, onClick: () => a.aiGroup!.toggle(single, true) }
+      : { label: `Tắt khỏi trợ lý (cả ${single.kind === 'space' ? 'lĩnh vực' : 'thư mục'})`, icon: <BotOff size={15} />, onClick: () => a.aiGroup!.toggle(single, false) }),
+    a.aiToggle && files.length > 0 && anyOn && { label: files.length > 1 ? `Tắt khỏi trợ lý (${files.length} tệp)` : 'Tắt khỏi trợ lý', icon: <BotOff size={15} />, onClick: () => a.aiToggle!(files.filter((f) => !f.file.ai_excluded), false) },
+    a.aiToggle && files.length > 0 && anyOff && { label: files.length > 1 ? 'Bật lại cho trợ lý' : 'Bật lại cho trợ lý', icon: <Bot size={15} />, onClick: () => a.aiToggle!(files.filter((f) => f.file.ai_excluded), true) },
     'sep',
     allEditable && { label: 'Cắt', shortcut: inTree ? undefined : 'Ctrl+X', icon: <Scissors size={15} />, onClick: () => a.cut(items) },
     a.writable && items.length === list.length && { label: 'Sao chép', shortcut: inTree ? undefined : 'Ctrl+C', icon: <Copy size={15} />, onClick: () => a.copy(items) },

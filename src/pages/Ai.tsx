@@ -7,6 +7,7 @@ import { useAuth } from '../store/auth'
 import { useChat } from '../store/chat'
 import { SearchTabs } from '../components/PageTabs'
 import { HistoryButton, NewChatButton, discardChat } from '../components/chat/ChatThreads'
+import PageGoal from '../components/admin/PageGoal'
 
 /** Menu ⋯ gom các thao tác phụ của trang hỏi đáp để khung hội thoại được rộng nhất. */
 function AiMenu({ researchOn }: { researchOn: boolean }) {
@@ -53,6 +54,7 @@ export default function Ai() {
   return (
     <div className="chat-page flex flex-col gap-2">
       <h1 className="sr-only">Hỏi đáp AI</h1>
+      {!chatting && (user.role === 'admin' || user.role === 'ceo') && <PageGoal id="hoi-dap" />}
       <div className={chatting ? 'ai-bar has-chat' : 'ai-bar'}><SearchTabs /><AiMenu researchOn={researchOn} /></div>
       {chatting && <div className="ai-bar-chat only-m"><button type="button" className="ai-back" aria-label="Quay lại" onClick={() => (window.history.length > 1 ? nav(-1) : nav('/'))}><ArrowLeft size={20} /></button><span className="ai-ttl">Trợ lý</span><AiMenu researchOn={researchOn} /></div>}
       {st && !st.ready && <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 p-3 flex gap-2 items-center text-sm font-semibold"><AlertTriangle size={18} />AI chưa sẵn sàng — quản trị viên cần cấu hình khóa, bật công tắc, duyệt chính sách dữ liệu và đặt ngân sách (mục Cấu hình máy chủ).</div>}

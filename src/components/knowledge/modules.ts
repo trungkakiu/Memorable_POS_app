@@ -19,7 +19,7 @@ export interface KSource {
 }
 
 export interface KModule {
-  id: number; title: string; summary: string | null; kind: ModuleKind; kind_label: string; collection_id: number | null; scope?: Scope | null; tags: string[]
+  id: number; title: string; summary: string | null; kind: ModuleKind; kind_label: string; collection_id: number | null; space_id?: number | null; scope?: Scope | null; tags: string[]
   status: 'active' | 'hidden' | 'pending'; origin: 'ai' | 'manual' | 'expert'; edited: boolean; confidence: number | null; source: KSource; content?: string
   uses: number; helpful: number; unhelpful: number; trust: number; flag: 'review' | 'contradiction' | 'stale' | null; flag_note: string | null; verified: boolean
   collection?: { id: number; name: string; description: string | null } | null

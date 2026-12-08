@@ -4,13 +4,14 @@ import { Link, useNavigate } from 'react-router-dom'
 import { ChevronRight, NotebookPen } from 'lucide-react'
 import { CAPTURE_CHANGED, listCaptures, type CaptureRow } from './api'
 import { dt } from '../../lib/format'
+import { friendlyName } from '../../lib/friendlyName'
 
 type Variant = 'admin' | 'reader' | 'field'
 
 // Ngắn để vừa một dòng trên điện thoại: "2/6 câu · hạn 20/11"; người mời chỉ hiện ở giao diện Quản lý
 const sub = (r: CaptureRow, who = false) => [
   `${r.answered}/${r.total} câu`,
-  who && r.creator ? `${r.creator.name} mời` : '',
+  who && r.creator ? `${friendlyName(r.creator.name)} mời` : '',
   r.due_date ? `${r.overdue ? 'quá hạn' : 'hạn'} ${dt(r.due_date, false).slice(0, 5)}` : '',
 ].filter(Boolean).join(' · ')
 

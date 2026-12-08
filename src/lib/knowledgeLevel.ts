@@ -20,7 +20,7 @@ export interface AccessRequest {
   decided_by: number | null; decided_at: string | null; decision_note: string | null; created_at: string
 }
 /** Hàng chờ của quản trị: máy chủ kèm thông tin người xin để hiện tên và cấp hiện có. */
-export interface AccessRequestRow extends AccessRequest { user?: { id: number; name: string; role?: Role; current_level?: KnowledgeLevel | null } }
+export interface AccessRequestRow extends AccessRequest { item_id?: number | null; item_title?: string | null; user?: { id: number; name: string; role?: Role; current_level?: KnowledgeLevel | null } }
 
 export interface LevelBlocked { required_level: KnowledgeLevel; your_level: KnowledgeLevel }
 export interface DocSuggestion { type: 'doc'; id: number; title: string }

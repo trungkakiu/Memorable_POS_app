@@ -8,11 +8,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { Camera, CloudOff, Keyboard, Loader2, MessageCircleQuestion, Mic, RotateCcw, Send, Square, UserRound, Volume2, VolumeX, X, Phone, BookOpenCheck, Play } from 'lucide-react'
 import { LocalFile, pickLocalFiles } from '../lib/api'
-import { useChat } from '../store/chat'
+import { getChatBytes, useChat } from '../store/chat'
+import { useChatViewing } from '../components/chat/useChatViewing'
 import { toast } from '../store/ui'
 import { VoiceWave } from '../components/ui/VoiceWave'
 import { Md } from '../components/shared'
-import { speak, stopSpeak, useCanSpeak } from './speak'
+import { getAutoSpeak, setAutoSpeak, speak, stopSpeak, useCanSpeak } from './speak'
 import { useVoice } from './voice'
 import { DocSuggestions, LevelBlockedCard } from '../components/chat/LevelBlocked'
 import { AskExpertCard, AskExpertDialog, canAskExpert } from '../components/chat/AskExpert'
@@ -33,17 +34,20 @@ export default function FieldAsk() {
   const nav = useNavigate()
   const [sp] = useSearchParams()
   const chat = useChat()
+  useChatViewing('/hoi')
   const canSpeak = useCanSpeak()
   const [text, setText] = useState('')
   const [typing, setTyping] = useState(false)
   const [photo, setPhoto] = useState<LocalFile | null>(null)
   const [reading, setReading] = useState(false)
+  const [autoRead, setAutoRead] = useState(getAutoSpeak) // mặc định tự đọc to mọi câu trả lời
   const [slow, setSlow] = useState(false)
   const offline = useOffline((s) => s.offline)
   const [askBoss, setAskBoss] = useState(false)
   const lastAnswerAt = useRef(0) // lúc nhận câu trả lời gần nhất (không tính tin lưu từ phiên cũ)
-  const byVoice = useRef(false) // hỏi bằng giọng nói thì tự đọc to câu trả lời
-  const voice = useVoice((t) => { if (photo) setText(t); else { byVoice.current = true; void send(t) } })
+  const byVoice = useRef(false) // hỏi bằng giọng nói thì luôn đọc to câu trả lời
+  const askedHere = useRef(false) // đã hỏi trong lần mở trang này (không tự đọc tin cũ)
+  const voice = useVoice((t) => { if (photo) setText(t); else { byVoice.current = true; void send(t) } }, { silenceMs: 2000 })
   // Bấm "Nói để hỏi" / "Chụp ảnh để hỏi" ở trang chủ: bật micro / mở máy ảnh luôn, đỡ một lần bấm
   const auto = useRef(false)
   useEffect(() => {
@@ -78,6 +82,7 @@ export default function FieldAsk() {
   async function send(t = text) {
     const q = t.trim()
     if (chat.busy) return
+    askedHere.current = true
     // Mỗi câu hỏi là một lượt riêng: người dùng khối này không có khái niệm hội thoại, câu sau không được lẫn nội dung câu trước
     // Câu nối tiếp ngắn ("Bước 2?", "Nhiệt độ bao nhiêu?") ngay sau câu trả lời: giữ cuộc trò chuyện để trợ lý hiểu đang nói về quy trình nào. Câu dài hoặc lâu sau mới hỏi: lượt riêng như cũ.
     const quick = !photo && !!chat.askConvId && q.split(/\s+/).filter(Boolean).length <= FOLLOW_UP_WORDS && Date.now() - lastAnswerAt.current < FOLLOW_UP_WINDOW_MS
@@ -104,15 +109,22 @@ export default function FieldAsk() {
   }
 
   const ans = last.ai?.ans
+  // Ảnh trong câu hỏi gốc (vừa chụp): gửi kèm khi Hỏi người biết
+  const qFiles: LocalFile[] = (last.q?.files || []).map((f, i) => ({ name: f.name, size: f.size, bytes: getChatBytes(last.q!.id, i) ?? null }))
   const answer = last.ai ? clean(last.ai.err || last.ai.text || '') : ''
   const general = ans?.general_knowledge ? clean(ans.general_knowledge) : ''
   const allSources = ans?.sources || []
   const sources = allSources.slice(0, 1)
   const proc = ans?.procedures?.[0] // có quy trình chuẩn: nút lớn đi thẳng tới chế độ Làm theo (đúng bước), thay dòng "Theo: …"
-  // Câu trả lời về: nếu vừa hỏi bằng giọng nói thì đọc to luôn
+  // Câu trả lời về: đọc to luôn (mặc định bật cho khối Sản xuất; hỏi bằng giọng nói thì luôn đọc)
   const lastId = last.ai ? `${chat.msgs.length}:${answer.length}` : ''
+  const spokenId = useRef('')
   useEffect(() => {
-    if (!byVoice.current || chat.busy || !last.ai || last.ai.err || !answer || !canSpeak) return
+    if (chat.busy || !last.ai || last.ai.err || !answer || !canSpeak) return
+    if (!autoRead && !byVoice.current) return
+    if (!askedHere.current) return // tin cũ nạp lại khi mở trang: không tự đọc
+    if (spokenId.current === lastId) return
+    spokenId.current = lastId
     byVoice.current = false
     if (speak([answer, general].filter(Boolean).join('. '), () => setReading(false))) setReading(true)
   }, [lastId, chat.busy, canSpeak]) // eslint-disable-line
@@ -140,7 +152,7 @@ export default function FieldAsk() {
           {chat.busy ? <div className="fd-wait"><Loader2 size={30} className="animate-spin" />{slow ? 'Câu trả lời cần thêm thời gian. Vui lòng chờ.' : 'Đang tìm câu trả lời…'}</div> : last.ai && (
             <div className={clsx('fd-ans', last.ai.err && 'err')}>
               {ans?.level_blocked ? <LevelBlockedCard blocked={ans.level_blocked} variant="field" /> : <StepsAnswer text={answer} />}
-              {last.q?.text && canAskExpert(ans) && <AskExpertCard question={last.q.text} expert={ans!.expert!} variant="field" />}
+              {last.q?.text && canAskExpert(ans) && !proc && <AskExpertCard question={last.q.text} expert={ans!.expert!} variant="field" files={qFiles} />}
               {ans?.document && last.ai && <DocCard doc={ans.document} msgId={last.ai.id} />}
               {general && <div className="fd-general"><Md>{general}</Md><small>Thông tin tham khảo thêm, không có trong tài liệu công ty.</small></div>}
               {/\b115\b/.test(`${answer} ${general}`) && <a className="fd-btn danger lg" href="tel:115"><Phone size={26} />Gọi cấp cứu 115</a>}
@@ -150,8 +162,9 @@ export default function FieldAsk() {
               <DocSuggestions items={ans?.suggestions} variant="field" onOpen={(id) => nav(`/items/${id}`)} />
               <div className="fd-ans-act">
                 {canSpeak && !last.ai.err && <button className="fd-act" onClick={() => read([answer, general].filter(Boolean).join('. '))}>{reading ? <VolumeX size={26} /> : <Volume2 size={26} />}{reading ? 'Dừng' : 'Nghe'}</button>}
+                {canSpeak && <button className="fd-act" aria-pressed={autoRead} title={autoRead ? 'Đang tự đọc câu trả lời. Chạm để tắt' : 'Đang tắt tự đọc. Chạm để bật'} onClick={() => { const v = !autoRead; setAutoRead(v); setAutoSpeak(v); if (!v) { stopSpeak(); setReading(false) } }}>{autoRead ? <Volume2 size={26} /> : <VolumeX size={26} />}{autoRead ? 'Tự đọc' : 'Không đọc'}</button>}
                 <button className="fd-act" onClick={again}><RotateCcw size={26} />Hỏi lại</button>
-                {last.q?.text && !canAskExpert(ans) && !ans?.level_blocked && <button className="fd-act" onClick={() => setAskBoss(true)}><UserRound size={26} />Hỏi người</button>}
+                {last.q?.text && (!canAskExpert(ans) || !!proc) && !ans?.level_blocked && <button className="fd-act" onClick={() => setAskBoss(true)}><UserRound size={26} />Hỏi người</button>}
               </div>
             </div>)}
         </section>)}
@@ -164,13 +177,12 @@ export default function FieldAsk() {
         </div>)}
 
       <div className="fd-ask">
-        <button className={clsx('fd-mic', voice.state === 'on' && 'on')} disabled={voice.state === 'busy' || chat.busy || offline} {...voice.hold}
-          onClick={(e) => { if (e.detail === 0) voice.toggle() /* bàn phím / trình đọc màn hình */ }}
-          aria-label={voice.state === 'on' ? 'Thả tay hoặc chạm để gửi câu hỏi' : 'Giữ để nói'}>
+        <button className={clsx('fd-mic', voice.state === 'on' && 'on')} disabled={voice.state === 'busy' || chat.busy || offline} onClick={voice.toggle}
+          aria-label={voice.state === 'on' ? 'Bấm để gửi câu hỏi' : 'Bấm để nói'}>
           {voice.state === 'busy' ? <Loader2 size={50} className="animate-spin" /> : voice.state === 'on' ? <Square size={40} fill="currentColor" /> : <Mic size={54} />}
         </button>
         {voice.state === 'on' && <VoiceWave wave={voice.wave} className="fd-wave" />}
-        <div className="fd-mic-label">{offline ? 'Đang mất mạng nên chưa hỏi được' : voice.state === 'on' ? `Đang nghe · 0:${String(voice.secs).padStart(2, '0')}` : voice.state === 'busy' ? 'Đang chép lời…' : 'Giữ để nói'}</div>
+        <div className="fd-mic-label">{offline ? 'Đang mất mạng nên chưa hỏi được' : voice.state === 'on' ? `Đang nghe · 0:${String(voice.secs).padStart(2, '0')} · Bấm để gửi` : voice.state === 'busy' ? 'Đang chép lời…' : 'Bấm để nói'}</div>
         {offline && <div className="fd-net"><CloudOff size={22} />Mất kết nối mạng. Bạn vẫn gõ được câu hỏi; khi có mạng bấm Gửi.</div>}
         {voice.err && <div className="fd-note">{voice.err}</div>}
         {voice.kept && !offline && <button className="fd-btn primary" onClick={voice.retry}><RotateCcw size={22} />Gửi lại, không phải nói lại</button>}
@@ -185,7 +197,7 @@ export default function FieldAsk() {
             <button className="fd-btn primary" disabled={chat.busy || (!photo && text.trim().length < 3)} onClick={() => void send()}><Send size={24} />Gửi</button>
           </div>)}
       </div>
-      {askBoss && last.q?.text && <AskExpertDialog question={last.q.text} expert={{ can_ask: true, suggested: null }} onClose={() => setAskBoss(false)} onSent={() => { setAskBoss(false); toast.ok('Đã gửi câu hỏi cho người phụ trách. Bạn sẽ nhận thông báo khi có trả lời.') }} />}
+      {askBoss && last.q?.text && <AskExpertDialog question={last.q.text} expert={{ can_ask: true, suggested: null }} files={qFiles} onClose={() => setAskBoss(false)} onSent={() => { setAskBoss(false); toast.ok('Đã gửi câu hỏi cho người phụ trách. Bạn sẽ nhận thông báo khi có trả lời.') }} />}
       {!last.q && !chat.busy && !photo && voice.state === 'off' && (
         <div className="fd-eg">
           <p className="fd-cap">Bạn có thể hỏi như:</p>

@@ -1,9 +1,10 @@
-import { ReactNode, useEffect, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import { Activity, ChevronRight, Inbox, MoreHorizontal, Search, SlidersHorizontal, X } from 'lucide-react'
 import { addDays, todayStr, ymd } from '../../lib/format'
 import { useUi } from '../../store/ui'
+import { useBackClose } from '../../lib/useBackClose'
 import PageHead from '../layout/PageHead'
 import { Hint } from './Hint'
 
@@ -12,6 +13,7 @@ export { Hint }
 export function Modal({ title, onClose, children, footer, size = 'md', closable = true, className }: {
   title: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: 'sm' | 'md' | 'lg' | 'xl'; closable?: boolean; className?: string
 }) {
+  useBackClose(onClose, closable)
   useEffect(() => {
     if (!closable) return
     const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
@@ -50,13 +52,13 @@ export function Stat({ label, value, unit, hint, hintTone, icon, onClick, action
     <Tag {...(onClick ? { type: 'button' as const, onClick, disabled, 'aria-label': `${label}: ${typeof value === 'string' || typeof value === 'number' ? value : ''}${action ? `. ${action}` : ''}` } : {})} className={clsx('stat', onClick && 'stat-btn')}>
       <div className="stat-top"><span className="stat-ico">{icon ?? <Activity size={17} />}</span><span className="stat-label">{label}</span>{onClick && action && <span className="stat-go">{action}<ChevronRight size={14} aria-hidden /></span>}</div>
       <div className="stat-value">{value}{unit && <small>{unit}</small>}</div>
-      <div className={clsx('stat-hint', hintTone)}>{hint ?? ' '}</div>
+      {hint != null && <div className={clsx('stat-hint', hintTone)}>{hint}</div>}
     </Tag>
   )
 }
 
 export function Empty({ text = 'Chưa có dữ liệu', icon }: { text?: string; icon?: ReactNode }) {
-  return <div className="empty">{icon ?? <Inbox size={34} strokeWidth={1.5} />}<div className="t">{text}</div></div>
+  return <div className="empty adm-empty">{icon ?? <Inbox size={34} strokeWidth={1.5} />}<div className="t">{text}</div></div>
 }
 
 /** Tiêu đề trang kiểu cũ: nay hiển thị đúng như PageHead dùng chung (không khung, không vạch màu) để mọi trang thống nhất. */
@@ -131,7 +133,7 @@ export function TabBar<T extends string>({ value, onChange, options, max = 3 }: 
   return (
     <div className="flex items-center gap-2 flex-wrap">
       <Seg value={value} onChange={onChange} options={main} />
-      {rest.length > 0 && <MoreMenu label={cur ? cur.label : 'Thêm'} triggerClass={clsx('btn sm', !cur && 'outline')} items={rest.map((o) => ({ label: o.label, on: o.value === value, onClick: () => onChange(o.value) }))} />}
+      {rest.length > 0 && <MoreMenu label={cur ? cur.label : 'Thêm'} triggerClass={clsx('btn sm outline', cur && 'tab-on')} items={rest.map((o) => ({ label: o.label, on: o.value === value, onClick: () => onChange(o.value) }))} />}
     </div>)
 }
 
@@ -149,12 +151,14 @@ export function DateRange({ value, onChange }: { value: Range; onChange: (r: Ran
   const lastFrom = ymd(new Date(now.getFullYear(), now.getMonth() - 1, 1))
   const lastTo = ymd(new Date(now.getFullYear(), now.getMonth(), 0))
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <button className="btn outline sm" onClick={() => preset(t)}>Hôm nay</button>
-      <button className="btn outline sm" onClick={() => preset(ymd(addDays(now, -1)), ymd(addDays(now, -1)))}>Hôm qua</button>
-      <button className="btn outline sm" onClick={() => preset(ymd(addDays(now, -6)))}>7 ngày</button>
-      <button className="btn outline sm" onClick={() => preset(first)}>Tháng này</button>
-      <button className="btn outline sm" onClick={() => preset(lastFrom, lastTo)}>Tháng trước</button>
+    <div className="flex items-center gap-2 flex-wrap dr-wrap">
+      <select className="select !w-auto !py-1.5 dr-quick" aria-label="Chọn nhanh khoảng thời gian" value="" onChange={(e) => {
+        const v = e.target.value
+        if (v === 'today') preset(t); else if (v === 'yday') preset(ymd(addDays(now, -1)), ymd(addDays(now, -1)))
+        else if (v === '7d') preset(ymd(addDays(now, -6))); else if (v === 'month') preset(first); else if (v === 'last') preset(lastFrom, lastTo)
+      }}>
+        <option value="">Chọn nhanh…</option><option value="today">Hôm nay</option><option value="yday">Hôm qua</option><option value="7d">7 ngày</option><option value="month">Tháng này</option><option value="last">Tháng trước</option>
+      </select>
       <input type="date" className="input !w-auto !py-1.5" value={value.from} max={value.to} onChange={(e) => onChange({ ...value, from: e.target.value })} />
       <span className="text-muted">→</span>
       <input type="date" className="input !w-auto !py-1.5" value={value.to} min={value.from} onChange={(e) => onChange({ ...value, to: e.target.value })} />
@@ -182,7 +186,38 @@ export function ConfirmHost() {
         <button className="btn outline" onClick={() => close(false)}>Hủy</button>
         <button className={clsx('btn', c.danger && 'danger')} autoFocus onClick={() => close(true)}>{c.okText || 'Đồng ý'}</button>
       </>}>
-      <p className="m-0 text-[15px] leading-relaxed">{c.message}</p>
+      <p className="m-0 text-[15px] leading-relaxed" style={{ whiteSpace: "pre-line" }}>{c.message}</p>
+    </Modal>
+  )
+}
+
+/** Hộp nhập chữ (promptDialog): tự focus ô nhập, Enter = đồng ý, Esc = Hủy, không cho để trống / quá ngắn. */
+export function PromptHost() {
+  const p = useUi((s) => s.prompt)
+  const close = useUi((s) => s.closePrompt)
+  const [v, setV] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => { setV(p?.defaultValue ?? ''); setErr('') }, [p])
+  if (!p) return null
+  const min = p.minLength ?? 1
+  const submit = () => {
+    const t = v.trim()
+    if (t.length < min) { setErr(min <= 1 ? 'Bạn chưa nhập gì.' : `Cần ít nhất ${min} ký tự.`); return }
+    close(t)
+  }
+  return (
+    <Modal title={p.title} size="sm" onClose={() => close(null)}
+      footer={<>
+        <button type="button" className="btn outline" onClick={() => close(null)}>Hủy</button>
+        <button type="button" className="btn" onClick={submit}>{p.okText || 'Đồng ý'}</button>
+      </>}>
+      <form onSubmit={(e) => { e.preventDefault(); submit() }} className="flex flex-col gap-2">
+        {p.label && <label htmlFor="prompt-dialog-input" className="text-[14px] font-semibold">{p.label}</label>}
+        <input id="prompt-dialog-input" className="input" autoFocus value={v} maxLength={p.maxLength ?? 200} placeholder={p.placeholder}
+          onChange={(e) => { setV(e.target.value); setErr('') }} onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(null) } }} aria-invalid={!!err} />
+        {err && <span className="text-[13px]" style={{ color: 'var(--danger)' }} role="alert">{err}</span>}
+      </form>
     </Modal>
   )
 }

@@ -46,7 +46,7 @@ function FileList({ files, onRemove, onView }: { files: LocalFile[]; onRemove: (
   return (
     <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
       {files.map((f, i) => (
-        <div key={f.name + i} className="flex items-center gap-2.5 border border-line rounded-lg bg-white px-2.5 py-2">
+        <div key={f.name + i} className="flex items-center gap-2.5 border border-line rounded-lg bg-card px-2.5 py-2">
           <span className="text-2xl shrink-0">{FILE_ICON[extOf(f.name)] || '📎'}</span>
           <button className="min-w-0 flex-1 text-left bg-transparent border-0 p-0 cursor-pointer" onClick={() => onView(f)} title="Xem trước"><div className="text-[13px] font-bold truncate">{f.name}</div><div className="text-[11px] text-muted">{fmtBytes(f.size)}</div></button>
           <button className="btn ghost sm icon" onClick={() => onRemove(i)} aria-label={`Bỏ ${f.name}`}><X size={14} /></button>
@@ -100,7 +100,7 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
 
         <L label="Thẻ" field="tags" f={f}>
           <div className="flex gap-1.5 flex-wrap items-center">
-            {f.tagIds.map((id) => { const t = tagName(id); return <span key={id} className={clsx('inline-flex items-center gap-1 text-xs font-bold rounded-md px-2 py-1 border', t?.kind === 'category' ? 'bg-brand-600 text-white border-brand-600' : 'bg-brand-50 text-brand-700 border-brand-200')}>{t?.kind === 'category' ? '' : '#'}{t?.name || id}<button type="button" className="border-0 bg-transparent p-0 cursor-pointer opacity-70 hover:opacity-100 text-inherit" onClick={() => set({ tagIds: f.tagIds.filter((x) => x !== id) }, 'tags')} aria-label="Bỏ thẻ"><X size={11} /></button></span> })}
+            {f.tagIds.map((id) => { const t = tagName(id); return <span key={id} className={clsx('inline-flex items-center gap-1 text-xs font-bold rounded-md px-2 py-1 border', t?.kind === 'category' ? 'bg-brand-600 text-white border-brand-600' : 'bg-brand-50 text-brand-fg-strong border-brand-200')}>{t?.kind === 'category' ? '' : '#'}{t?.name || id}<button type="button" className="border-0 bg-transparent p-0 cursor-pointer opacity-70 hover:opacity-100 text-inherit" onClick={() => set({ tagIds: f.tagIds.filter((x) => x !== id) }, 'tags')} aria-label="Bỏ thẻ"><X size={11} /></button></span> })}
             {f.newTags.map((t, i) => (
               <span key={'n' + i} className={clsx('inline-flex items-center gap-1 text-xs font-bold rounded-md px-2 py-1 border border-dashed', t.accept ? 'bg-amber-50 text-amber-800 border-amber-400' : 'bg-slate-50 text-slate-400 border-slate-300 line-through')} title={canTag ? 'Thẻ mới AI đề xuất — bấm để chấp nhận/bỏ' : 'Thẻ mới cần kiểm duyệt viên tạo'}>
                 <button type="button" disabled={!canTag} className="border-0 bg-transparent p-0 cursor-pointer text-inherit font-bold" onClick={() => set({ newTags: f.newTags.map((x, j) => (j === i ? { ...x, accept: !x.accept } : x)) }, 'tags')}>+ {t.name} <span className="font-normal opacity-70">(mới · {t.kind === 'category' ? 'nhóm' : 'chủ đề'})</span></button>
@@ -125,7 +125,7 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
             <div className="flex flex-col gap-2">
               {steps.map((s, i) => (
                 <div key={i} className={clsx('grid grid-cols-[28px_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-start border rounded-lg p-2', s.dangerous ? 'border-red-200 bg-red-50/50' : 'border-line')}>
-                  <span className="w-7 h-7 rounded-md bg-brand-100 text-brand-700 font-black text-xs grid place-items-center mt-1">{i + 1}</span>
+                  <span className="w-7 h-7 rounded-md bg-brand-100 text-brand-fg-strong font-black text-xs grid place-items-center mt-1">{i + 1}</span>
                   <textarea className="textarea !min-h-[54px]" rows={2} placeholder="Việc cần làm" value={s.action} onChange={(e) => setStep(i, { action: e.target.value })} />
                   <textarea className="textarea !min-h-[54px]" rows={2} placeholder="Làm đúng thì thấy…" value={s.expected} onChange={(e) => setStep(i, { expected: e.target.value })} />
                   <div className="flex flex-col gap-1"><label className="check text-[11px]"><input type="checkbox" checked={!!s.dangerous} onChange={(e) => setStep(i, { dangerous: e.target.checked })} />Nguy hiểm</label>
@@ -165,7 +165,7 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
 
         <L label="Nội dung (Markdown)" field="content" f={f}>
           <div className="flex justify-end -mt-1 mb-1"><Seg sm value={preview ? 'view' : 'edit'} onChange={(v) => setPreview(v === 'view')} options={[{ value: 'edit', label: 'Sửa' }, { value: 'view', label: 'Xem trước' }]} /></div>
-          {preview ? <div className="border border-line rounded-lg p-4 bg-white max-h-[480px] overflow-auto"><Md>{f.content || '_(trống)_'}</Md></div>
+          {preview ? <div className="border border-line rounded-lg p-4 bg-card max-h-[480px] overflow-auto"><Md>{f.content || '_(trống)_'}</Md></div>
             : <textarea className="textarea font-mono text-[12.5px]" rows={14} maxLength={200000} value={f.content} onChange={(e) => set({ content: e.target.value }, 'content')} />}
         </L>
       </div>
@@ -197,7 +197,7 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
           <div className={clsx('card !p-4 flex flex-col gap-2.5', !f.ackSimilar && '!border-amber-300')}>
             <div className="font-extrabold flex items-center gap-2"><Copy size={16} className="text-amber-600" />Có thể đã có ({d.similar.length})</div>
             {d.similar.map((s) => (
-              <button key={s.id} className="text-left border border-line rounded-md p-2.5 bg-white hover:bg-brand-50 cursor-pointer" onClick={() => window.open(`#/items/${s.id}`, '_blank')}>
+              <button key={s.id} className="text-left border border-line rounded-md p-2.5 bg-card hover:bg-brand-50 cursor-pointer" onClick={() => window.open(`#/items/${s.id}`, '_blank')}>
                 <div className="flex items-start gap-2"><b className="flex-1 text-[13px] leading-snug">{s.title}</b><ExternalLink size={12} className="text-muted shrink-0 mt-0.5" /></div>
                 <div className="text-[11px] text-muted mt-0.5">#{s.id} · {s.reason === 'title' ? 'Tiêu đề tương tự' : 'Nội dung gần nghĩa'} · {Math.round(s.score * 100)}%{s.tier_label ? ` · ${s.tier_label}` : ''}{s.status ? ` · ${s.status}` : ''}</div>
                 {s.excerpt && <div className="text-[11.5px] text-ink-2 mt-1 line-clamp-2">{s.excerpt}</div>}
@@ -211,7 +211,7 @@ function DraftEditor({ f, set, onCreate, onDiscard }: { f: DraftForm; set: (p: P
             {d.uncertain.length > 0 && <div><div className="font-extrabold mb-1 flex items-center gap-1.5"><ScanSearch size={14} className="text-red-600" />AI chưa chắc</div><ul className="m-0 pl-4 flex flex-col gap-0.5">{d.uncertain.map((u, i) => <li key={i}>{u}</li>)}</ul></div>}
             {d.missing.length > 0 && <div><div className="font-extrabold mb-1 flex items-center gap-1.5"><AlertTriangle size={14} className="text-amber-600" />Nguồn còn thiếu</div><ul className="m-0 pl-4 flex flex-col gap-0.5">{d.missing.map((u, i) => <li key={i}>{u}</li>)}</ul></div>}
           </div>)}
-        <div className="text-[11px] text-muted px-1">Mục được tạo ở trạng thái <b>nháp</b>, ghi chú phiên bản ghi rõ “Nhập bằng AI”. <button className="text-brand-700 underline bg-transparent border-0 p-0 cursor-pointer text-[11px]" onClick={() => nav('/items/new')}>Nhập thủ công</button></div>
+        <div className="text-[11px] text-muted px-1">Mục được tạo ở trạng thái <b>nháp</b>, ghi chú phiên bản ghi rõ “Nhập bằng AI”. <button className="text-brand-fg-strong underline bg-transparent border-0 p-0 cursor-pointer text-[11px]" onClick={() => nav('/items/new')}>Nhập thủ công</button></div>
       </div>
     </div>)
 }
@@ -305,7 +305,7 @@ function Drop({ onFiles, disabled, label, small }: { onFiles: (f: LocalFile[]) =
   return (
     <div className={clsx('rounded-lg border-2 border-dashed transition flex flex-col items-center justify-center text-center gap-2', small ? 'p-4' : 'p-8', over ? 'border-brand-500 bg-brand-50' : 'border-brand-200 bg-brand-50/40', disabled && 'opacity-60')}
       onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={onDrop}>
-      <UploadCloud size={small ? 26 : 36} className="text-brand-500" />
+      <UploadCloud size={small ? 26 : 36} className="text-brand-fg" />
       <div className="font-bold">{label}</div>
       <div className="text-xs text-muted">PDF, Word, Excel, PowerPoint, ảnh chụp, văn bản (tối đa {UPLOAD_MB} MB/tệp) · ghi âm cuộc họp mp3, m4a, wav… ({AUDIO_MB} MB) · dán ảnh bằng Ctrl+V</div>
       <div className="flex gap-2 mt-1"><button className="btn sm" disabled={disabled} onClick={() => void pick()}><FileUp size={14} />Chọn tệp</button><button className="btn outline sm" disabled={disabled} onClick={() => void pick(true)}><ImagePlus size={14} />Chọn ảnh</button></div>
@@ -439,7 +439,7 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
           </div>
           {busy && (
             <div className="rounded-lg border border-brand-200 bg-brand-50 p-3.5 flex flex-col gap-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-brand-800"><Loader2 size={15} className="animate-spin" />{STAGES[stage]} <span className="font-normal text-muted ml-auto">{secs}s</span></div>
+              <div className="flex items-center gap-2 text-sm font-bold text-brand-fg-strong"><Loader2 size={15} className="animate-spin" />{STAGES[stage]} <span className="font-normal text-muted ml-auto">{secs}s</span></div>
               <div className="progress"><i style={{ width: `${Math.min(95, 8 + secs * 3)}%` }} /></div>
               <div className="text-[11px] text-muted">Thường mất 15–40 giây; ảnh và PDF quét lâu hơn vì AI phải đọc chữ.</div>
             </div>)}
@@ -459,7 +459,7 @@ export default function ImportHub({ reader = false }: { reader?: boolean }) {
             {res.split_reason && <div className="text-[12.5px] text-ink-2 bg-brand-50 border border-brand-200 rounded-md px-3 py-2"><b>Lý do tách:</b> {res.split_reason}</div>}
             {(res.files.length > 0 || res.skipped.length > 0) && (
               <div className="flex gap-1.5 flex-wrap text-[11.5px]">
-                {res.files.map((f) => <span key={f.filename} className="inline-flex items-center gap-1 border border-line rounded-md px-2 py-1 bg-white max-w-full min-w-0" title={f.filename}><FileText size={12} className="shrink-0" /><span className="truncate">{f.filename}</span> · {METHOD[f.method] || f.method}{f.pages ? ` · ${f.pages} trang` : ''}{f.uncertain ? <span className="text-amber-700"> · {f.uncertain} chỗ chưa chắc</span> : null}</span>)}
+                {res.files.map((f) => <span key={f.filename} className="inline-flex items-center gap-1 border border-line rounded-md px-2 py-1 bg-card max-w-full min-w-0" title={f.filename}><FileText size={12} className="shrink-0" /><span className="truncate">{f.filename}</span> · {METHOD[f.method] || f.method}{f.pages ? ` · ${f.pages} trang` : ''}{f.uncertain ? <span className="text-amber-700"> · {f.uncertain} chỗ chưa chắc</span> : null}</span>)}
                 {res.skipped.map((s, i) => <span key={i} className="inline-flex items-center gap-1 border border-red-200 rounded-md px-2 py-1 bg-red-50 text-red-800 max-w-full min-w-0" title={`${s.filename}: ${s.reason}`}><ShieldAlert size={12} className="shrink-0" /><span className="truncate">{s.filename}: {s.reason}</span></span>)}
               </div>)}
           </div>

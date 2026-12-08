@@ -1,5 +1,7 @@
+import RunbookCrumb from '../components/runbook/RunbookCrumb'
+import { usePublishUi } from '../lib/publish'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   Archive, ArrowLeft, Check, CheckCircle2, Clipboard, Download, FileUp, GitCompare, History, Pencil, Play, RotateCcw, Send, SkipForward,
@@ -9,7 +11,7 @@ import { ApiError, del, deskApi, download, get, patch, post, put, useGet } from 
 import { AttachStrip, AttachmentGrid, Uploader } from '../components/Attachments'
 import { PreviewModal } from '../components/FileViewer'
 import { can } from '../lib/permissions'
-import { bytes, dt, FILE_ICON, RISK_LABEL, SEVERITY_LABEL, SENS_LABEL, TYPE_LABEL, WORK_TYPE } from '../lib/format'
+import { bytes, cleanPreview, dt, FILE_ICON, RISK_LABEL, SEVERITY_LABEL, SENS_LABEL, TYPE_LABEL, WORK_TYPE } from '../lib/format'
 import { levelName } from '../lib/knowledgeLevel'
 import type { Attachment, ItemDetail as Item, PromptVar, RelatedItem, RunbookStep } from '../lib/types'
 import { Empty, Field, Modal, MoreMenu, Pill, Seg, TabBar } from '../components/ui'
@@ -17,11 +19,15 @@ import { ErrorBox, KV, Loading, Md, Section, TagPicker, TierPill, useBusy } from
 import { itemState, StateBadge, tagText } from './ItemsParts'
 import { useIsOfficial, useOfficial } from '../components/Knowledge'
 import { useAuth } from '../store/auth'
+import { undoBulk } from '../lib/bulkItems'
+import Switch from '../components/knowledge/Switch'
 import { ChangesModal } from '../components/Changes'
 import { ApproveDialog } from '../components/ApproveDialog'
 import { loadView, saveView } from '../lib/viewState'
 import { confirmDialog, toast } from '../store/ui'
-import { AckBanner, AckFooter, AckStat } from '../components/AckBanner'
+import { AckStat } from '../components/AckBanner'
+import { ItemFeedbackBar, ReviewNote } from '../components/ItemFeedback'
+import { itemWords, useAutoRead } from '../lib/autoRead'
 import { PendingVersionBand, RequiredBadge } from '../components/DocBands'
 import { addReason, rejectReasonsFor } from '../lib/reviewReasons'
 import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
@@ -33,6 +39,7 @@ import { sopFromApi } from '../components/sop/sopModel'
 import { sopCompliance } from '../lib/sopCompliance'
 import { ackChanged, changeNoteText, reviewChanged } from '../lib/docControl'
 import { ModuleCount } from '../components/knowledge/ModuleCount'
+import { friendlyName } from '../lib/friendlyName'
 import { ScopeChanger } from '../components/knowledge/ScopeChanger'
 import { ResubmitDialog, ReturnedBanner } from '../components/Submissions'
 
@@ -43,6 +50,7 @@ const rememberedTab = (): Tab => { const t = loadView<Tab>('itemTab'); return t 
 import BusinessView from '../components/business/BusinessView'
 
 export default function ItemDetail() {
+  const pub = usePublishUi()
   const { id } = useParams()
   const nav = useNavigate()
   const user = useAuth((s) => s.user)!
@@ -77,6 +85,7 @@ export default function ItemDetail() {
     void post('/usage-events', { event_type: 'view', item_id: Number(id) }).catch(() => undefined)
   }, [id])
 
+  useAutoRead(it?.status === 'draft' ? null : Number(id), it?.version?.id, itemWords(it)) // tự ghi nhận đã đọc khi mở đủ lâu
   if (loading && !it) return <Loading />
   if (error) return <div className="flex flex-col gap-4"><button className="btn outline w-fit" onClick={() => nav(-1)}><ArrowLeft size={15} />Quay lại</button><ErrorBox error={error} onRetry={reload} /></div>
   if (!it) return null
@@ -87,7 +96,7 @@ export default function ItemDetail() {
   const canWithdraw = w && (it.owner?.id === user.id || user.role === 'admin')
   async function submit() {
     setBusy2(true)
-    try { await post(`/items/${id}/submit`, {}); toast.ok(it!.risk_level === 'R1' ? 'Đã xuất bản' : 'Đã gửi duyệt'); reload(); reviewChanged() }
+    try { await post(`/items/${id}/submit`, pub.extra); toast.ok(pub.admin ? 'Đã đăng' : it!.risk_level === 'R1' ? 'Đã xuất bản' : 'Đã gửi duyệt'); reload(); reviewChanged() }
     catch (e) {
       const er = e as ApiError
       // Tài liệu kiểm soát: bản mới chưa ghi "Thay đổi gì" thì mở form sửa để ghi rồi gửi lại
@@ -134,6 +143,14 @@ export default function ItemDetail() {
     } catch (e) { toast.error(e instanceof ApiError ? e.full : String(e)) } finally { setBusy2(false) }
   }
   async function archive() { if (await confirmDialog('Lưu trữ tài liệu', 'Mục sẽ bị ẩn khỏi tìm kiếm thông thường. Bạn có thể khôi phục về nháp sau.', { okText: 'Lưu trữ' })) act(`/items/${id}/archive`, {}, 'Đã lưu trữ') }
+  async function toggleAi(on: boolean) {
+    try {
+      const r = await post<{ affected: number; undo_token: string | null }>('/items/bulk', { ids: [Number(id)], action: on ? 'ai_on' : 'ai_off' })
+      await reload()
+      const t = on ? 'Trợ lý đã dùng lại tài liệu này.' : 'Trợ lý sẽ không dùng tài liệu này nữa. Mọi người vẫn xem được.'
+      if (r.undo_token) toast.withAction(t, { label: 'Hoàn tác', onClick: () => void undoBulk(r.undo_token!, reload) }, 12000); else toast.ok(t)
+    } catch (e) { toast.error(e) }
+  }
   async function saveTags() { const r = await run(() => put(`/items/${id}/tags`, { tags: tagEdit }), 'Đã cập nhật thẻ'); if (r !== undefined) { setTagEdit(null); reload() } }
 
   const x = (it.detail || {}) as Record<string, any>
@@ -155,11 +172,14 @@ export default function ItemDetail() {
   const curTab: Tab = tabs.some((t) => t.v === tab) ? tab : tabs[0].v
   const rej = it.status === 'draft' ? it.last_rejection : null
 
-  const st = itemState(it, official)
+  const emptyDoc = it.content_state?.state === 'empty' && it.type === 'document' && it.status === 'approved'
+  // Bài rỗng (không chữ, không tệp đọc được) không mang dấu "Đã duyệt" kiểu bình thường
+  const st = emptyDoc ? { label: 'Chưa có nội dung', tone: 'warn' as const } : itemState(it, official)
   const tg = tagText(it.tags, 6)
   // Một nút chính theo trạng thái; mọi thao tác khác vào một menu "⋯"
   const primary =
-    w && it.status === 'draft' ? <button className="btn ls-grow" disabled={busy} onClick={() => void submit()}><Send size={15} />Gửi duyệt</button>
+    w && it.status === 'draft' && rej ? null // bài bị trả lại: chỉ còn một nút "Sửa và gửi lại" ở dải đỏ phía trên
+      : w && it.status === 'draft' ? <>{pub.tick}<button className="btn ls-grow" disabled={busy} onClick={() => void submit()}><Send size={15} />{pub.label}</button></>
       : mod && it.status === 'pending' ? <button className="btn ls-grow" disabled={busy} onClick={approve}><CheckCircle2 size={15} />Duyệt</button>
         : w && (it.status === 'approved' || it.status === 'overdue') ? <button className="btn ls-grow" disabled={busy} onClick={() => act(`/items/${id}/renew`, {}, 'Đã gia hạn ngày kiểm tra lại')}><RefreshCw size={15} />Xác nhận còn đúng</button>
           : w && it.status === 'archived' ? <button className="btn ls-grow" disabled={busy} onClick={() => act(`/items/${id}/restore`, {}, 'Đã khôi phục về nháp')}><RotateCcw size={15} />Khôi phục</button>
@@ -172,28 +192,28 @@ export default function ItemDetail() {
     { label: 'Từ chối duyệt', icon: <XCircle size={15} />, hidden: !(mod && it.status === 'pending'), danger: true, disabled: busy, onClick: () => setReject(true) },
     { label: 'Xem thay đổi', icon: <GitCompare size={15} />, hidden: !((mod || it.owner?.id === user.id) && it.status === 'pending'), onClick: () => setChg(true) },
     { label: official ? 'Gỡ bản chính thức' : 'Xác nhận bản chính thức', icon: <ShieldCheck size={15} />, hidden: !(mod && it.status === 'approved'), disabled: busy, title: 'AI sẽ ưu tiên và tin cậy bản này', onClick: () => { setOffNote(''); setOffDlg(true) } },
-    { label: 'Gán thẻ', icon: <Tag size={15} />, hidden: !w, onClick: () => setTagEdit((it.tags || []).map((t) => t.id)) },
-    { label: 'AI gắn thẻ', icon: <Bot size={15} />, hidden: !aiAllowed || !(w || mod), disabled: busy, onClick: () => void autoTag() },
+    { label: 'Gán thẻ', icon: <Tag size={15} />, hidden: !w, disabled: it.status === 'pending', title: it.status === 'pending' ? 'Bài đang chờ duyệt nên không đổi thẻ được. Rút về nháp để sửa.' : undefined, onClick: () => setTagEdit((it.tags || []).map((t) => t.id)) },
+    { label: 'AI gắn thẻ', icon: <Bot size={15} />, hidden: !aiAllowed || !(w || mod), disabled: busy || (it.status === 'pending' && !mod), title: it.status === 'pending' && !mod ? 'Bài đang chờ duyệt nên không đổi thẻ được. Rút về nháp để sửa.' : undefined, onClick: () => void autoTag() },
     { label: 'So sánh với bài khác', icon: <GitCompare size={15} />, hidden: !aiAllowed || !can(user.role, 'ask') || it.sensitivity_level === 'restricted', onClick: () => nav(`/compare?ids=${id}`) },
     { label: 'Lưu trữ', icon: <Archive size={15} />, hidden: !(w && it.status !== 'archived'), danger: true, onClick: () => void archive() },
   ]
   // Ô thông tin: ô cuối giãn ra lấp hàng, không để ô lẻ một mình
   const kv: { k: string; v: React.ReactNode }[] = [
-    { k: 'Lĩnh vực', v: it.space?.name }, { k: 'Chủ sở hữu', v: it.owner?.name },
+    { k: 'Lĩnh vực › Nghiệp vụ', v: it.space ? (it.business ? <>{it.space.name} › <Link to={`/nghiep-vu/${it.business.id}`} className="underline font-bold">{it.business.name}</Link></> : it.space.name) : undefined }, { k: 'Chủ sở hữu', v: friendlyName(it.owner?.name) },
     ...(it.effective_knowledge_level != null ? [{ k: 'Cấp kiến thức', v: levelName(it.effective_knowledge_level) }] : []),
     { k: 'Kho tổng', v: <ScopeChanger itemId={Number(id)} scope={(it as { scope?: string | null }).scope} onDone={reload} /> },
     { k: 'Mức duyệt', v: RISK_LABEL[it.risk_level] || it.risk_level },
     { k: 'Hiệu lực từ', v: dt(it.effective_date, false) }, { k: 'Hạn kiểm tra lại', v: dt(it.next_review_date, false) },
     { k: 'Phiên bản', v: it.version ? `v${it.version.number} · ${dt(it.version.edited_at)}` : '—' },
-    ...(seeAcks ? [{ k: 'Xác nhận đã đọc', v: <AckStat itemId={Number(id)} /> }] : []),
+    ...(seeAcks ? [{ k: 'Đã đọc', v: <AckStat itemId={Number(id)} /> }] : []),
   ]
 
   if (it.data_kind === 'business') return <BusinessView it={it} canWrite={w} onChanged={reload} />
 
   return (
     <div className="flex flex-col gap-4">
+      <button type="button" className="idm-back" onClick={() => nav(-1)}><ArrowLeft size={22} aria-hidden />Quay lại</button>
       {sp.get('from') === 'lo-trinh' && <button className="btn outline sm w-fit" onClick={() => nav('/lo-trinh')}><ArrowLeft size={15} />Quay lại lộ trình</button>}
-      <AckBanner key={id} itemId={Number(id)} ack={it.ack} version={it.version?.number} isOwner={it.owner?.id === user.id} onAcked={reload} />
       <PendingVersionBand it={it} />
       {rej && <ReturnedBanner rej={rej} onResubmit={w ? () => nav(`/items/${id}/edit?resubmit=1`) : it.owner?.id === user.id ? () => setResub(true) : undefined} />}
       {resub && <ResubmitDialog itemId={Number(id)} title={it.title} summary={it.summary} onClose={() => setResub(false)} onDone={() => { setResub(false); reload() }} />}
@@ -204,12 +224,14 @@ export default function ItemDetail() {
             : <button className="btn ghost sm w-fit !px-0" onClick={() => nav('/kho-tri-thuc?kho=all&xem=ds')}><ArrowLeft size={15} />Danh sách tài liệu</button>}
           <div className="ls-head">
             <div className="ls-head-main">
+              {it.type === 'runbook' && <RunbookCrumb bookId={(it.detail as Record<string, unknown> | undefined)?.book_id} />}
               <h1 className="m-0 text-[22px] font-extrabold leading-snug text-ink">{it.title}</h1>
               {/* Tối đa 2 huy hiệu: trạng thái gộp + (Hạn chế hoặc loại khác "Tài liệu"); thẻ là chữ nhạt */}
               <div className="ls-head-badges">
                 <StateBadge {...st} />
                 {it.sensitivity_level === 'restricted' ? <StateBadge label={SENS_LABEL.restricted} tone="bad" /> : it.type !== 'document' && <StateBadge label={TYPE_LABEL[it.type] || it.type} tone="info" />}
                 {controlled && <RequiredBadge />}
+                {(it.ai_excluded || it.ai_blocked_by) && <span className="bk-aioff">Trợ lý không dùng{!it.ai_excluded && it.ai_blocked_by ? ` (${it.ai_blocked_by.label})` : ""}</span>}
                 {tg.text && <span className="ls-tags" title={tg.all}>{tg.text}</span>}
               </div>
             </div>
@@ -223,17 +245,23 @@ export default function ItemDetail() {
           <div className="ls-kv">{kv.map((c, i) => (
             <div key={c.k} className="ls-kv-cell" style={{ '--s2': i === kv.length - 1 ? 2 - (kv.length - 1) % 2 : 1, '--s4': i === kv.length - 1 ? 4 - (kv.length - 1) % 4 : 1 } as React.CSSProperties}>
               <span className="k">{c.k}</span><span className="v">{c.v || '—'}</span></div>))}</div>
+          {user.role === 'admin' && it.status !== 'archived' && (
+            <div className="bk-switch">
+              <span><b>Cho trợ lý dùng tài liệu này</b><small>{it.sensitivity_level === 'restricted' ? 'Tài liệu Hạn chế không bao giờ được gửi cho trợ lý, dù công tắc bật.' : it.ai_blocked_by ? `Đang tắt ${it.ai_blocked_by.label}. Bật công tắc ở nhóm đó để trợ lý dùng lại.` : 'Tắt thì mọi người vẫn xem, tìm và tải được, chỉ là trợ lý không dùng để trả lời.'}</small></span>
+              <Switch checked={!it.ai_excluded} label="Trợ lý dùng tài liệu này" onChange={(on) => void toggleAi(on)} />
+            </div>)}
           {it.summary && <p className="ls-summary"><span className="text-muted font-semibold text-xs mr-2">Tóm tắt</span>{it.summary}</p>}
         </div>
       </section>
 
+      <ReviewNote it={it} />
       <div className="ls-tabs"><TabBar value={curTab} onChange={pickTab} max={tabs.length} options={tabs.map((t) => ({ value: t.v, label: t.l }))} /></div>
 
       {chg && <ChangesModal id={Number(id)} title={it.title} onClose={() => setChg(false)} />}
-      {isSop && mod && it.status === 'pending' && sopDetail && curTab === 'sop-overview' && <ComplianceSheet c={sopCompliance(sopFromApi(it.pending_detail || it.detail))} />}
+      {isSop && mod && it.status === 'pending' && sopDetail && curTab === 'sop-overview' && <ComplianceSheet c={sopCompliance(sopFromApi(it.pending_detail || it.detail))} contradictions={(it.pending_detail ? it.pending_contradictions : it.contradictions) || []} />}
       {isSop && sopDetail && curTab.startsWith('sop-') && (
         <SopView tab={curTab as SopTab} detail={sopDetail} onTab={(t) => pickTab(t)} showCompliance={w || mod}
-          meta={{ title: it.title, version: it.version?.number, effective: it.effective_date, owner: it.owner?.name, approver: official || it.status === 'approved' ? 'Đã được kiểm duyệt' : null, official, requireAck: controlled }} autoRun={sp.get('run') === '1' || sp.get('lam-theo') === '1'} startAt={Number(sp.get('buoc')) || undefined} />)}
+          meta={{ title: it.title, version: it.version?.number, effective: it.effective_date, owner: friendlyName(it.owner?.name), approver: official || it.status === 'approved' ? 'Đã được kiểm duyệt' : null, official, requireAck: controlled }} autoRun={sp.get('run') === '1' || sp.get('lam-theo') === '1'} startAt={Number(sp.get('buoc')) || undefined} />)}
       {curTab === 'content' && (
         <div className="grid xl:grid-cols-[1fr_380px] gap-5 items-start">
           <div className="flex flex-col gap-4 min-w-0">
@@ -242,7 +270,10 @@ export default function ItemDetail() {
                 // Bài trống nhưng có tệp: nội dung thật nằm trong tệp, mở ngay được
                 ? <div className="ls-empty-line flex-wrap"><Paperclip size={16} /><span className="flex-1 min-w-[180px]">Nội dung nằm trong tệp đính kèm</span>
                   <button className="btn outline sm" onClick={() => (it.attachments!.length === 1 ? setViewAtt(it.attachments![0]) : setTab('files'))}>{it.attachments!.length === 1 ? 'Mở tệp' : `Xem ${it.attachments!.length} tệp`}</button></div>
-                : <div className="ls-empty-line"><Inbox size={16} />Mục chưa có nội dung</div>}
+                : it.content_state?.state === 'in_files'
+                  // Tệp gốc không mở được nhưng còn chữ đã đọc: cho xem trước và đọc cả bài
+                  ? <div className="card flex flex-col gap-2"><div className="ls-empty-line flex-wrap"><Paperclip size={16} /><span className="flex-1 min-w-[180px]">Nội dung nằm trong tệp đính kèm; tệp gốc chưa mở được, còn chữ đã đọc từ tệp.</span><button className="btn outline sm" onClick={() => setTab('merged')}>Xem toàn bộ</button></div>{it.content_state.preview && <div className="max-h-[240px] overflow-hidden text-sm"><div className="whitespace-pre-wrap">{cleanPreview(it.content_state.preview)}</div></div>}</div>
+                  : <div className="ls-empty-line"><Inbox size={16} />Bài chưa có nội dung và không có tệp đọc được</div>}
             {viewAtt && <PreviewModal src={{ type: 'att', id: viewAtt.id, name: viewAtt.filename, size: viewAtt.filesize }} onClose={() => setViewAtt(null)} />}
             {(it.attachments?.length ?? 0) > 0 && (
               <Section title={`Tệp & ảnh đính kèm (${it.attachments!.length})`} right={<button className="btn outline sm" onClick={() => setTab('files')}>{w ? 'Quản lý tệp' : 'Xem tệp'}</button>}>
@@ -255,12 +286,12 @@ export default function ItemDetail() {
             <RelatedPanel id={Number(id)} />
           </div>
         </div>)}
+      {curTab === 'content' && <ItemFeedbackBar itemId={Number(id)} status={it.status} />}
       {curTab === 'merged' && <Merged id={Number(id)} atts={it.attachments || []} restricted={it.sensitivity_level === 'restricted'} />}
       {curTab === 'detail' && <DetailPane it={it} x={x} />}
       {curTab === 'versions' && <Versions id={Number(id)} canWrite={w && it.status !== 'pending'} locked={it.status === 'pending'} onRestored={reload} />}
-      {curTab === 'files' && <Files id={Number(id)} atts={it.attachments || []} canWrite={w} onChange={reload} />}
+      {curTab === 'files' && <Files id={Number(id)} atts={it.attachments || []} canWrite={w && it.status !== 'pending'} locked={w && it.status === 'pending'} onChange={reload} />}
       {curTab === 'tests' && <Tests id={Number(id)} canWrite={w} />}
-      <AckFooter key={`f${id}`} itemId={Number(id)} ack={it.ack} version={it.version?.number} isOwner={it.owner?.id === user.id} onAcked={reload} />
       {curTab === 'run' && <RunbookRun id={Number(id)} incidentId={incidentId} />}
 
       {offDlg && (
@@ -299,7 +330,7 @@ function DetailPane({ it, x }: { it: Item; x: Record<string, any> }) {
         <Section title="Thông tin"><div className="grid gap-4"><KV k="Mục đích" v={x.purpose} /><KV k="Mô hình đã thử" v={x.model_used} /><KV k="Nhãn phiên bản" v={x.version_label} /><KV k="Hướng dẫn dùng" v={x.usage_guide} /><KV k="Giới hạn" v={x.limitations} /></div></Section>
         <Section title="Ví dụ & biến"><div className="grid gap-4"><KV k="Ví dụ đầu vào" v={x.example_input && <pre className="m-0 whitespace-pre-wrap font-sans">{x.example_input}</pre>} /><KV k="Ví dụ đầu ra" v={x.example_output && <pre className="m-0 whitespace-pre-wrap font-sans">{x.example_output}</pre>} />
           <div><div className="text-[11px] font-bold text-muted mb-2">Biến ({vars.length})</div>
-            {vars.length === 0 ? '—' : <div className="flex flex-col gap-1.5">{vars.map((v) => <div key={v.name} className="text-sm"><code className="bg-brand-50 text-brand-700 rounded px-1.5 py-0.5 font-bold">{`{{${v.name}}}`}</code> <Pill sm tone="gray">{v.type || 'string'}</Pill> {v.description}</div>)}</div>}</div></div></Section>
+            {vars.length === 0 ? '—' : <div className="flex flex-col gap-1.5">{vars.map((v) => <div key={v.name} className="text-sm"><code className="bg-brand-50 text-brand-fg-strong rounded px-1.5 py-0.5 font-bold">{`{{${v.name}}}`}</code> <Pill sm tone="gray">{v.type || 'string'}</Pill> {v.description}</div>)}</div>}</div></div></Section>
       </div>)
   }
   const steps = arr<RunbookStep>(x.steps)
@@ -384,7 +415,7 @@ function Versions({ id, canWrite, locked, onRestored }: { id: number; canWrite: 
           {vs.map((v) => (
             <li key={v.id} className="rounded-lg border border-line p-3 flex flex-col gap-1.5">
               <div className="flex items-center gap-2"><b>v{v.version_number}</b>{v.id === data?.current_version_id && <Pill sm tone="ok">Hiện hành</Pill>}<span className="text-xs text-muted ml-auto">{v.approved_at ? `Duyệt ${dt(v.approved_at)}` : 'Chưa duyệt'}</span></div>
-              <div className="text-sm">{v.editor?.name || '—'} <span className="text-xs text-muted">· {dt(v.edited_at)}</span></div>
+              <div className="text-sm">{friendlyName(v.editor?.name) || '—'} <span className="text-xs text-muted">· {dt(v.edited_at)}</span></div>
               <div className="text-sm text-muted">{changeNoteText(v.change_note) || '—'}</div>
               <div className="flex gap-2"><button className="btn outline sm" onClick={() => open(v.version_number)}><History size={13} />Xem</button>
                 {canWrite && v.id !== data?.current_version_id && <button className="btn ghost sm !text-red-700" onClick={() => restore(v.version_number)}><RotateCcw size={13} />Khôi phục</button>}</div>
@@ -392,7 +423,7 @@ function Versions({ id, canWrite, locked, onRestored }: { id: number; canWrite: 
         </ul>
         <div className="tbl-wrap max-h-[420px] max-sm:hidden"><table className="tbl"><thead><tr><th>Phiên bản</th><th>Người sửa</th><th>Duyệt lúc</th><th>Thay đổi gì</th><th /></tr></thead><tbody>
           {vs.map((v) => (
-            <tr key={v.id}><td className="font-bold">v{v.version_number} {v.id === data?.current_version_id && <Pill sm tone="ok">Hiện hành</Pill>}</td><td><div className="whitespace-nowrap">{v.editor?.name || '—'}</div><div className="text-xs text-muted whitespace-nowrap">{dt(v.edited_at)}</div></td><td className="whitespace-nowrap">{v.approved_at ? dt(v.approved_at) : <span className="text-muted">Chưa duyệt</span>}</td><td>{changeNoteText(v.change_note) || '—'}</td>
+            <tr key={v.id}><td className="font-bold">v{v.version_number} {v.id === data?.current_version_id && <Pill sm tone="ok">Hiện hành</Pill>}</td><td><div className="whitespace-nowrap">{friendlyName(v.editor?.name) || '—'}</div><div className="text-xs text-muted whitespace-nowrap">{dt(v.edited_at)}</div></td><td className="whitespace-nowrap">{v.approved_at ? dt(v.approved_at) : <span className="text-muted">Chưa duyệt</span>}</td><td>{changeNoteText(v.change_note) || '—'}</td>
               <td className="num"><div className="flex gap-1 justify-end items-center"><button className="btn outline sm" onClick={() => open(v.version_number)}><History size={13} />Xem</button>
                 {canWrite && v.id !== data?.current_version_id && <button className="btn ghost sm !text-red-700 ml-8 sm:ml-12 border-l border-line !pl-3" title={`Tạo phiên bản mới từ v${v.version_number} (sẽ hỏi lại)`} onClick={() => restore(v.version_number)}><RotateCcw size={13} />Khôi phục</button>}</div></td></tr>))}
         </tbody></table></div>
@@ -409,19 +440,20 @@ function Versions({ id, canWrite, locked, onRestored }: { id: number; canWrite: 
         </Section>)}
       {view && (
         <Modal title={`Phiên bản v${view.version_number}`} size="lg" onClose={() => setView(null)}>
-          <div className="text-sm text-muted mb-3">{view.editor?.name} · {dt(view.edited_at)} {view.change_note && `· ${changeNoteText(view.change_note)}`}</div>
+          <div className="text-sm text-muted mb-3">{friendlyName(view.editor?.name)} · {dt(view.edited_at)} {view.change_note && `· ${changeNoteText(view.change_note)}`}</div>
           <div className="border-[1.5px] border-line rounded-lg p-4"><Md>{view.content || ''}</Md></div>
         </Modal>)}
     </div>
   )
 }
 
-function Files({ id, atts, canWrite, onChange }: { id: number; atts: Attachment[]; canWrite: boolean; onChange: () => void }) {
+function Files({ id, atts, canWrite, locked, onChange }: { id: number; atts: Attachment[]; canWrite: boolean; locked?: boolean; onChange: () => void }) {
   // tệp mới tải lên được đọc ở nền: tự làm mới đến khi xong
   const waiting = atts.some((a) => a.ingest_status === 'pending' || a.ingest_status === 'processing')
   useEffect(() => { if (!waiting) return; const t = setInterval(onChange, 5000); return () => clearInterval(t) }, [waiting, onChange])
   return (
     <div className="flex flex-col gap-4">
+      {locked && <div className="card !py-3 text-sm text-muted" role="note">Bài đang chờ duyệt nên không thêm hay xóa tệp được. Bấm <b>Rút về nháp để sửa</b> rồi gửi duyệt lại.</div>}
       {canWrite && <Section title="Tải tệp & ảnh lên"><Uploader itemId={id} onUploaded={onChange} /></Section>}
       <Section title={`Tệp đính kèm (${atts.length})`} right={<span className="text-xs text-muted">Ảnh: bấm để phóng to · nút MD để chèn vào nội dung</span>}>
         <AttachmentGrid atts={atts} canWrite={canWrite} onChange={onChange} />
@@ -557,7 +589,7 @@ function Merged({ id, atts, restricted }: { id: number; atts: Attachment[]; rest
     <Section title="Xem toàn bộ: bài viết và chữ trong từng tệp" right={<div className="flex gap-2 items-center"><label className="check text-sm"><input type="checkbox" checked={withAtt} onChange={(e) => setWithAtt(e.target.checked)} />Kèm nội dung tệp ({atts.length})</label>
       <button className="btn outline sm" disabled={!data} onClick={() => { void navigator.clipboard.writeText(data!.markdown); toast.ok('Đã sao chép Markdown') }}><Clipboard size={13} />Sao chép</button></div>}>
       <p className="m-0 mb-3 text-xs text-muted flex items-center gap-1.5"><BookOpenText size={14} />{restricted ? 'Tài liệu mức Hạn chế: bản gộp này chỉ để xem, không bao giờ gửi cho AI.' : 'Đây chính là văn bản mà AI đọc cho mục này: mỗi nguồn được tách riêng, ghi rõ hạng tin cậy và chữ nào do AI đọc chưa kiểm chứng.'}</p>
-      {loading && !data ? <Loading /> : error ? <ErrorBox error={error} onRetry={reload} /> : data ? <div className="border border-line rounded-lg p-5 bg-white max-h-[68vh] overflow-auto"><Md>{data.markdown}</Md></div> : null}
+      {loading && !data ? <Loading /> : error ? <ErrorBox error={error} onRetry={reload} /> : data ? <div className="border border-line rounded-lg p-5 bg-card max-h-[68vh] overflow-auto"><Md>{data.markdown}</Md></div> : null}
     </Section>)
 }
 
@@ -573,8 +605,8 @@ function RelatedPanel({ id }: { id: number }) {
     <Section title="Tài liệu liên quan" right={data && <span className="text-xs text-muted">{data.related.length} mục</span>}>
       {loading && !data ? <Loading /> : error ? <ErrorBox error={error} /> : !data ? null : (
         <div className="flex flex-col gap-2.5">{data.related.map((r) => (
-          <button key={r.id} className="text-left border border-line rounded-lg p-3 bg-white hover:border-brand-300 hover:bg-brand-50 cursor-pointer flex flex-col gap-1.5" onClick={() => nav(`/items/${r.id}`)}>
-            <div className="flex items-start gap-2"><b className="flex-1 leading-snug text-brand-800">{r.title}</b><TierPill tier={r.tier} /></div>
+          <button key={r.id} className="text-left border border-line rounded-lg p-3 bg-card hover:border-brand-300 hover:bg-brand-50 cursor-pointer flex flex-col gap-1.5" onClick={() => nav(`/items/${r.id}`)}>
+            <div className="flex items-start gap-2"><b className="flex-1 leading-snug text-brand-fg-strong">{r.title}</b><TierPill tier={r.tier} /></div>
             {r.shared_tags.length > 0 && <div className="ls-sub ls-tags">{r.shared_tags.map((t) => `${t.kind === 'category' ? '' : '#'}${t.name}`).join(', ')}</div>}
           </button>))}</div>)}
     </Section>)

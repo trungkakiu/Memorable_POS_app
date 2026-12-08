@@ -1,0 +1,5 @@
+﻿sep=,
+Tên,Nếu *,Thì *,Ngoại lệ,Ví dụ
+Miễn phí giao đơn trên 500k,Đơn hàng từ 500.000 đồng trở lên,Miễn phí giao hàng,Không áp cùng mã giảm 20%,Đơn 620.000 đồng: miễn phí giao
+Chiết khấu đại lý cấp 1,Đại lý cấp 1 nhập từ 100 hộp trong một đơn,Chiết khấu 12% trên giá niêm yết,Không áp dụng cho sản phẩm đang khuyến mãi,Đại lý nhập 120 hộp trà atiso: giảm 12% cả đơn
+Đổi trả trong 7 ngày,Khách báo hàng lỗi hoặc giao sai trong 7 ngày kể từ ngày nhận,"Đổi hàng mới hoặc hoàn tiền, công ty chịu phí vận chuyển",Hàng đã mở nắp và không phải lỗi của nhà sản xuất,"Nhận hộp trà bị móp ngày 10/11, báo ngày 14/11: đổi hộp mới"

@@ -18,7 +18,7 @@ export default function AccessRequests({ onDecided }: { onDecided: () => void })
     setBusy(r.id)
     try {
       await post(`/knowledge-access/requests/${r.id}/${act}`, { note: text?.trim() || undefined })
-      toast.ok(act === 'approve' ? `Đã cấp ${levelName(r.requested_level)}` : 'Đã từ chối yêu cầu')
+      toast.ok(act === 'approve' ? (r.item_id ? 'Đã cho xem tài liệu' : `Đã cấp ${levelName(r.requested_level)}`) : 'Đã từ chối yêu cầu')
       setRejecting(null); setNote(''); reload(); onDecided()
     } catch (e) { toast.error(e instanceof ApiError ? e.full : e) } finally { setBusy(null) }
   }
@@ -36,7 +36,7 @@ export default function AccessRequests({ onDecided }: { onDecided: () => void })
               <span className="ov-av" aria-hidden>{name.trim().charAt(0).toUpperCase()}</span>
               <div className="ar-m">
                 <b title={name}>{name}</b>
-                <span className="ar-lv">{from != null && <>{levelName(from)}<ArrowRight size={13} aria-hidden /></>}<u>{levelName(r.requested_level)}</u><small>{ago(r.created_at)}</small></span>
+                <span className="ar-lv">{r.item_id ? <>Xin xem tài liệu Hạn chế <u>{r.item_title || `#${r.item_id}`}</u></> : <>{from != null && <>{levelName(from)}<ArrowRight size={13} aria-hidden /></>}<u>{levelName(r.requested_level)}</u></>}<small>{ago(r.created_at)}</small></span>
                 {r.reason && <p>{r.reason}</p>}
               </div>
               {r.user_id === me.id ? <span className="text-xs text-muted">Người khác duyệt yêu cầu của bạn</span> : (

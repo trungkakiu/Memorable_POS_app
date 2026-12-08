@@ -2,6 +2,8 @@
 import { create } from 'zustand'
 import { downloadPost, post } from './api'
 import { useAuth } from '../store/auth'
+import { exportMarkdown, saveGenerated } from './exportFile'
+import { useEffect, useState } from 'react'
 
 export type DocKind = 'plan' | 'report' | 'minutes' | 'email' | 'proposal' | 'checklist' | 'other'
 export interface ComposedDoc { title: string; markdown: string; kind: DocKind }
@@ -51,8 +53,42 @@ export function stripLeadingTitle(md: string, title: string) {
   return lines.slice(i + 1).join('\n').replace(/^\s*\n/, '')
 }
 
-export async function downloadDocx(d: Pick<ComposedDoc, 'title' | 'markdown'>) {
-  return downloadPost('/docs/export', { title: d.title, markdown: d.markdown, format: 'docx' }, docFileName(d.title, 'docx'))
+export async function downloadDocx(d: Pick<ComposedDoc, 'title' | 'markdown'> & { kind?: string }) {
+  return downloadPost('/docs/export', { title: d.title, markdown: d.markdown, format: 'docx', ...(d.kind ? { doc_kind: d.kind } : {}) }, docFileName(d.title, 'docx'))
+}
+
+/** Bố cục văn bản hành chính (Nghị định 30/2020/NĐ-CP) do máy chủ dựng: dùng chung cho xem trước, Word và PDF. */
+export interface AdminLayout {
+  type: string; org: string; number: string; place: string; dateLine: string; typeName: string; subject: string; subjectOnLeft: boolean
+  salutation: string; salutationLeft: boolean; personal?: boolean; body: string; recipients: string[]; signMode: 'single' | 'multi'; signers: string[]; singleRole: string; hint: string
+}
+const layoutCache = new Map<string, AdminLayout | null>()
+export async function fetchLayout(d: Pick<ComposedDoc, 'title' | 'markdown'> & { kind?: string }): Promise<AdminLayout | null> {
+  const key = `${d.kind || ''}\n${d.title}\n${d.markdown}`
+  if (layoutCache.has(key)) return layoutCache.get(key) ?? null
+  const r = await post<{ layout: AdminLayout | null }>('/docs/layout', { title: d.title.slice(0, 200), markdown: d.markdown.slice(0, 190000), ...(d.kind ? { doc_kind: d.kind } : {}) })
+  if (layoutCache.size > 30) layoutCache.clear()
+  layoutCache.set(key, r.layout ?? null)
+  return r.layout ?? null
+}
+/** Bố cục hành chính của tài liệu đang xem (null: tài liệu thường). Gọi lại khi tiêu đề hoặc nội dung đổi. */
+export function useAdminLayout(doc: Pick<ComposedDoc, 'title' | 'markdown' | 'kind'> | null): AdminLayout | null {
+  const [layout, setLayout] = useState<AdminLayout | null>(null)
+  const title = doc?.title; const markdown = doc?.markdown; const kind = doc?.kind
+  useEffect(() => {
+    if (!title || !markdown) { setLayout(null); return }
+    let live = true
+    const h = setTimeout(() => { fetchLayout({ title, markdown, kind }).then((l) => { if (live) setLayout(l) }).catch(() => { if (live) setLayout(null) }) }, 250)
+    return () => { live = false; clearTimeout(h) }
+  }, [title, markdown, kind])
+  return layout
+}
+/** Văn bản hành chính: tải PDF do máy chủ dựng (đúng thể thức). Trả false nếu là tài liệu thường (giao diện in PDF như cũ). */
+export async function downloadAdminPdf(d: Pick<ComposedDoc, 'title' | 'markdown'> & { kind?: string }): Promise<boolean> {
+  const l = await fetchLayout(d)
+  if (!l) return false
+  await saveGenerated(await exportMarkdown(d.title, d.markdown, 'pdf', d.kind))
+  return true
 }
 
 /** Lưu bản nháp vào kho tri thức; trả về mã bài vừa tạo. */

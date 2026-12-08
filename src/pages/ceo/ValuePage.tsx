@@ -1,4 +1,5 @@
 // Giá trị đầu tư: tách rõ số đo được và số ước tính, giả định sửa được. Chi phí chỉ gồm AI, không tính hệ số hoàn vốn.
+import { INCIDENTS_ENABLED } from '../../lib/releaseStage'
 import { useEffect, useState } from 'react'
 import clsx from 'clsx'
 import { Bot, Clock, Coins, UsersRound } from 'lucide-react'
@@ -79,7 +80,7 @@ function AssumptionForm({ a, onSaved }: { a: Assumptions; onSaved: () => void })
     } catch (e) { setErr(e instanceof ApiError ? e.full : (e as Error).message) } finally { setBusy(false) }
   }
   return (
-    <Card title="Giả định" aside={a.is_default ? <span className="ceo-tag">Đang dùng mặc định</span> : <span className="ceo-tag brand">Đã chỉnh</span>}>
+    <Card title="Giả định" aside={<span className="ceo-aside-note">{a.is_default ? 'Đang dùng mặc định' : 'Đã chỉnh'}</span>}>
       {err && <div className="ov-error" role="alert">{err}</div>}
       <div className="ceo-assume">
         <Field label="Phút tiết kiệm mỗi câu"><input className="input right" type="number" min={1} max={240} step={1} value={min} onChange={(e) => setMin(e.target.value)} /></Field>
@@ -94,22 +95,22 @@ export default function ValuePage() {
   const [days, setDays] = useState(30)
   const { brief, loading, error, reload } = useBrief(days)
   const v = brief?.value
-  const cover = v && v.people_active != null && v.people_total ? Math.round((v.people_active / v.people_total) * 100) : null
+  const cover = v && v.people_active != null && v.people_total ? Math.min(100, Math.round((v.people_active / v.people_total) * 100)) : null
   return (
-    <div className="hm ov ceo">
+    <div className="hm ov ceo adm-ui adm-ceo">
       <CeoHead title="Giá trị đầu tư" question="Tiền bỏ ra có đáng không?" days={days} onDays={setDays} at={brief?.generated_at} loading={loading} onRefresh={() => void reload()} />
       <BriefError error={error} />
       {!brief && loading ? <ChartSkeleton height={320} /> : !v ? (!error && <FailNote />) : (
         <div className={clsx('ov-body', loading && 'stale')} aria-busy={loading}>
-          <div className="ceo-tiles">
+          <div className="ceo-tiles adm-kpi-grid">
             <CeoTile icon={<Clock size={18} />} label="Giờ tiết kiệm" basis="estimated" loading={false} value={v.hours_saved == null ? null : <>{num(v.hours_saved, 1)}<small> giờ</small></>} note={`Trong ${brief?.days} ngày`} />
             <CeoTile icon={<Coins size={18} />} label="Giá trị quy đổi" basis="estimated" loading={false} value={v.value_vnd == null ? null : moneyShort(v.value_vnd)} title={v.value_vnd == null ? undefined : money(v.value_vnd)} note="Giờ tiết kiệm × giờ công" />
             <CeoTile icon={<Bot size={18} />} label="Chi phí AI" loading={false} value={v.ai_cost_vnd == null ? null : moneyShort(v.ai_cost_vnd)} title={v.ai_cost_vnd == null ? undefined : money(v.ai_cost_vnd)} note={v.ai_cost_usd == null ? null : `${usdText(v.ai_cost_usd)}, tỷ giá ${num(v.assumptions.usd_vnd)}`} />
-            <CeoTile icon={<UsersRound size={18} />} label="Độ phủ người dùng" loading={false} value={cover == null ? null : `${num(cover)}%`} note={cover == null ? null : `${num(v.people_active)}/${num(v.people_total)} tài khoản hoạt động`} />
+            <CeoTile icon={<UsersRound size={18} />} label="Độ phủ người dùng" tip="Tài khoản đang mở có dùng hệ thống trong kỳ" loading={false} value={cover == null ? null : `${num(cover)}%`} note={cover == null ? null : `${num(v.people_active)}/${num(v.people_total)} tài khoản có dùng`} />
           </div>
           <div className="ceo-2col">
             <Formula v={v} days={brief!.days} />
-            <Incidents v={v} />
+            {INCIDENTS_ENABLED && <Incidents v={v} />}
           </div>
           <AssumptionForm a={v.assumptions} onSaved={() => void reload()} />
         </div>)}

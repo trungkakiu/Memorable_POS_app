@@ -1,7 +1,7 @@
 // Trang Cài đặt của quản trị (route /admin-settings), bố cục kiểu Cài đặt Windows: cột trái là danh mục, bên phải là nội dung.
 // Danh mục ghi trên URL (?muc=ai, ?khoa=... để nhảy tới một dòng). Lưu theo từng danh mục, chỉ gửi khóa đã đổi, mỗi khóa một lệnh PUT như API có sẵn.
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { Bell, ChevronRight, Ellipsis, KeyRound, Plus, Search as SearchIcon, ShieldCheck, Sparkles, UploadCloud, Wrench } from 'lucide-react'
 import { ApiError, put, useGet } from '../lib/api'
@@ -12,9 +12,13 @@ import { AiStatusLine, type AiStatus } from '../components/settings/AiStatusLine
 import { NotifyInfo, SecurityInfo } from '../components/settings/InfoPanels'
 import { Maintenance } from '../components/settings/Maintenance'
 import { AiProviders } from '../components/settings/AiProviders'
+import { TtsSettings } from '../components/settings/TtsSettings'
+import { Channels } from '../components/settings/Channels'
 import { SettingRow } from '../components/settings/SettingRow'
+import { HelpTip } from '../components/settings/HelpTip'
 import { useLeaveGuard, type NextPath } from '../components/settings/useLeaveGuard'
 import { CATEGORIES, buildDefs, canon, effective, searchAll, toSend, validate, type CatId, type SettingDef, type SettingRowData } from '../components/settings/registry'
+import PageGoal from '../components/admin/PageGoal'
 
 const ICONS: Record<CatId, ReactNode> = {
   ai: <Sparkles size={17} />, 'tro-ly-ai': <KeyRound size={17} />, 'tim-kiem': <SearchIcon size={17} />, 'tai-len': <UploadCloud size={17} />, 'thong-bao': <Bell size={17} />,
@@ -149,6 +153,7 @@ export default function Settings() {
   return (
     <div className="st-page">
       <PageHeader title="Cài đặt" subtitle="Chỉ quản trị viên. Lưu xong có hiệu lực ngay cho toàn hệ thống." />
+      <PageGoal id="cai-dat" />
       <ErrorBox error={error} onRetry={reload} />
       <div className="st-layout">
         <nav className="st-nav" aria-label="Danh mục cài đặt">
@@ -174,14 +179,13 @@ export default function Settings() {
                 <button key={h.key} type="button" className="st-hit" onClick={() => { setQ(''); go(h.cat, h.key) }}>
                   <span className="st-hit-path">{catLabel(h.cat)}<ChevronRight size={12} />{h.group}</span>
                   <span className="st-hit-title">{h.title}</span>
-                  <span className="st-hit-help">{h.help}</span>
+                  <span className="st-hit-help">{h.short ?? h.help}</span>
                 </button>))}
             </section>
           ) : (
             <>
               <header className="st-head">
-                <h2>{ICONS[muc]}{cat.label}</h2>
-                <p>{cat.desc}</p>
+                <h2>{ICONS[muc]}{cat.label}<HelpTip label={cat.label}>{cat.desc}</HelpTip></h2>
               </header>
               {muc === 'ai' && <AiStatusLine status={status.data} refreshKey={refreshKey} onGo={(c, k) => go(c, k)} />}
               {loading && !data && <Loading />}
@@ -195,7 +199,10 @@ export default function Settings() {
                   </div>
                 </section>))}
               {muc === 'tro-ly-ai' && <AiProviders />}
+              {muc === 'tro-ly-ai' && <TtsSettings />}
               {muc === 'thong-bao' && <NotifyInfo />}
+              {muc === 'thong-bao' && <Channels />}
+              {(muc === 'thong-bao' || muc === 'ai') && <p className="st-note">Cấu hình Trợ lý HCNS đã chuyển sang <Link to="/trung-tam-agent?tab=phong-agent">Phòng Agent</Link>: giờ chạy, người nhận, bật tắt từng việc và hạn mức AI.</p>}
               {muc === 'bao-mat' && <SecurityInfo />}
               {muc === 'khac' && data && (
                 <section className="st-group">

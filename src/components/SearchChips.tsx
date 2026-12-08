@@ -32,13 +32,14 @@ export default function SearchChips({ onPick, field, className }: { onPick?: (te
   if (!items.length) return null
   const pick = (t: string) => (onPick ? onPick(t) : nav(`/search?q=${encodeURIComponent(t)}`))
   return (
-    <div className={clsx('flex flex-wrap items-center gap-2', className)} role="group" aria-label="Từ khóa nhiều người tìm">
-      <span className={clsx('font-bold text-muted basis-full', field ? 'text-[1.02em]' : 'text-[0.9em]')}>Mọi người hay tìm</span>
-      {items.map((c) => (
-        <button key={`${c.kind}-${c.text}`} type="button" onClick={() => pick(c.text)}
-          className={clsx('inline-flex items-center rounded-full border border-line bg-white font-semibold cursor-pointer hover:bg-brand-50 text-ink',
-            field ? 'min-h-[52px] px-5 text-[1.05em]' : 'min-h-[44px] px-4 text-[0.95em]')}>
-          {c.text}
+    <div className={clsx('flex items-center gap-2', field ? 'flex-wrap' : 'flex-nowrap overflow-hidden', className)} role="group" aria-label="Từ khóa nhiều người tìm">
+      {/* Văn phòng: gọn một hàng, nhãn ngắn cùng dòng, chip nhỏ, tối đa 6 (21/11/2026). Xưởng giữ chip to. */}
+      <span className={clsx('font-semibold text-muted', field ? 'basis-full text-[1.02em]' : 'text-[0.85em] mr-0.5 shrink-0 whitespace-nowrap')}>{field ? 'Mọi người hay tìm' : 'Hay tìm:'}</span>
+      {(field ? items : items.slice(0, 6)).map((c) => (
+        <button key={`${c.kind}-${c.text}`} type="button" onClick={() => pick(c.text)} title={c.text}
+          className={clsx('inline-flex items-center rounded-full border border-line bg-card cursor-pointer hover:bg-brand-50 text-ink',
+            field ? 'min-h-[52px] px-5 text-[1.05em] font-semibold' : 'min-h-[36px] px-3 text-[0.86em] font-medium', !field && (c.text.length <= 16 ? 'shrink-0' : 'min-w-0 shrink'))}>
+          <span className="truncate">{c.text}</span>
         </button>))}
     </div>)
 }

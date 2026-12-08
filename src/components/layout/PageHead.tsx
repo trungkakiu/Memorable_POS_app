@@ -3,6 +3,7 @@
 // Kiểu ở styles/_components.scss (.ph).
 import { ReactNode } from 'react'
 import clsx from 'clsx'
+import { HelpTip } from '../settings/HelpTip'
 
 export interface PageHeadProps {
   /** Tên trang, ngắn, tiếng Việt thường ngày */
@@ -22,7 +23,7 @@ export default function PageHead({ title, desc, actions, meta, as: H = 'h1', cla
   return (
     <header className={clsx('ph', className)}>
       <div className="ph-text">
-        <H className="ph-title">{title}</H>
+        {typeof desc === 'string' && desc ? <div className="ph-trow"><H className="ph-title">{title}</H><HelpTip className="adm-only" label={typeof title === 'string' ? title : 'Trang này'}>{desc}</HelpTip></div> : <H className="ph-title">{title}</H>}
         {desc && <p className="ph-desc" title={typeof desc === 'string' && desc.length > 110 ? desc : undefined}>{desc}</p>}
         {meta && <div className="ph-meta">{meta}</div>}
       </div>

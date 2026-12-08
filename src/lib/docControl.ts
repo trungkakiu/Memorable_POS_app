@@ -1,20 +1,17 @@
-// Kiểm soát tài liệu (HACCP/ISO): xác nhận đã đọc bản hiện hành, danh mục tài liệu kiểm soát (khớp API /items/:id/ack(s), /items/controlled, /me/acks-pending).
+// Kiểm soát tài liệu (HACCP/ISO): ghi nhận đã đọc bản hiện hành (tự động, không ký tay), danh mục tài liệu kiểm soát (khớp API /items/:id/ack(s), /items/controlled, /me/acks-pending).
 import { get, post } from './api'
 import { rowsOf } from './askExpert'
 
 /**
- * Khối `ack` của chi tiết mục. `required` chỉ đúng khi tài liệu bắt buộc xác nhận VÀ đã có bản hiện hành (`has_current`);
- * `mine_required`: người xem thuộc đối tượng phải xác nhận (chủ mục không phải xác nhận, chủ mục xem "Đã đọc x/y").
+ * Khối `ack` của chi tiết mục. `required` chỉ đúng khi tài liệu bắt buộc đọc VÀ đã có bản hiện hành (`has_current`);
+ * `mine_required`: người xem thuộc đối tượng phải đọc (chủ mục không phải đọc, chủ mục xem "Đã đọc x/y").
  */
 export interface AckInfo { required: boolean; has_current?: boolean; mine_required?: boolean; mine_acked: boolean; mine_acked_at?: string; pct: number | null }
-/** Băng "Có bản mới" chỉ hiện khi có bản hiện hành, người xem thuộc đối tượng, không phải chủ mục và chưa xác nhận */
-export const needsMyAck = (ack: AckInfo | undefined | null, isOwner = false) =>
-  !!ack && ack.required && ack.has_current !== false && ack.mine_required !== false && !ack.mine_acked && !isOwner
 export interface AckList {
   version: { id: number; number: number; approved_at: string | null } | null
   required: boolean; acked: { user: { id: number; name: string; role?: string | null; audience?: string | null }; acked_at: string }[]; pending: { id: number; name: string; role?: string | null; audience?: string | null }[]; pct: number | null
 }
-/** Tài liệu mình chưa xác nhận đọc bản hiện hành */
+/** Tài liệu mình chưa đọc bản hiện hành */
 export interface PendingAck {
   id: number; title: string; type?: string; space?: { id: number; name: string } | null
   version?: { id?: number; number: number; change_note?: string | null; edited_at?: string | null; approved_at?: string | null } | null; version_number?: number | null; approved_at?: string | null; effective_date?: string | null
@@ -38,7 +35,6 @@ export const reviewChanged = () => window.dispatchEvent(new Event(REVIEW_CHANGED
 const DEFAULT_NOTE_TEXT: Record<string, string> = { 'Initial version': 'Bản đầu tiên', Updated: 'Chưa ghi chú (bản cũ)', 'Minor edit': 'Sửa nhỏ' }
 export const changeNoteText = (note?: string | null) => { const t = (note || '').trim(); return DEFAULT_NOTE_TEXT[t] || t }
 
-export const ackItem = (id: number) => post(`/items/${id}/ack`, {})
 export const listAcks = (id: number) => get<AckList>(`/items/${id}/acks`)
 export const myPendingAcks = () => get<unknown>('/me/acks-pending').then((r) => rowsOf<PendingAck>(r))
 

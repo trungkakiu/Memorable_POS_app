@@ -10,13 +10,14 @@ import { MyPathBlock } from '../components/onboarding/MyPathBlock'
 import CaptureTasksBlock from '../components/capture/CaptureTasksBlock'
 import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
 import { helloName } from '../lib/greet'
+import TodayCard, { FIELD_TODAY_ENABLED } from './TodayCard'
 import SearchChips from '../components/SearchChips'
 
 function Row({ icon, label, sub, tone, onClick }: { icon: ReactNode; label: string; sub: string; tone: string; onClick: () => void }) {
   return (
-    <button className={`fd-row ${tone}`} onClick={onClick}>
+    <button className={`fd-row ${tone}`} onClick={onClick} title={sub}>
       <span className="ico">{icon}</span>
-      <span className="txt"><b>{label}</b><small>{sub}</small></span>
+      <span className="txt"><b>{label}</b></span>
       <ChevronRight className="go" size={26} />
     </button>)
 }
@@ -36,8 +37,9 @@ export default function FieldHome() {
   const today = new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' })
   return (
     <div className="flex flex-col gap-4">
-      <div><p className="fd-date">{today}</p><h1 className="fd-hello">{helloName(user.name)}</h1><p className="fd-sub">Hôm nay bạn cần gì?</p></div>
+      <div><p className="fd-date">{today}</p><h1 className="fd-hello">{helloName(user.name)}</h1></div>
       {can('/so-lieu') && bad > 0 && <button className="fd-alert" onClick={() => nav('/so-lieu')}><Siren size={28} /><span className="flex-1">Có {bad} chỗ nguy hiểm. Chạm để xem.</span><ChevronRight size={24} /></button>}
+      {FIELD_TODAY_ENABLED && <TodayCard />}
       {doing && (
         <button className="fd-doing" onClick={() => nav(`/items/${doing.itemId}?resume=1`)}>
           <PlayCircle size={32} /><span className="min-w-0 flex-1"><b>Việc đang làm dở</b><small>{doing.title}</small></span><span className="go">Tiếp tục</span>
@@ -46,7 +48,7 @@ export default function FieldHome() {
         <>
           <button className="fd-hero" onClick={() => nav('/hoi?cach=noi')}>
             <span className="ico"><Mic size={40} /></span>
-            <span className="txt"><b>Nói để hỏi</b><small>Chạm rồi nói câu hỏi</small></span>
+            <span className="txt"><b>Nói để hỏi</b></span>
           </button>
           <div className="fd-rows">
             <Row tone="blue" icon={<Camera size={28} />} label="Chụp ảnh để hỏi" sub="Cây bệnh, máy lạ, giấy tờ" onClick={() => nav('/hoi?cach=anh')} />
@@ -63,7 +65,7 @@ export default function FieldHome() {
         <>
           <button className="fd-hero" onClick={() => nav('/huong-dan')}>
             <span className="ico"><BookOpenCheck size={40} /></span>
-            <span className="txt"><b>Quy trình & Cách làm việc</b><small>Chạm để xem hướng dẫn chuẩn theo từng bước</small></span>
+            <span className="txt"><b>Quy trình & Cách làm việc</b></span>
           </button>
         </>
       )}

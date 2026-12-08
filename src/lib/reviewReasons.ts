@@ -3,7 +3,7 @@ export const QUICK_REJECT_REASONS = [
   'Thiếu các bước thực hiện chi tiết trong quy trình',
   'Cần bổ sung biểu mẫu hoặc tệp đính kèm chuẩn',
   'Chưa chọn đúng lĩnh vực, mức độ quan trọng hoặc người được xem',
-  'Cần bật bắt buộc xác nhận đã đọc (tài liệu bắt buộc đọc)',
+  'Cần bật bắt buộc đọc (tài liệu bắt buộc đọc)',
   'Số liệu hoặc quy định trích dẫn đã hết hiệu lực',
 ]
 

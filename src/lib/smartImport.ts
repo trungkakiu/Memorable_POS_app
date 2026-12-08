@@ -40,7 +40,7 @@ export function blockers(f: DraftForm): string[] {
   if (f.type === 'article' && f.content.trim().length < 50) e.push('Bài viết cần nội dung tối thiểu 50 ký tự')
   if ((f.type === 'prompt' || f.type === 'runbook') && f.risk_level === 'R1') e.push('Câu lệnh AI và hướng dẫn xử lý phải có ít nhất 1 người duyệt')
   if (f.type === 'runbook' && !f.steps.some((s) => s.action.trim() && s.expected.trim())) e.push('Hướng dẫn xử lý cần ít nhất một bước có kết quả mong đợi')
-  if (f.type === 'prompt' && f.variables.some((v) => v.name.trim() && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(v.name.trim()))) e.push('Tên biến prompt chỉ gồm chữ không dấu, số, gạch dưới')
+  if (f.type === 'prompt' && f.variables.some((v) => v.name.trim() && /[{}\n]/.test(v.name.trim()))) e.push('Tên biến prompt không được có dấu ngoặc nhọn { }')
   if (f.effective_date && f.next_review_date && f.next_review_date <= f.effective_date) e.push('Ngày kiểm tra lại phải sau ngày hiệu lực')
   if (!f.ackSimilar) e.push('Xem các mục tương tự và xác nhận vẫn tạo mới')
   if (f.origin.secret_warning && !f.confirmMasked) e.push('Nội dung có thể chứa bí mật: che đi hoặc xác nhận đã che')

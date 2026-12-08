@@ -1,7 +1,7 @@
 // Cây bên trái: Kho tri thức > Lĩnh vực > Thư mục, cuối cây là Thùng rác.
 import { DragEvent, MouseEvent as ReactMouse, ReactNode } from 'react'
 import clsx from 'clsx'
-import { ChevronDown, ChevronRight, Database, Folder, FolderOpen, Trash2 } from 'lucide-react'
+import { BotOff, ChevronDown, ChevronRight, Database, Folder, FolderOpen, Trash2 } from 'lucide-react'
 import type { DropTarget } from './useDragDrop'
 import type { Entry, FolderEntry, FolderNode, ItemEntry, Loc, SpaceNode, Target } from './types'
 import { ROOT, TRASH, sameLoc } from './types'
@@ -17,6 +17,8 @@ interface Props {
   canEdit: boolean
   /** Đang xem một kho cụ thể (không phải Kho chung): nhánh không còn tài liệu nào của kho đó thì hiện mờ */
   scoped?: boolean
+  /** Lĩnh vực hoặc thư mục đã tắt khỏi trợ lý (chỉ Quản trị viên có): hiện biểu tượng nhỏ */
+  aiOff?: (e: Entry) => boolean
 }
 
 export const folderEntry = (f: FolderNode): FolderEntry => ({ kind: 'folder', id: f.id, name: f.name, spaceId: f.space_id, parentId: f.parent_id })
@@ -37,6 +39,7 @@ export default function TreePane(p: Props) {
           <button className="dv-chev" style={{ visibility: kids.length ? 'visible' : 'hidden' }} aria-label={isOpen ? 'Thu gọn' : 'Mở rộng'} onClick={(e) => { e.stopPropagation(); p.onToggle(key) }}>{isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}</button>
           {active ? <FolderOpen size={16} className="dv-folder" /> : <Folder size={16} className="dv-folder" />}
           {renaming === `tree:${entryKey}` ? p.renderRename(entry) : <span className="dv-node-name" title={name}>{name}</span>}
+          {p.aiOff?.(entry) && <BotOff size={13} className="dv-aioff" aria-label="Trợ lý không dùng" />}
         </div>
         {isOpen && children}
       </div>)

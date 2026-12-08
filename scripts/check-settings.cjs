@@ -26,6 +26,7 @@ SETTINGS.forEach((s) => {
   if (!s.title || !s.help) errors.push(`Khóa ${s.key} thiếu tên hoặc mô tả`)
   if (s.title.includes(s.key)) errors.push(`Khóa ${s.key} dùng tên kỹ thuật làm nhãn`)
   if (s.def === undefined) errors.push(`Khóa ${s.key} thiếu giá trị mặc định`)
+  if (!s.managed) { if (!s.short) errors.push(`Khóa ${s.key} thiếu mô tả ngắn (SHORT)`); else if (s.short.split(/s+/).length > 12) errors.push(`Mô tả ngắn quá dài (>12 từ): ${s.key}`) }
 })
 ORIGINAL.filter((k) => !have.has(k)).forEach((k) => errors.push(`Mất khóa của trang cũ: ${k}`))
 

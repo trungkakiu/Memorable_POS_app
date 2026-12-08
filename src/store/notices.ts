@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { deskApi, get } from '../lib/api'
 import { can } from '../lib/permissions'
+import { reviewQueueCount } from '../lib/reviewQueue'
 import { useAuth } from './auth'
 import type { Notice } from '../lib/types'
 
@@ -45,7 +46,7 @@ export const useNotices = create<S>((set) => ({
       try { document.title = r.unread > 0 ? `(${r.unread}) ${BASE_TITLE}` : BASE_TITLE } catch { /* bỏ qua */ }
     } catch { /* offline hoặc hết phiên — bỏ qua */ }
     const role = useAuth.getState().user?.role
-    if (can(role, 'moderate')) get<{ total: number }>('/reviews/queue', { limit: 1 }).then((r) => set({ queue: r.total })).catch(() => undefined)
+    if (can(role, 'moderate')) reviewQueueCount().then((n) => set({ queue: n })).catch(() => undefined)
     get<unknown[]>('/reviews/tasks').then((r) => set({ tasks: Array.isArray(r) ? r.length : 0 })).catch(() => undefined)
   },
   ping: async () => {

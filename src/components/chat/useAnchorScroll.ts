@@ -45,6 +45,7 @@ export function useAnchorScroll(end: RefObject<HTMLElement | null>, count: numbe
     const keys = (e: Event) => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes((e as KeyboardEvent).key)) touch() }
     target.addEventListener('wheel', touch, { passive: true })
     target.addEventListener('touchmove', touch, { passive: true })
+    target.addEventListener('touchstart', touch, { passive: true }) // vừa chạm là thôi tự cuộn
     target.addEventListener('keydown', keys)
     let mo: MutationObserver | undefined
     let ro: ResizeObserver | undefined
@@ -74,6 +75,6 @@ export function useAnchorScroll(end: RefObject<HTMLElement | null>, count: numbe
       const later = [120, 350, 800, 1600].map((ms) => window.setTimeout(again, ms))
       stop = window.setTimeout(() => { mo?.disconnect(); ro?.disconnect(); later.forEach(clearTimeout) }, 2500)
     })
-    return () => { cancelAnimationFrame(raf); clearTimeout(stop); cancelAnimationFrame(tick); mo?.disconnect(); ro?.disconnect(); target.removeEventListener('wheel', touch); target.removeEventListener('touchmove', touch); target.removeEventListener('keydown', keys) }
+    return () => { cancelAnimationFrame(raf); clearTimeout(stop); cancelAnimationFrame(tick); mo?.disconnect(); ro?.disconnect(); target.removeEventListener('wheel', touch); target.removeEventListener('touchmove', touch); target.removeEventListener('touchstart', touch); target.removeEventListener('keydown', keys) }
   }, [count, busy, enabled]) // eslint-disable-line
 }

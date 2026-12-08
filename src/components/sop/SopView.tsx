@@ -8,9 +8,10 @@ import SopPrint from './SopPrint'
 import type { PrintMeta } from './SopPrint'
 import SopRunner from './SopRunner'
 import SopSteps, { RoleChip } from './SopSteps'
-import { totalMinutes } from './sopModel'
+import { stepWho, totalMinutes, whoList } from './sopModel'
 import type { SopDetail } from './sopModel'
 import { sopCompliance } from '../../lib/sopCompliance'
+import { detectContradictions } from '../../lib/sopContradictions'
 
 export type SopTab = 'sop-overview' | 'sop-flow' | 'sop-steps' | 'sop-print'
 export const SOP_TABS: { v: SopTab; l: string }[] = [{ v: 'sop-overview', l: 'Tổng quan' }, { v: 'sop-flow', l: 'Sơ đồ luồng' }, { v: 'sop-steps', l: 'Từng bước' }, { v: 'sop-print', l: 'In / Checklist' }]
@@ -51,7 +52,7 @@ function Overview({ detail, meta, onRun, showCompliance }: { detail: SopDetail; 
           {meta.effective && <span><CalendarDays size={15} />Hiệu lực từ {dt(meta.effective, false)}</span>}
           {meta.owner && <span><User size={15} />Chủ quy trình: {meta.owner}</span>}
           {mins > 0 && <span><Clock size={15} />Khoảng {mins} phút</span>}
-          <span><ListChecks size={15} />{detail.steps.length} bước · {detail.roles.length} vai trò</span>
+          <span><ListChecks size={15} />{detail.steps.length} bước{whoList(detail).length > 0 ? ` · ${whoList(detail).length} người làm` : ''}</span>
         </div>
       </section>
       <div className="sop-cols">
@@ -65,12 +66,11 @@ function Overview({ detail, meta, onRun, showCompliance }: { detail: SopDetail; 
             <ArrowRight size={22} className="sop-io-arrow" />
             <ul>{detail.outputs.map((x, i) => <li key={i}>{x}</li>)}{!detail.outputs.length && <li className="none">Chưa nêu đầu ra</li>}</ul>
           </div></section>)}
-      <section className="panel"><div className="panel-head"><div className="panel-title">Vai trò tham gia</div></div>
+      {whoList(detail).length > 0 && <section className="panel"><div className="panel-head"><div className="panel-title">Người tham gia</div></div>
         <div className="panel-body sop-roles">
-          {detail.roles.map((r) => (
-            <div key={r.key} className="sop-rolecard"><RoleChip detail={detail} role={r.key} /><small>{detail.steps.filter((s) => s.role === r.key).map((s) => `Bước ${detail.steps.indexOf(s) + 1}`).join(', ') || 'Chưa được giao bước nào'}</small></div>))}
-          {!detail.roles.length && <span className="text-muted">Chưa khai báo vai trò</span>}
-        </div></section>
+          {whoList(detail).map((w) => { const first = detail.steps.find((s) => stepWho(s) === w)!; return (
+            <div key={w} className="sop-rolecard"><RoleChip step={first} /><small>{detail.steps.map((s, i) => (stepWho(s) === w ? `Bước ${i + 1}` : '')).filter(Boolean).join(', ')}</small></div>) })}
+        </div></section>}
       <div className="sop-runbar"><div><b>Làm theo từng bước ngay</b><small>Chế độ một bước một màn hình, dành cho xưởng.</small></div><button className="btn lg" onClick={onRun}>Làm theo</button></div>
       {detail.completion && <section className="panel"><div className="panel-head"><div className="panel-title">Tiêu chí hoàn thành</div></div><div className="panel-body sop-text">{detail.completion}</div></section>}
       {detail.safety && <section className="panel"><div className="panel-head"><div className="panel-title">Lưu ý an toàn</div></div><div className="panel-body sop-text sop-safe">{detail.safety}</div></section>}
@@ -80,6 +80,6 @@ function Overview({ detail, meta, onRun, showCompliance }: { detail: SopDetail; 
           {detail.references.length > 0 && <section className="panel"><div className="panel-head"><div className="panel-title">Tài liệu liên quan</div></div><div className="panel-body"><ul className="sop-list">{detail.references.map((r, i) => <li key={i}>{r.item_id ? <a href={`#/items/${r.item_id}`}>{r.title || `Tài liệu #${r.item_id}`}</a> : r.title}</li>)}</ul></div></section>}
           {detail.definitions.length > 0 && <section className="panel"><div className="panel-head"><div className="panel-title">Thuật ngữ</div></div><div className="panel-body"><dl className="sop-defs">{detail.definitions.map((d, i) => <div key={i}><dt>{d.term}</dt><dd>{d.meaning}</dd></div>)}</dl></div></section>}
         </div>)}
-      {showCompliance && <ComplianceBar c={sopCompliance(detail)} sticky={false} />}
+      {showCompliance && <ComplianceBar c={sopCompliance(detail)} contradictions={detectContradictions(detail, { title: meta?.title })} sticky={false} />}
     </>)
 }

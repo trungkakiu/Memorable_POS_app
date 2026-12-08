@@ -5,14 +5,15 @@ import { ApiError, del, get, post, put, useGet } from '../../lib/api'
 import { Modal, Pill } from '../ui'
 import { ErrorBox, Loading } from '../shared'
 import { toast } from '../../store/ui'
+import { HelpTip } from './HelpTip'
 
 // Cài đặt → Trợ lý AI (chỉ quản trị): ba nhà cung cấp, dán khóa, kiểm tra, chọn nhà cung cấp theo việc, dự phòng.
 // Khóa chỉ đi vào máy chủ; giao diện chỉ nhận lại dạng che (4 ký tự đầu + 1 ký tự cuối) và không giữ khóa sau khi lưu.
-type PId = 'gemini' | 'anthropic' | 'openai'
+type PId = 'gemini' | 'anthropic' | 'openai' | 'local'
 type Role = 'main' | 'fast' | 'vision' | 'embed' | 'transcribe'
 type Status = 'none' | 'saved' | 'ok' | 'invalid_key' | 'quota' | 'rate_limited' | 'unreachable' | 'error'
 
-interface Prov { id: PId; label: string; roles: Role[]; models: string[]; defaults: Partial<Record<Role, string>>; has_key: boolean; key_hint: string | null; key_source: 'db' | 'env' | null; status: Status; checked_at: string | null; latency_ms: number | null }
+interface Prov { id: PId; label: string; roles: Role[]; models: string[]; defaults: Partial<Record<Role, string>>; has_key: boolean; key_hint: string | null; key_source: 'db' | 'env' | 'local' | null; status: Status; checked_at: string | null; latency_ms: number | null }
 interface Route { role: Role; label: string; provider: PId; model: string; chosen: boolean }
 interface Overview {
   providers: Prov[]; routes: Record<Role, Route>; fallback: boolean; order: PId[]
@@ -39,12 +40,14 @@ const STATUS: Record<Status, { text: string; tone: '' | 'ok' | 'warn' | 'bad' | 
   error: { text: 'Lỗi', tone: 'bad' },
 }
 
-const SHORT: Record<PId, string> = { gemini: 'Gemini', anthropic: 'Claude', openai: 'OpenAI' }
-const GETKEY: Record<PId, string> = { gemini: 'aistudio.google.com/apikey', anthropic: 'console.anthropic.com', openai: 'platform.openai.com/api-keys' }
+const SHORT: Record<PId, string> = { gemini: 'Gemini', anthropic: 'Claude', openai: 'OpenAI', local: 'Máy chủ' }
+const GETKEY: Record<PId, string> = { gemini: 'aistudio.google.com/apikey', anthropic: 'console.anthropic.com', openai: 'platform.openai.com/api-keys', local: '' }
 
 const modelsFor = (p: Prov, role: Role) => p.models.filter((m) => {
   const emb = /embed/i.test(m); const stt = /transcribe|whisper/i.test(m)
-  return role === 'embed' ? emb : role === 'transcribe' ? stt : !emb && !stt
+  // Gemini chép lời bằng model chat thường (gửi âm thanh vào chat), OpenAI bằng model chép lời riêng
+  if (role === 'transcribe') return p.id === 'gemini' ? !emb : stt
+  return role === 'embed' ? emb : !emb && !stt
 })
 
 const errText = (e: unknown) => {
@@ -155,7 +158,7 @@ export function AiProviders() {
   const prov = (id: PId) => data.providers.find((p) => p.id === id)!
   const dirty = ROLES.some((r) => draft[r.id].provider !== base[r.id].provider || draft[r.id].model !== base[r.id].model)
   const embedDirty = draft.embed.provider !== base.embed.provider || draft.embed.model !== base.embed.model
-  const withKey = data.providers.filter((p) => p.has_key).length
+  const withKey = data.providers.filter((p) => p.has_key && p.id !== 'local').length
 
   function setRole(role: Role, patch: Partial<{ provider: PId; model: string }>) {
     setMsg('')
@@ -195,7 +198,7 @@ export function AiProviders() {
     <div className="aip-wrap">
       <section className="st-group">
         <h3>Nhà cung cấp</h3>
-        <div className="aip-cards">{data.providers.map((p) => <ProviderCard key={p.id} p={p} onChanged={reload} />)}</div>
+        <div className="aip-cards">{data.providers.filter((p) => p.id !== 'local').map((p) => <ProviderCard key={p.id} p={p} onChanged={reload} />)}</div>
         <p className="st-group-sub">Khóa được mã hóa trên máy chủ và không hiện lại. Chỉ thấy 4 ký tự đầu và 1 ký tự cuối.</p>
       </section>
 
@@ -211,8 +214,10 @@ export function AiProviders() {
             return (
               <div key={r.id} className={clsx('st-row aip-route', (d.provider !== base[r.id].provider || d.model !== base[r.id].model) && 'dirty')}>
                 <div className="st-row-text">
-                  <div className="st-row-title"><span>{r.title}</span>{!p.has_key && <Pill tone="warn" sm>Chưa có khóa</Pill>}</div>
+                  <div className="st-row-title"><span>{r.title}</span>{!p.has_key && <Pill tone="warn" sm>Chưa có khóa {SHORT[p.id]}</Pill>}</div>
                   <p className="st-row-help">{r.help}</p>
+                  {(r.id === 'embed' || r.id === 'transcribe') && data.providers.some((x) => x.id !== 'local' && !x.roles.includes(r.id)) && (
+                    <p className="aip-muted">{data.providers.filter((x) => x.id !== 'local' && !x.roles.includes(r.id)).map((x) => SHORT[x.id]).join(', ')} chưa có dịch vụ này, vẫn dùng {SHORT[d.provider]}.</p>)}
                   {r.id === 'embed' && embedDirty && <p className="aip-warn"><TriangleAlert size={13} aria-hidden /> Đổi mục này thì vector cũ dùng không được, phải tạo lại.</p>}
                 </div>
                 <div className="aip-route-ctl">
@@ -250,8 +255,8 @@ export function AiProviders() {
         <div className="st-rows">
           <div className="st-row">
             <div className="st-row-text">
-              <div className="st-row-title"><span>Tự chuyển khi lỗi</span></div>
-              <p className="st-row-help">Nhà cung cấp chính hết tiền hoặc lỗi thì dùng nhà cung cấp kế tiếp đã có khóa. Nội dung sẽ được gửi cho nhà cung cấp đó. Vector và chép lời không chuyển.</p>
+              <div className="st-row-title"><span>Tự chuyển khi lỗi</span><HelpTip label="Tự chuyển khi lỗi"><span className="st-pop-t">Nhà cung cấp chính hết tiền hoặc lỗi thì dùng nhà cung cấp kế tiếp đã có khóa. Nội dung sẽ được gửi cho nhà cung cấp đó. Vector và chép lời không chuyển.</span></HelpTip></div>
+              <p className="st-row-help">Hết tiền hoặc lỗi thì dùng nhà cung cấp kế tiếp.</p>
               {data.fallback && withKey < 2 && <p className="aip-warn"><TriangleAlert size={13} aria-hidden /> Mới có {withKey} khóa. Cần thêm một khóa nữa để dự phòng có tác dụng.</p>}
             </div>
             <div className="st-row-ctl">
@@ -266,7 +271,7 @@ export function AiProviders() {
                 <p className="st-row-help">Sau nhà cung cấp chính, thử lần lượt từ trên xuống.</p>
               </div>
               <ol className="aip-order-list">
-                {data.order.map((id, i) => (
+                {data.order.filter((id) => id !== 'local').map((id, i) => (
                   <li key={id}>
                     <span>{i + 1}. {SHORT[id]}{!prov(id).has_key && <span className="aip-muted"> (chưa có khóa)</span>}</span>
                     <span>

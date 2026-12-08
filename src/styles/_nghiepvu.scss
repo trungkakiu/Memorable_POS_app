@@ -1,0 +1,34 @@
+// Nghiệp vụ: nhãn "AI tạo", dòng gợi ý trong ô chọn, trang Quản trị "Lĩnh vực & nghiệp vụ do AI tạo". Dùng lại lớp rbk-* cho tấm chọn.
+@use "tokens" as *;
+
+.nv-ai { font-style: normal; font-size: 12.5px; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--bg-fff3d6); color: var(--fg-7a5200); white-space: nowrap; }
+.nv-auto { display: inline-flex; align-items: center; gap: 6px; svg { color: $brand-fg; } }
+.nv-lbl { color: $muted; font-weight: 500; }
+.nv-pick { max-width: none; .rbk-pick-btn .t { overflow-wrap: anywhere; } }
+.nv-addrow { padding-left: 6px; }
+.nv-field { display: flex; flex-direction: column; gap: 6px; }
+
+.nv-rev { max-width: 900px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 14px; color: $ink; padding-bottom: 24px;
+  h1 { margin: 0; font-size: 20px; font-weight: 800; }
+  h2 { margin: 0; font-size: 16px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+ }
+.nv-card { background: var(--card); border: 1px solid $line; border-radius: $r-md; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.nv-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid $line; &:first-of-type { border-top: 0; padding-top: 0; }
+  .nv-t { font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+  .nv-s { font-size: 13.5px; color: $muted; }
+  .nv-acts { display: flex; flex-wrap: wrap; gap: 8px; .btn { min-height: 44px; } } }
+.nv-edit { display: flex; gap: 6px; flex-wrap: wrap; .input { flex: 1 1 180px; min-height: 44px; font-size: 16px; } }
+.nv-merge { display: flex; flex-direction: column; gap: 6px; .select { min-height: 44px; font-size: 16px; } }
+.nv-empty { padding: 24px 12px; text-align: center; color: $muted; font-size: 15px; }
+.nv-crumb { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; color: $muted; svg { flex: none; color: $brand-fg; } b { color: $ink; font-weight: 700; } }
+@media (min-width: 700px) { .nv-row { flex-direction: row; align-items: center; justify-content: space-between; .nv-main { flex: 1; min-width: 0; } } }
+
+// Trang một nghiệp vụ
+.nv-page { .nv-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border: 0; background: transparent; color: $brand-fg; font-weight: 700; font-size: 15px; cursor: pointer; padding: 0 4px; }
+  .nv-head { display: flex; flex-direction: column; gap: 4px; h1 { overflow-wrap: anywhere; } } }
+.nv-gh { display: flex; align-items: center; gap: 8px; }
+.nv-n { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 99px; background: $brand-soft; color: $brand-fg; font-size: 13px; font-weight: 800; }
+.nv-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.nv-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 6px 4px; border: 0; border-top: 1px solid $line; background: transparent; cursor: pointer; text-align: left; font-size: 15.5px; color: $ink; svg { flex: none; color: $muted; } &:hover { background: $brand-soft; }
+  .nv-it { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; .nv-t { font-weight: 600; } } }
+li:first-child > .nv-item { border-top: 0; }

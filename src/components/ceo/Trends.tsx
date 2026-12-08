@@ -19,8 +19,8 @@ interface TrendsRes { weeks: Week[]; spaces: SpaceRisk[]; generated_at: string }
 const GREEN = '#199e70'
 const ORANGE = '#eb6834'
 const GREY = '#9aa3b2'
-const PURPLE = '#7a2ee6'
-const LILAC = '#c9b6f2'
+const ACCENT = '#2e6b3f'
+const LILAC = '#c7e1cf'
 const RED = '#d92d20'
 const SOLE = 70 // từ 70% tài liệu một lĩnh vực do một người giữ là rủi ro (khớp luật Người chủ chốt)
 
@@ -48,7 +48,7 @@ function AsksCard({ weeks }: { weeks: Week[] }) {
 
 function ActiveCard({ weeks }: { weeks: Week[] }) {
   const series = [
-    { key: 'active_office', name: 'Văn phòng', color: PURPLE },
+    { key: 'active_office', name: 'Văn phòng', color: ACCENT },
     { key: 'active_field', name: 'Sản xuất', color: GREEN },
     { key: 'active_manager', name: 'Quản lý', color: LILAC },
   ]
@@ -78,7 +78,7 @@ function HealthCard({ weeks }: { weeks: Week[] }) {
           <Link className="ov-link" to="/tri-thuc?tab=suc-khoe">Xem sức khỏe tri thức</Link>
         </>
       ) : (
-        <TimeChart rows={rowsOf(pts)} series={[{ key: 'health', name: 'Điểm sức khỏe', color: PURPLE }]} kind="line" height={190} tipTitle={weekTip}
+        <TimeChart rows={rowsOf(pts)} series={[{ key: 'health', name: 'Điểm sức khỏe', color: ACCENT }]} kind="line" height={190} tipTitle={weekTip}
           refLine={{ value: 80, name: 'Mức tốt' }} label={`Điểm sức khỏe tri thức theo tuần trong ${weeks.length} tuần`} />)}
     </Card>)
 }
@@ -97,7 +97,7 @@ function SpacesCard({ spaces }: { spaces: SpaceRisk[] }) {
               return (
                 <li key={s.space_id}>
                   <span className="ceo-tr-name" title={s.name}>{s.name}</span>
-                  <MiniBar ratio={s.documents / max} color={sole ? RED : PURPLE} text={`${num(s.documents)} tài liệu`} />
+                  <MiniBar ratio={s.documents / max} color={sole ? RED : ACCENT} text={`${num(s.documents)} tài liệu`} />
                   <span className={sole ? 'ceo-tr-owner bad' : 'ceo-tr-owner'}>{s.top_owner_name ? `${s.top_owner_name} giữ ${share}%` : 'Chưa có người giữ'}</span>
                 </li>)
             })}

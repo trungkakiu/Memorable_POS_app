@@ -4,24 +4,24 @@
 //  Trợ lý: chọn nơi tìm câu trả lời (tài liệu / hiểu biết chung / Internet), gợi ý câu hỏi đã kiểm chứng, chip gợi ý
 // =====================================================================
 .ask-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;
-  button { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1.5px solid $line; border-radius: $r-md; background: #fff; color: $ink-2; font: inherit; text-align: left; cursor: pointer; transition: all .12s;
-    svg { flex-shrink: 0; margin-top: 2px; color: $brand; }
+  button { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1.5px solid $line; border-radius: $r-md; background: var(--card); color: $ink-2; font: inherit; text-align: left; cursor: pointer; transition: all .12s;
+    svg { flex-shrink: 0; margin-top: 2px; color: $brand-fg; }
     b { display: block; font-size: .9em; color: $ink; line-height: 1.25; }
     small { display: block; font-size: .76em; color: $muted; line-height: 1.3; margin-top: 2px; }
-    &:hover { border-color: $brand-line; background: #fbf9ff; }
-    &.on { border-color: $brand; background: $brand-soft; box-shadow: inset 0 0 0 1px $brand; b { color: $brand-deep; } } } }
+    &:hover { border-color: $brand-line; background: var(--bg-fbfdfc); }
+    &.on { border-color: $brand; background: $brand-soft; box-shadow: inset 0 0 0 1px $brand; b { color: $brand-fg-strong; } } } }
 
-.ask-scope { min-height: 38px; padding: 0 10px; border: 1.5px solid $line; border-radius: $r-md; background: #fff; font: inherit; font-weight: 600; color: $ink; cursor: pointer;
+.ask-scope { min-height: 38px; padding: 0 10px; border: 1.5px solid $line; border-radius: $r-md; background: var(--card); font: inherit; font-weight: 600; color: $ink; cursor: pointer;
   &:focus { outline: none; border-color: $brand; } }
 
-.ask-sugg { border: 1.5px solid #f3d38a; background: #fffbeb; border-radius: $r-md; padding: 8px; display: flex; flex-direction: column; gap: 4px;
-  .cap { display: flex; align-items: center; gap: 6px; font-size: .8em; font-weight: 700; color: #92400e; padding: 2px 4px 4px; }
-  button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 6px; background: #fff; color: $ink; font: inherit; text-align: left; cursor: pointer;
-    svg { flex-shrink: 0; color: #b45309; }
+.ask-sugg { border: 1.5px solid #f3d38a; background: var(--bg-fffbeb); border-radius: $r-md; padding: 8px; display: flex; flex-direction: column; gap: 4px;
+  .cap { display: flex; align-items: center; gap: 6px; font-size: .8em; font-weight: 700; color: var(--fg-92400e); padding: 2px 4px 4px; }
+  button { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; border-radius: 6px; background: var(--card); color: $ink; font: inherit; text-align: left; cursor: pointer;
+    svg { flex-shrink: 0; color: var(--fg-b45309); }
     b { display: block; font-size: .9em; line-height: 1.3; } small { display: block; font-size: .75em; color: $muted; }
-    &:hover { background: #fef3c7; } } }
+    &:hover { background: var(--bg-fef3c7); } } }
 
-.web-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid $brand-line; border-radius: 7px; background: #fff; color: $brand-dark; font: inherit; font-size: .85em; font-weight: 700; cursor: pointer; text-align: left; line-height: 1.35;
+.web-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid $brand-line; border-radius: 7px; background: var(--card); color: $brand-fg; font: inherit; font-size: .85em; font-weight: 700; cursor: pointer; text-align: left; line-height: 1.35;
   &:hover { background: $brand-soft; } }
 
 // Số trích dẫn [n] trong câu trả lời Internet
@@ -33,38 +33,43 @@
 // =====================================================================
 .rd {
   .ask-head { padding: 10px 12px 10px 14px; gap: 10px;
-    .ico { width: 34px; height: 34px; border-radius: $r-md; display: grid; place-items: center; background: rgba(255,255,255,.2); flex-shrink: 0; }
+    .ico { width: 34px; height: 34px; border-radius: $r-md; display: grid; place-items: center; background: rgba(var(--card-rgb), .2); flex-shrink: 0; }
     .t { font-size: .98em; line-height: 1.2; } .s { font-size: .78em; }
-    .hb { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: $r-md; background: rgba(255,255,255,.16); color: #fff; cursor: pointer; flex-shrink: 0;
-      &:hover { background: rgba(255,255,255,.28); } } }
+    .hb { width: 34px; height: 34px; display: grid; place-items: center; border: 0; border-radius: $r-md; background: rgba(var(--card-rgb), .16); color: #fff; cursor: pointer; flex-shrink: 0;
+      &:hover { background: rgba(var(--card-rgb), .28); } } }
 
-  .ask-ctx { border-bottom: 1px solid $line; background: #fff;
+  .ask-ctx { border-bottom: 1px solid $line; background: var(--card);
     .bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 14px; border: 0; background: transparent; font: inherit; font-size: .88em; text-align: left; cursor: pointer; color: $ink;
       &:hover { background: $brand-tint; } }
-    .tg { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .9em; font-weight: 700; color: $brand-dark; }
-    .acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px;
-      button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border: 1px solid $brand-line; border-radius: 7px; background: $brand-tint; color: $brand-deep; font: inherit; font-size: .8em; font-weight: 700; cursor: pointer;
-        svg { width: 14px; height: 14px; color: $brand; } &:hover:not(:disabled) { background: $brand-soft; } &:disabled { opacity: .55; cursor: wait; } } } }
+    .tg { display: inline-flex; align-items: center; gap: 3px; flex-shrink: 0; font-size: .9em; font-weight: 700; color: $brand-fg; }
+    .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px;
+      button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 6px 8px; text-align: center; line-height: 1.2; border: 1px solid $brand-line; border-radius: 7px; background: $brand-tint; color: $brand-fg-strong; font: inherit; font-size: .86em; font-weight: 700; cursor: pointer;
+        svg { flex-shrink: 0; width: 15px; height: 14px; color: $brand-fg; } &:hover:not(:disabled) { background: $brand-soft; } &:disabled { opacity: .55; cursor: wait; } } } }
 
   .rd-dock-in .rd-chat-body { padding: 14px; gap: 12px; }
   .rd-dock-in .rd-bubble { padding: 12px 14px; max-width: 100%; }
 
   .ask-foot { padding: 10px 12px 12px; gap: 8px; }
-  .ask-seg { display: flex; gap: 3px; padding: 3px; border-radius: $r-md; background: #f1edf9;
-    button { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 6px; border: 0; border-radius: 6px; background: transparent; color: $ink-2; font: inherit; font-size: .82em; font-weight: 700; cursor: pointer; white-space: nowrap;
-      svg { flex-shrink: 0; color: $brand; } span { overflow: hidden; text-overflow: ellipsis; }
-      &:hover { background: rgba(255,255,255,.6); }
-      &.on { background: #fff; color: $brand-deep; box-shadow: 0 1px 3px rgba(69, 23, 127, .18); } } }
-  .ask-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-    .opt { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 9px; border: 1px solid $line; border-radius: 7px; background: #fff; color: $ink-2; font: inherit; font-size: .78em; font-weight: 600; cursor: pointer; white-space: nowrap;
+  .ask-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; border-radius: $r-md; background: var(--bg-eff7f2);
+    button { min-width: 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border: 0; border-radius: 6px; background: transparent; color: $ink-2; font: inherit; font-size: .82em; font-weight: 700; cursor: pointer; white-space: nowrap;
+      svg { flex-shrink: 0; color: $brand-fg; } span { overflow: hidden; text-overflow: ellipsis; }
+      &:hover { background: rgba(var(--card-rgb), .6); }
+      &.on { background: var(--card); color: $brand-fg-strong; box-shadow: 0 1px 3px rgba(21, 58, 34, .18); } } }
+  .ask-opts { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch;
+    .opt { display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 36px; flex: 1 1 auto; padding: 0 9px; border: 1px solid $line; border-radius: 7px; background: var(--card); color: $ink-2; font: inherit; font-size: .78em; font-weight: 600; cursor: pointer; white-space: nowrap;
       svg { flex-shrink: 0; color: $muted; }
       &:hover { border-color: $brand-line; }
-      &.on { border-color: $brand-line; background: $brand-soft; color: $brand-deep; svg { color: $brand; } }
+      &.on { border-color: $brand-line; background: $brand-soft; color: $brand-fg-strong; svg { color: $brand-fg; } }
       &.sel { padding-right: 4px; select { field-sizing: content; max-width: 220px; border: 0; background: transparent; font: inherit; font-weight: 700; color: inherit; cursor: pointer; padding-right: 2px; &:focus { outline: none; } } }
       &.note { cursor: default; border-style: dashed; color: $muted; } } }
-  .ask-input { position: relative; display: flex; align-items: flex-end; border: 2px solid $line; border-radius: $r-md; background: #fff; transition: border-color .12s, box-shadow .12s;
-    &:focus-within { border-color: $brand; box-shadow: 0 0 0 4px rgba(122, 46, 230, .12); }
+  @media (max-width: 480px) {
+    .ask-seg button { flex-direction: column; gap: 2px; font-size: .78em; padding: 5px 2px; }
+    .ask-opts .opt { font-size: .8em; padding: 0 8px; }
+    .ask-ctx .acts button { font-size: .82em; padding: 6px 4px; svg { display: none; } }
+  }
+  .ask-input { position: relative; display: flex; align-items: flex-end; border: 2px solid $line; border-radius: $r-md; background: var(--card); transition: border-color .12s, box-shadow .12s;
+    &:focus-within { border-color: $brand; box-shadow: 0 0 0 4px rgba(46, 107, 63, .12); }
     textarea { flex: 1; min-width: 0; border: 0 !important; box-shadow: none !important; padding: 11px 12px; min-height: 46px; max-height: 130px; font: inherit; font-size: .98em; line-height: 1.5; resize: none; background: transparent; &:focus { outline: none; } }
     .go { width: 38px; height: 38px; margin: 4px; flex-shrink: 0; display: grid; place-items: center; border: 0; border-radius: $r-md; background: $gradient; color: #fff; cursor: pointer;
-      &:disabled { background: #e6e0f2; color: #a29bb8; cursor: not-allowed; } } }
+      &:disabled { background: var(--bg-dfe6e1); color: var(--fg-8fa395); cursor: not-allowed; } } }
 }

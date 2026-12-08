@@ -16,7 +16,7 @@ export function AiDownEscape({ question, variant = 'admin' }: { question?: strin
   const icon = variant === 'field' ? 22 : 15
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="ai-down-escape">
-      {sentTo ? <span className="inline-flex items-center gap-1.5 text-[0.92em]"><CheckCircle2 size={icon} />Đã gửi cho {sentTo}. Bạn sẽ nhận thông báo khi có câu trả lời.</span> : <>
+      {sentTo ? <span className="inline-flex items-center gap-1.5 text-[0.92em]"><CheckCircle2 size={icon} />Đã gửi cho {sentTo}. Anh/chị sẽ nhận thông báo khi có câu trả lời.</span> : <>
         <button type="button" className={PRIMARY[variant]} onClick={() => nav(variant === 'field' ? '/huong-dan' : `/search${q.length >= 2 ? `?q=${encodeURIComponent(q)}` : ''}`)}><Search size={icon} />Tìm trong tài liệu</button>
         {q.length >= 5 && <button type="button" className={SECOND[variant]} onClick={() => setOpen(true)}><MessageCircleQuestion size={icon} />Hỏi người biết</button>}
       </>}

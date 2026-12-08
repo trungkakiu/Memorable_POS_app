@@ -1,18 +1,21 @@
 // Các phần dùng chung cho MỘT kiểu câu trả lời gọn (trang /ai, cửa sổ chat, khung chat trang chủ người đọc):
 //  - CiteProvider: bấm ô [n] hoặc dòng nguồn thì mở bottom sheet ngay tại chỗ (không rời cuộc trò chuyện)
-//  - SourceLine: MỘT dòng nguồn nhỏ "📄 Tên tài liệu · +1"
-//  - AnswerBar: 👍 👎 và nút ⋯ ở cuối câu trả lời
+//  - SourceLine: MỘT dòng "Nguồn (3)", bấm mới mở danh sách (gồm cả "Đọc thêm")
+//  - AnswerBar: chỉ biểu tượng nhỏ mờ: sao chép, 👍, 👎, đọc to, ⋯
 //  - FollowChips: tối đa 3 câu gợi ý dạng chip cuộn ngang (chỉ câu trả lời mới nhất)
 import { ReactNode, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ExternalLink, FileText } from 'lucide-react'
+import { BookOpen, ExternalLink, FileText, Lock } from 'lucide-react'
+import { LEVEL, LINK_TEXT, TIER_STYLE } from '../WebAnswer'
 import { TYPE_LABEL } from '../../lib/format'
 import { blocksText } from '../../lib/blocks'
 import { routeLine } from '../knowledge/scope'
 import { AttachStrip } from '../Attachments'
 import { useChat, type Msg } from '../../store/chat'
 import { AnswerFeedback } from './AnswerFeedback'
-import { AnswerMore } from './AnswerActions'
+import { useCanFeedback } from '../../lib/account'
+import { AnswerMore, CopyAnswer, SpeakAnswer } from './AnswerActions'
+import { AnswerCtas } from './AnswerCtas'
 import { Sheet } from './Sheet'
 import { CiteCtx, useCite, type CiteApi } from './citeContext'
 
@@ -23,6 +26,8 @@ export const citeOrder = (m: Msg) => [...new Set([...(m.text + '\n' + blocksText
 
 // ---------- Nguồn của một câu trả lời ----------
 
+// Đoạn trích lấy từ chữ gốc của bài: bỏ dấu định dạng (##, **, `, >, gạch đầu dòng) để người đọc không thấy ký hiệu lạ
+const plainExcerpt = (t: string) => t.replace(/^\s*#{1,6}\s+/gm, '').replace(/\s#{1,6}\s+(?=\S)/g, ' ').replace(/\*\*|__|`/g, '').replace(/\s{2,}/g, ' ').trim()
 const passageLine = (p: NonNullable<Src['passages']>[number]) => [p.filename || 'Nội dung bài', p.page, p.section && `mục “${p.section}”`].filter(Boolean).join(' · ')
 
 function SourceCard({ s, big }: { s: Src; big?: boolean }) {
@@ -30,13 +35,35 @@ function SourceCard({ s, big }: { s: Src; big?: boolean }) {
   const ps = (s.passages || []).slice(0, big ? 3 : 2)
   return (
     <div className="sh-src">
-      <div className="sh-src-t"><FileText size={16} aria-hidden /><b>{s.title}</b><small>{TYPE_LABEL[s.type] || s.type}</small></div>
-      {ps.map((p, i) => <blockquote key={i}><small>{passageLine(p)}{p.ai_text_unverified && ' · chữ AI chưa kiểm chứng'}</small>“{p.excerpt}”</blockquote>)}
+      <div className="sh-src-t"><FileText size={16} aria-hidden /><b>{s.title}</b>{s.past_review && <span className="rv-dot" title="Tài liệu này chưa rà soát gần đây" aria-label="Chưa rà soát gần đây" />}<small>{s.past_review ? 'Chưa rà soát gần đây' : TYPE_LABEL[s.type] || s.type}</small></div>
+      {ps.map((p, i) => <blockquote key={i}><small>{passageLine(p)}{p.ai_text_unverified && ' · chữ AI chưa kiểm chứng'}</small>“{plainExcerpt(p.excerpt || "")}”</blockquote>)}
       {ps.length === 0 && <p className="sh-none">Chưa có đoạn trích. Mở bài để đọc đầy đủ.</p>}
       <AttachStrip itemId={s.id} size={44} max={4} label={false} />
       <button type="button" className="sh-open" onClick={() => nav(`/items/${s.id}`)}>Mở bài<ExternalLink size={14} /></button>
     </div>)
 }
+
+/** Nguồn không có thẻ chi tiết: bài chỉ có mã (sourceIds) và bài "nên đọc tiếp" (gộp vào cùng danh sách, không còn dòng riêng) */
+const extrasOf = (m: Msg) => {
+  const have = new Set((m.ans?.sources || []).map((s) => s.id))
+  const extraIds = [...new Set(m.ans?.sourceIds || [])].filter((id) => !have.has(id))
+  const taken = new Set([...have, ...extraIds])
+  const more = m.ans?.level_blocked ? [] : (m.ans?.suggestions || []).filter((x) => x.type === 'doc' && !taken.has(x.id)).slice(0, 3)
+  return { extraIds, more }
+}
+/** Đoạn kiến thức chung nối bằng dấu chấm phẩy thì tách thành danh sách gạch đầu dòng */
+export const bulletize = (t: string) => {
+  const s = t.trim()
+  if (s.includes('\n') || /^\s*(?:[-*•]|\d+[.)])\s/.test(s)) return s.replace(/^\s*•\s*/gm, '- ')
+  const parts = s.split(/;\s+/).map((x) => x.trim().replace(/[.;]$/, '')).filter(Boolean)
+  return parts.length > 2 ? parts.map((x) => `- ${x}`).join('\n') : s
+}
+export const sourceCount = (m: Msg) => {
+  const a = m.ans
+  // Không thật sự trích nguồn nào (chưa đủ thông tin, hoặc không bám tài liệu và không có dấu trích): không hiện "Nguồn (N)"
+  if (a?.web) return a.web.citations?.length ?? 0
+  if (a && ((a.insufficient_info && !a.partial) || (!a.grounded && citeOrder(m).length === 0 && !a.procedures?.length))) return 0
+  const { extraIds, more } = extrasOf(m); return (m.ans?.sources || []).length + extraIds.length + more.length }
 
 export function CiteProvider({ m, children }: { m: Msg; children: ReactNode }) {
   const [view, setView] = useState<{ kind: 'cite'; id: number } | { kind: 'all' } | null>(null)
@@ -45,6 +72,7 @@ export function CiteProvider({ m, children }: { m: Msg; children: ReactNode }) {
   const ctx = useMemo<CiteApi>(() => ({ openCite: (id) => setView({ kind: 'cite', id }), openSources: () => setView({ kind: 'all' }) }), [])
   const one = view?.kind === 'cite' ? sources.find((s) => s.id === view.id) : undefined
   const route = routeLine(m.ans?.retrieval?.route)
+  const { extraIds, more } = extrasOf(m)
   return (
     <CiteCtx.Provider value={ctx}>
       {children}
@@ -53,24 +81,26 @@ export function CiteProvider({ m, children }: { m: Msg; children: ReactNode }) {
           {one ? <SourceCard s={one} big /> : <div className="sh-src"><p className="sh-none">Đây là tài liệu #{view.id}.</p><button type="button" className="sh-open" onClick={() => nav(`/items/${view.id}`)}>Mở bài<ExternalLink size={14} /></button></div>}
         </Sheet>)}
       {view?.kind === 'all' && (
-        <Sheet title={`Nguồn (${sources.length})`} onClose={() => setView(null)}>
+        <Sheet title={`Nguồn (${sourceCount(m)})`} onClose={() => setView(null)}>
           {route && <div className="sh-route">{route}</div>}
+          {m.ans?.web?.citations?.map((c) => <a key={c.n} className="sh-src sh-web" href={c.url} target="_blank" rel="noreferrer noopener"><div className="sh-src-t"><ExternalLink size={16} aria-hidden /><b>{c.title || c.host}</b></div><small>{c.host} · {(TIER_STYLE[c.tier] || TIER_STYLE.unverified).label} · {(LINK_TEXT[c.link || 'skipped'] || LINK_TEXT.skipped).t}</small></a>)}
+          {m.ans?.web && <div className="sh-route"><Lock size={12} aria-hidden /> Chỉ câu hỏi được gửi đi tìm, không gửi tài liệu công ty. Việc quan trọng hãy mở trang gốc để kiểm tra.</div>}
           {sources.map((s) => <SourceCard key={s.id} s={s} />)}
+          {extraIds.map((id) => <div key={id} className="sh-src"><div className="sh-src-t"><FileText size={16} aria-hidden /><b>Tài liệu #{id}</b></div><button type="button" className="sh-open" onClick={() => nav(`/items/${id}`)}>Mở bài<ExternalLink size={14} /></button></div>)}
+          {more.length > 0 && <div className="sh-more"><div className="sh-cap"><BookOpen size={14} aria-hidden />Đọc thêm</div>{more.map((d) => <button key={d.id} type="button" className="sh-act" onClick={() => nav(`/items/${d.id}`)}>{d.title}</button>)}</div>}
         </Sheet>)}
     </CiteCtx.Provider>)
 }
 
-/** MỘT dòng nguồn: "📄 Chính sách đổi trả · +1". Bấm mở danh sách nguồn. */
+/** MỘT dòng "Nguồn (3)". Bấm mới mở danh sách nguồn (kèm bài nên đọc tiếp). */
 export function SourceLine({ m }: { m: Msg }) {
   const c = useCite()
-  const order = citeOrder(m)
-  const proc = new Set((m.ans?.procedures || []).map((p) => p.id)) // nguồn đã có thẻ quy trình thì không lặp lại ở dòng nguồn
-  const list = [...(m.ans?.sources || [])].filter((s) => !proc.has(s.id)).sort((a, b) => (order.indexOf(a.id) < 0 ? 999 : order.indexOf(a.id)) - (order.indexOf(b.id) < 0 ? 999 : order.indexOf(b.id)))
-  if (!list.length) return null
-  const t = list[0].title
+  const n = sourceCount(m)
+  if (!n) return null
+  const stale = (m.ans?.sources || []).some((x) => x.past_review)
   return (
-    <button type="button" className="src-line tiny" onClick={() => c?.openSources()} aria-haspopup="dialog" title={list.map((s) => s.title).join('\n')}>
-      <FileText size={13} aria-hidden /><span className="src-line-t">{t.length > 34 ? `${t.slice(0, 32)}…` : t}</span>{list.length > 1 && <span className="src-line-n">+{list.length - 1}</span>}
+    <button type="button" className="src-line tiny" onClick={() => c?.openSources()} aria-haspopup="dialog">
+      <FileText size={13} aria-hidden />Nguồn ({n}){stale && <span className="rv-dot" aria-label="Có nguồn chưa rà soát gần đây" />}
     </button>)
 }
 
@@ -82,13 +112,18 @@ export function FollowChips({ qs, onPick }: { qs: string[]; onPick: (q: string) 
   return <div className="fu-row" aria-label="Hỏi tiếp">{list.map((q) => <button key={q} type="button" className="fu-chip" disabled={busy} onClick={() => onPick(q)}>{q}</button>)}</div>
 }
 
-/** Cuối câu trả lời: dòng nguồn bên trái; 👍 👎 và ⋯ bên phải. Tổng cộng 4 thứ bấm được. */
+/** Cuối câu trả lời: "Nguồn (n)" bên trái; bên phải chỉ biểu tượng nhỏ mờ: sao chép, 👍, 👎, đọc to, ⋯. */
 export function AnswerBar({ m, feedback }: { m: Msg; feedback: boolean }) {
+  const canFeedback = useCanFeedback() // 👍 👎 chỉ hiện cho người có quyền Đóng góp ý kiến (máy chủ cũng chặn 403 feedback_not_allowed)
   return (
+    <>
+    <AnswerCtas m={m} />
     <div className="ans-bar">
       <SourceLine m={m} />
-      <span className="ans-tools">{feedback && <AnswerFeedback m={m} />}<AnswerMore m={m} /></span>
-    </div>)
+      {isVerified(m) && <span className="msg-ok" title="Đã xác minh: bám tài liệu đã duyệt" aria-label="Đã xác minh"><i aria-hidden />Đã xác minh</span>}
+      <span className="ans-tools"><CopyAnswer m={m} />{(feedback || !!m.ans?.web) && canFeedback && <AnswerFeedback m={m} />}<SpeakAnswer m={m} /><AnswerMore m={m} /></span>
+    </div>
+    </>)
 }
 
 // "Đã xác minh" chỉ khi: có trích nguồn (bám tài liệu), không báo thiếu thông tin, và mọi nguồn đã kiểm duyệt hoặc chính thống (không "chưa kiểm duyệt", không quá hạn)

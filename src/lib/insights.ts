@@ -46,7 +46,7 @@ function build(key: InsightKey, d: Insights): Omit<Finding, 'key' | 'level' | 'c
     }
     case 'pending': {
       const b = d.pending!
-      return { title: `${num(b.count)} tài liệu đang chờ duyệt${b.overdue ? `, ${num(b.overdue)} bài đã quá hạn` : ''}`, advice: 'Nên nhắc người duyệt xử lý các bài chờ lâu nhất.', samples: docLines(b.samples, (s) => (s.waiting_days == null ? undefined : `chờ ${num(s.waiting_days)} ngày làm việc${s.overdue ? ', quá hạn' : ''}`)) }
+      return { title: `${num(b.count)} tài liệu đang chờ duyệt${b.overdue ? `, ${num(b.overdue)} bài quá hạn duyệt` : ''}`, advice: 'Nên nhắc người duyệt xử lý các bài chờ lâu nhất.', samples: docLines(b.samples, (s) => (s.waiting_days == null ? undefined : `chờ ${num(s.waiting_days)} ngày làm việc${s.overdue ? ', quá hạn' : ''}`)) }
     }
     case 'overdue': {
       const b = d.overdue!

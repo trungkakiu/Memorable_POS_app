@@ -6,7 +6,7 @@ export type SopTarget = number | string
 export interface SopRole { key: string; name: string }
 export interface SopParam { name: string; target?: string; unit?: string; tolerance?: string }
 export interface SopCheck { question?: string; yes?: SopTarget; no?: SopTarget }
-export interface SopStep { no?: number; title: string; role: string; how: string; params?: SopParam[]; check?: SopCheck | null; warning?: string; form?: string; minutes?: number | null }
+export interface SopStep { no?: number; title: string; role: string; /** Người làm gõ tự do ("Kế toán"); `role` là vai cũ, giữ để tương thích */ who?: string; how: string; params?: SopParam[]; check?: SopCheck | null; warning?: string; form?: string; minutes?: number | null }
 export interface SopBranch { key: string; title?: string; how?: string; back_to?: number | null }
 export interface SopDetail {
   code: string; purpose: string; scope: string; completion: string; safety: string
@@ -120,39 +120,38 @@ const needsWarning = (s: any): boolean => /\b(nhiet|hoa chat|may|dao)\b/.test(fo
 
 /**
  * Độ đạt chuẩn 0-100 + phần còn thiếu (bắt buộc) + cảnh báo (khuyến nghị).
- * Bắt buộc: mỗi mục 10 điểm (7 mục = 70). Khuyến nghị: 4 mục, mỗi mục 7,5 điểm (= 30).
+ * Bắt buộc: mỗi mục 10 điểm (6 mục, mỗi mục 70/6 điểm = 70). Khuyến nghị: 4 mục, mỗi mục 7,5 điểm (= 30).
  * @returns {{ score: number, ready: boolean, missing: {field: string, label: string, hint: string}[], warnings: {field: string, label: string, hint: string}[], flow: object }}
  */
+const REQ_PT = 70 / 6;
 export function sopCompliance(detail: Loose): Compliance {
   const d: any = detail || {};
   const steps = arr(d.steps);
-  const roles = arr(d.roles).filter((r: any) => r && ROLE_KEYS.includes(r.key));
-  const roleKeys = new Set<string>(roles.map((r: any) => r.key));
+  const roleKeys = new Set<string>(ROLE_KEYS);
   const missing: Gap[] = [];
   const warnings: Gap[] = [];
   let points = 0;
 
-  const req = (ok: boolean, field: string, label: string, hint: string) => { if (ok) points += 10; else missing.push({ field, label, hint }); };
+  const req = (ok: boolean, field: string, label: string, hint: string) => { if (ok) points += REQ_PT; else missing.push({ field, label, hint }); };
   req(!blank(d.code), 'code', 'Mã quy trình', 'Ví dụ SOP-SX-101');
   req(!blank(d.purpose), 'purpose', 'Mục đích', 'Quy trình này để làm gì?');
   req(!blank(d.scope), 'scope', 'Phạm vi áp dụng', 'Áp dụng cho khâu, sản phẩm hoặc khu vực nào?');
-  req(roles.length >= 1, 'roles', 'Vai trò tham gia', 'Chọn ít nhất một vai trò trong danh sách vai của hệ thống');
 
   const badSteps: number[] = [];
   steps.forEach((s: any, i: number) => {
-    if (!s || blank(s.title) || blank(s.how) || blank(s.role) || !roleKeys.has(s.role)) badSteps.push(i + 1);
+    if (!s || blank(s.title) || blank(s.how) || (blank(s.who) && (blank(s.role) || !roleKeys.has(s.role)))) badSteps.push(i + 1); // người làm: chữ gõ tự do HOẶC vai cũ
   });
   if (steps.length < 2) {
     missing.push({ field: 'steps', label: 'Các bước', hint: 'Cần ít nhất 2 bước' });
   } else if (badSteps.length) {
     missing.push({ field: 'steps', label: 'Các bước', hint: `Bước ${badSteps.join(', ')} còn thiếu tên, người làm hoặc cách làm` });
-  } else points += 10;
+  } else points += REQ_PT;
 
   req(!blank(d.completion), 'completion', 'Tiêu chí hoàn thành', 'Làm xong thế nào thì coi là đạt?');
 
   const flow = validateFlow(d);
   if (steps.length >= 2) {
-    if (flow.ok) points += 10;
+    if (flow.ok) points += REQ_PT;
     else missing.push({ field: 'flow', label: 'Sơ đồ luồng', hint: flow.errors[0].message });
   } else {
     missing.push({ field: 'flow', label: 'Sơ đồ luồng', hint: 'Cần có các bước trước khi vẽ được sơ đồ' });
@@ -170,6 +169,21 @@ export function sopCompliance(detail: Loose): Compliance {
 
   flow.warnings.forEach((w) => warnings.push({ field: 'flow', label: 'Sơ đồ luồng', hint: w.message }));
   return { score: Math.round(points), ready: missing.length === 0, missing, warnings, flow };
+}
+
+/**
+ * Điều kiện TỐI THIỂU để gửi duyệt (từ 25/11/2026): có ít nhất 1 bước có tên và sơ đồ luồng không lỗi.
+ * Bản giống hệt ở máy chủ: Memorable-drive-merge/src/services/sop/compliance.js (sopSubmitGate).
+ */
+export function sopSubmitGate(detail: Loose): { ready: boolean; missing: Gap[] } {
+  const d: any = detail || {};
+  const steps = arr(d.steps);
+  const missing: Gap[] = [];
+  if (!steps.some((s: any) => s && !blank(s.title))) missing.push({ field: 'steps', label: 'Các bước', hint: 'Cần ít nhất 1 bước có tên' });
+  else if (steps.some((s: any) => !s || blank(s.title))) missing.push({ field: 'steps', label: 'Các bước', hint: 'Có bước chưa có tên' });
+  const flow = validateFlow(d);
+  if (steps.length && !flow.ok) missing.push({ field: 'flow', label: 'Sơ đồ luồng', hint: flow.errors[0].message });
+  return { ready: missing.length === 0, missing };
 }
 
 export const foldText = fold

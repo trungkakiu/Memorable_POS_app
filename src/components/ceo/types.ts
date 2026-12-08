@@ -54,6 +54,8 @@ export interface Directive {
   assignee_id: number; created_by: number; due_date: string; status: DirectiveStatus; done_note: string | null; done_at: string | null
   created_at: string; updated_at: string
   assignee?: { id: number; name: string; active: boolean }; overdue: boolean; to?: string | null
+  /** Lần Giám đốc nhắc người nhận trong 24 giờ qua (ISO), không có thì null */
+  reminded_at?: string | null
   /** Chỉ có ở /directives/mine: người giao thật (Giám đốc, hoặc người đóng sự cố với việc theo dõi sau sự cố) */
   creator?: { id: number; name: string; is_ceo: boolean } | null
   /** Tài liệu kết quả khi báo xong (chỉ có khi người xem xem được tài liệu) */
@@ -64,11 +66,19 @@ export interface Assignee { id: number; name: string; role: string; group?: stri
 // Module 2: Phòng nào chậm, điểm mạnh/yếu, số trang chủ
 export interface DeptRow {
   space_id: number; name: string; documents: number; pending: number; oldest_pending_days: number | null; past_review: number
-  ack_pct: number | null; ack_audience: number; late_directives: number; slow_points: number; level: 'slow' | 'watch' | 'ok'; reasons: string[]; to: string
+  ack_pct: number | null; ack_audience: number; late_directives: number; slow_points: number; level: 'slow' | 'watch' | 'ok'; reasons: string[]; to: string; reminded_at?: string | null
 }
 export interface Departments { slow: number; watch: number; ack_pct: number | null; wait_sla_days: number; ack_target_pct: number; rows: DeptRow[] }
 export interface SoleRow { space_id: number; name: string; documents: number; held: number; share_pct: number; owner_id: number; owner_name: string; owner_active: boolean; to: string; directive: DirectivePreset }
-export interface HomeFigures { live: number; official: number; new_7d: number; unread: { people: number; documents: number; pct: number | null }; sole_owner: { count: number; rows: SoleRow[] } }
+/** So với ảnh chụp gần mốc 7 ngày; null khi chưa có mốc dùng được (không hiện xu hướng) */
+export interface FigureTrend { from: number; delta: number }
+export interface HomeFigures {
+  live: number; official: number; new_7d: number; unread: { people: number; documents: number; pct: number | null }; sole_owner: { count: number; rows: SoleRow[] }
+  directives_open?: number
+  /** Độ tin cậy kho: % tài liệu đã xuất bản còn trong hạn rà soát (không tính tài liệu thử); pct null khi kho trống */
+  trust?: { total: number; current: number; overdue: number; due_soon: number; pct: number | null }
+  trends?: { live: FigureTrend | null; official: FigureTrend | null; unread_people: FigureTrend | null; sole_owner: FigureTrend | null; directives_open: FigureTrend | null; trust_pct?: FigureTrend | null }
+}
 export interface Weakness { key: string; kind: 'thin' | 'stale' | 'sole' | 'gap'; title: string; detail: string; action: string; to: string; directive: DirectivePreset }
 export interface Strength { key: string; title: string; items: { space_id: number; name: string; text: string; to: string }[] }
 export interface StrengthsData { strengths: Strength[]; weaknesses: Weakness[]; ai_note: string | null }

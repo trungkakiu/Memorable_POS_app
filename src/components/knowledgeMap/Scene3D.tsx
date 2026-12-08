@@ -24,7 +24,9 @@ interface Props {
   onStats?: (s: { buildMs: number; nodes: number; edges: number }) => void
 }
 
-const BG = '#fbf9ff'
+const BG = '#fbfdfc'
+const BG_DARK = '#0f1511' // giao diện tối: nền tối cho cả khung 3D
+const bgNow = () => (document.documentElement.getAttribute('data-theme') === 'dark' ? BG_DARK : BG)
 
 const dotMaterial = (ring: boolean, soft = false) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
@@ -147,8 +149,8 @@ function buildScene(model: Model): Built {
     l.renderOrder = 2
     group.add(l); dis.push(g, m); fat.push(m)
   }
-  bundleTiers.forEach((t) => fatLines(t.pts, '#6f5dc0', t.op, t.w))
-  fatLines(hot, '#3b2a8a', 0.95, 2.6)
+  bundleTiers.forEach((t) => fatLines(t.pts, '#347949', t.op, t.w))
+  fatLines(hot, '#1c4228', 0.95, 2.6)
   const lines = (p: number[], color: string, opacity: number) => {
     if (!p.length) return null
     const g = new THREE.BufferGeometry()
@@ -158,17 +160,17 @@ function buildScene(model: Model): Built {
     dis.push(g, m)
     return m
   }
-  for (const [sid, p] of near) { const m = lines(p, '#a898dc', 0.5); if (m) groupLines.set(sid, m) }
+  for (const [sid, p] of near) { const m = lines(p, '#a5cfb2', 0.5); if (m) groupLines.set(sid, m) }
   lines(other.owner, C.edgeOwner, 0.5)
   lines(other.tag, C.edgeTag, 0.7)
-  lines(other.axon, '#7b68c8', 0.7) // giữa các nhóm: chỉ ít đường, ở những nhóm có quan hệ thật
+  lines(other.axon, '#398650', 0.7) // giữa các nhóm: chỉ ít đường, ở những nhóm có quan hệ thật
   // Liên kết giữa module: đường mảnh, độ đậm theo độ mạnh (yếu rất nhạt, mạnh rõ)
   const linkTiers: { mat: THREE.LineBasicMaterial; base: number }[] = []
-  const tierStyle: [string, number][] = zoned ? [['#b9aee4', 0.26], ['#9a8bd8', 0.38], ['#6a58b4', 0.55]] : [['#c9c0ea', 0.12], ['#a99bde', 0.26], ['#6f5dc0', 0.55]]
+  const tierStyle: [string, number][] = zoned ? [['#b9d9c3', 0.26], ['#9ac9a8', 0.38], ['#466f52', 0.55]] : [['#c8e2d0', 0.12], ['#a9d0b5', 0.26], ['#347949', 0.55]]
   tiers.forEach((p, i) => { const m = lines(p, tierStyle[i][0], tierStyle[i][1]); if (m) linkTiers.push({ mat: m, base: tierStyle[i][1] }) })
 
   const hg = new THREE.BufferGeometry()
-  const hm = new THREE.LineBasicMaterial({ color: '#5b4aa8', transparent: true, opacity: 0.95 })
+  const hm = new THREE.LineBasicMaterial({ color: '#3d6148', transparent: true, opacity: 0.95 })
   const hi = new THREE.LineSegments(hg, hm)
   hi.renderOrder = 2
   group.add(hi)
@@ -206,7 +208,9 @@ export const Scene3D = forwardRef<SceneHandle, Props>(function Scene3D({ model, 
       renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' })
     } catch { cb.current.onFail(); return }
     renderer.setPixelRatio(Math.min(window.innerWidth < 640 ? 1 : 1.5, window.devicePixelRatio || 1)) // điện thoại 1, máy tính tối đa 1,5: giảm số điểm ảnh phải vẽ
-    renderer.setClearColor(BG, 1)
+    renderer.setClearColor(bgNow(), 1)
+    const themeMo = new MutationObserver(() => { renderer.setClearColor(bgNow(), 1); request() })
+    themeMo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
     host.appendChild(renderer.domElement)
     renderer.domElement.setAttribute('aria-hidden', 'true')
     const scene = new THREE.Scene()

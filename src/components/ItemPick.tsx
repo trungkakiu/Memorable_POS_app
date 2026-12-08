@@ -21,13 +21,13 @@ export default function ItemPick({ value, onChange, status }: { value: { id: num
     return () => { alive = false; clearTimeout(t) }
   }, [q, value, status])
   if (value) {
-    return <div className="flex items-center gap-2 border border-line rounded-md px-3 py-2 bg-brand-50"><Check size={16} className="text-brand-700 shrink-0" /><b className="flex-1 min-w-0 truncate">{value.title}</b>
+    return <div className="flex items-center gap-2 border border-line rounded-md px-3 py-2 bg-brand-50"><Check size={16} className="text-brand-fg-strong shrink-0" /><b className="flex-1 min-w-0 truncate">{value.title}</b>
       <button type="button" className="btn ghost sm" onClick={() => onChange(null)} aria-label="Chọn tài liệu khác"><X size={14} />Đổi</button></div>
   }
   return (
     <div className="flex flex-col gap-2">
       <SearchBox value={q} onChange={setQ} placeholder="Gõ tên tài liệu để tìm…" />
-      <ul className="m-0 p-0 list-none border border-line rounded-md max-h-48 overflow-auto bg-white" aria-busy={loading}>
+      <ul className="m-0 p-0 list-none border border-line rounded-md max-h-48 overflow-auto bg-card" aria-busy={loading}>
         {found.length === 0 && <li className="px-3 py-2 text-sm text-muted">{loading ? 'Đang tìm…' : 'Không có tài liệu nào khớp'}</li>}
         {found.map((it) => <li key={it.id}><button type="button" className="w-full text-left bg-transparent border-0 px-3 py-2 cursor-pointer hover:bg-brand-50 flex flex-col" onClick={() => onChange({ id: it.id, title: it.title })}>
           <span className="font-semibold truncate">{it.title}</span>{it.space?.name && <span className="text-xs text-muted">{it.space.name}</span>}</button></li>)}

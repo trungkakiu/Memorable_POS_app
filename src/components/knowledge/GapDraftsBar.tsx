@@ -48,7 +48,7 @@ export function GapDraftsBar() {
   const lockedWhy = busy ? '' : !data.enabled ? 'Bật lại trong Cài đặt để chạy' : waitUntil ? `Chạy lại được lúc ${hhmm}` : ''
   return (
     <div className="card !p-3 flex items-center gap-3 flex-wrap">
-      <Sparkles size={18} className="text-brand-600 shrink-0" aria-hidden />
+      <Sparkles size={18} className="text-brand-fg shrink-0" aria-hidden />
       <div className="flex-1 min-w-[220px] text-sm leading-snug">
         <div className="font-semibold">Tự lấp chỗ trống trong kho</div>
         <div className="text-muted">
@@ -56,7 +56,7 @@ export function GapDraftsBar() {
             : last ? `Lần chạy gần nhất ${when(last.at)}${last.trigger === 'schedule' ? ' (tự động)' : ''}, soạn ${last.proposed} tài liệu. `
               : `Chưa chạy lần nào. Tự chạy ${when(data.next_scheduled)}. `}
           {data.pending === null ? null : data.pending > 0
-            ? <Link to="/ai-de-xuat" className="font-semibold text-brand-700 underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">{data.pending} đề xuất đang chờ duyệt</Link>
+            ? <Link to="/ai-de-xuat" className="font-semibold text-brand-fg-strong underline-offset-2 hover:underline max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">{data.pending} đề xuất đang chờ duyệt</Link>
             : 'Không có đề xuất nào đang chờ duyệt.'}
         </div>
       </div>

@@ -3,19 +3,20 @@ import { Check, ListChecks } from 'lucide-react'
 import clsx from 'clsx'
 import { checklistKey, loadTicks, saveTicks, safeBlocks, type AnsBlock } from '../../lib/blocks'
 import { Md } from '../shared'
+import { emphasize } from '../../lib/emphasize'
 
 type CiteCtx = { citeIds: number[]; citeTitles: Record<number, string>; citeSeed: number[] }
 
 // Chữ trong khối: Markdown gọn một dòng, trích dẫn là chip số nhỏ đánh số liền mạch với câu trả lời
 function T({ children, c }: { children: string; c: CiteCtx }) {
-  return <span className="blk-t"><Md chips citeIds={c.citeIds} citeTitles={c.citeTitles} citeSeed={c.citeSeed}>{children}</Md></span>
+  return <span className="blk-t"><Md chips citeIds={c.citeIds} citeTitles={c.citeTitles} citeSeed={c.citeSeed}>{emphasize(children, Object.values(c.citeTitles || {}))}</Md></span>
 }
 
 function Head({ icon, title, right }: { icon?: boolean; title?: string; right?: React.ReactNode }) {
   if (!title && !right) return null
   return (
     <div className="blk-head">
-      {icon && <ListChecks size={15} className="shrink-0 text-brand-600" />}
+      {icon && <ListChecks size={15} className="shrink-0 text-brand-fg" />}
       <b className="blk-title">{title}</b>
       {right && <span className="blk-tools">{right}</span>}
     </div>)
@@ -51,8 +52,9 @@ function Steps({ b, c }: { b: Extract<AnsBlock, { type: 'steps' }>; c: CiteCtx }
       <Head title={b.title || 'Các bước thực hiện'} />
       <ol className="blk-steps">
         {b.items.map((it, i) => (
-          <li key={i}><span className="blk-no" aria-hidden>{i + 1}</span>
-            <span className="blk-body"><T c={c}>{it.text}</T>{it.detail && <span className="blk-note"><T c={c}>{it.detail}</T></span>}</span></li>))}
+          <li key={i}>
+            <span className="blk-line"><span className="blk-no" aria-hidden>{i + 1}</span><span className="blk-t"><T c={c}>{it.text}</T></span></span>
+            {it.detail && <span className="blk-note"><T c={c}>{it.detail}</T></span>}</li>))}
       </ol>
     </section>)
 }

@@ -5,6 +5,8 @@ import clsx from 'clsx'
 import { ArrowDownRight, ArrowUpRight, Info, RefreshCw } from 'lucide-react'
 import { ApiError, useGet } from '../../lib/api'
 import { money, num } from '../../lib/format'
+import { trend } from '../../lib/trend'
+import { HelpTip } from '../settings/HelpTip'
 import type { Band, Brief } from './types'
 
 export const PERIODS = [7, 30, 90]
@@ -45,8 +47,8 @@ export function CeoHead({ title, question, days, onDays, at, loading, onRefresh,
   return (
     <div className={clsx('ceo-head', embedded && 'embedded')}>
       <div className="ceo-head-t">
-        {!embedded && <h1>{title}</h1>}
-        {question && <p className="ceo-q">{question}</p>}
+        {!embedded && <div className="ph-trow"><h1>{title}</h1>{question && <HelpTip className="adm-only" label={typeof title === 'string' ? title : 'Trang này'}>{question}</HelpTip>}</div>}
+        {question && (embedded ? <span className="ceo-bar-q">{question}</span> : <p className="ceo-q">{question}</p>)}
       </div>
       <div className="ceo-head-c">
         {onDays && (
@@ -75,8 +77,8 @@ export function BriefError({ error }: { error: ApiError | null }) {
 }
 
 /** Thẻ số: nhãn, số lớn, nhãn nguồn, ghi chú. `value` null là chưa đủ dữ liệu, không phải 0. */
-export function CeoTile({ to, icon, label, value, loading, tone, note, basis, title }: {
-  to?: string; icon: ReactNode; label: string; value: ReactNode | null; loading: boolean; tone?: 'warn' | 'bad' | 'good'; note?: ReactNode; basis?: 'measured' | 'estimated'; title?: string
+export function CeoTile({ to, icon, label, value, loading, tone, note, basis, title, tip, className }: {
+  to?: string; /** Giải thích đầy đủ, hiện khi rê chuột (chữ trên ô giữ ngắn) */ tip?: string; icon: ReactNode; label: string; value: ReactNode | null; loading: boolean; tone?: 'warn' | 'bad' | 'good'; note?: ReactNode; basis?: 'measured' | 'estimated'; title?: string; className?: string
 }) {
   const body = (
     <>
@@ -84,18 +86,19 @@ export function CeoTile({ to, icon, label, value, loading, tone, note, basis, ti
       <span className="ov-tile-v"><span className="ceo-tile-num" title={title}>{value ?? (loading ? <i className="hm-skel" aria-label="Đang tải" /> : <NoData />)}</span>{basis === 'estimated' && value != null && <Basis kind={basis} />}</span>
       {note && <span className="ov-tile-n">{note}</span>}
     </>)
-  const cls = clsx('ov-tile ceo-tile', value != null && tone)
-  return to ? <Link to={to} className={cls}>{body}</Link> : <div className={clsx(cls, 'static')}>{body}</div>
+  const cls = clsx('ov-tile ceo-tile', value != null && tone, className)
+  return to ? <Link to={to} className={cls} title={tip}>{body}</Link> : <div className={clsx(cls, 'static')} title={tip}>{body}</div>
 }
 
 /** Thay đổi bằng số điểm hoặc số lượng: mũi tên, màu theo tốt xấu. */
-export function Move({ by, upGood = true, text }: { by: number | null | undefined; upGood?: boolean; text: string }) {
+export function Move({ by, upGood = true, text, compact }: { by: number | null | undefined; upGood?: boolean; text: string; /** Ngắn gọn cho ô KPI: "+17 so 7 ngày" */ compact?: boolean }) {
   if (by == null) return null
-  const tone = !by ? '' : (by > 0) === upGood ? 'good' : 'bad'
+  const t = trend(by, { goodWhen: upGood ? 'up' : 'down' })
+  if (compact) return <span className={clsx('ov-delta', t.cls)}>{by ? `${by > 0 ? '▲ +' : '▼ -'}${num(Math.abs(by), 1)} ${text}` : `Không đổi ${text}`}</span>
   return (
-    <span className={clsx('ov-delta', tone)}>
+    <span className={clsx('ov-delta', t.cls)}>
       {by > 0 ? <ArrowUpRight size={14} aria-hidden /> : by < 0 ? <ArrowDownRight size={14} aria-hidden /> : null}
-      {by ? `${by > 0 ? 'Tăng' : 'Giảm'} ${num(Math.abs(by), 1)} ${text}` : `Không đổi ${text.replace(/^\S+\s/, '')}`}
+      {by ? `${by > 0 ? 'Tăng' : 'Giảm'} ${num(Math.abs(by), 1)} ${text}` : `Không đổi ${/^so với/.test(text) ? text : text.replace(/^\S+\s/, '')}`}
     </span>)
 }
 

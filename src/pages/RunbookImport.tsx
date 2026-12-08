@@ -6,6 +6,7 @@ import clsx from 'clsx'
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bot, CheckCircle2, ChevronDown, Download, ExternalLink, FileSpreadsheet, FileText, Info, Loader2, PenLine, Plus, ShieldAlert, Sparkles, Trash2, UploadCloud, Wand2, X,
 } from 'lucide-react'
+import { DriveLinkButton, DriveLinkModal } from '../components/upload/DriveLink'
 import { ApiError, LocalFile, download, fromBrowserFile, pickLocalFiles, post, postFiles } from '../lib/api'
 import { CommitResult, DraftStep, ParseResult, RunbookDraft, SEVERITY_LIST, SEVERITY_TEXT , RUNBOOK_FIELD, RUNBOOK_REQUIRED, runbookMissing } from '../lib/incident'
 import { Field, PageHeader, Pill } from '../components/ui'
@@ -33,6 +34,7 @@ export default function RunbookImport() {
   const [mode, setMode] = useState<'file' | 'text'>('file')
   const [text, setText] = useState('')
   const [file, setFile] = useState<LocalFile | null>(null)
+  const [driveOpen, setDriveOpen] = useState(false)
   const [over, setOver] = useState(false)
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<ParseResult | null>(null)
@@ -90,7 +92,7 @@ export default function RunbookImport() {
         <TplCard icon={<FileText size={22} />} color="#1a56db" title="Mẫu Word (.docx)" desc="Mỗi quy trình: dòng “QUY TRÌNH: tên”, bảng thông tin và bảng các bước. Hợp khi soạn tài liệu chuẩn." onClick={() => void getTemplate('docx')} />
         <TplCard icon={<FileSpreadsheet size={22} />} color="#0e7c3a" title="Mẫu CSV / Excel" desc="Mỗi dòng một bước; thông tin chung ghi ở dòng đầu của mỗi quy trình. Hợp khi nhập số lượng lớn." onClick={() => void getTemplate('csv')} />
         <div className="card !p-4 rb-tip">
-          <div className="font-bold flex items-center gap-2"><Info size={16} className="text-brand-600" />Thông tin cần có cho mỗi quy trình</div>
+          <div className="font-bold flex items-center gap-2"><Info size={16} className="text-brand-fg" />Thông tin cần có cho mỗi quy trình</div>
           <div className="text-[12.5px] text-muted leading-relaxed">Tên, hệ thống, mức độ, dấu hiệu nhận biết, chuẩn bị trước, các bước (việc cần làm + kết quả mong đợi), cách xác nhận đã khắc phục, liên hệ hỗ trợ. Quy trình có bước nguy hiểm nên có <b>cách hoàn tác</b>.</div>
         </div>
       </div>
@@ -105,11 +107,12 @@ export default function RunbookImport() {
           </div>
         </div>
         {mode === 'file' ? (
+          <>
           <div className={clsx('rb-drop', over && 'over', file && 'has')} onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={(e) => void onDrop(e)}>
             {file ? (
               <div className="flex items-center gap-3 w-full">
                 <span className="rb-file-ic">{/\.(csv|xlsx|tsv)$/i.test(file.name) ? <FileSpreadsheet size={22} /> : <FileText size={22} />}</span>
-                <div className="min-w-0 flex-1"><div className="font-bold truncate">{file.name}</div><div className="text-xs text-muted">{(file.size / 1024).toFixed(0)} KB</div></div>
+                <div className="min-w-0 flex-1"><div className="font-bold truncate">{file.name}</div><div className="text-xs text-muted">{file.size < 1024 ? `${file.size} byte` : `${(file.size / 1024).toFixed(file.size < 10240 ? 1 : 0)} KB`}</div></div>
                 <button className="btn ghost sm" onClick={() => { setFile(null); setRes(null); setDrafts([]) }} aria-label="Bỏ tệp"><X size={15} /></button>
               </div>
             ) : (
@@ -118,6 +121,9 @@ export default function RunbookImport() {
                 <small>Tệp mẫu Word, CSV, Excel: đọc ngay, không tốn AI. Tài liệu khác (Word, PDF, ảnh chụp quy trình): AI đọc và tách bước.</small>
               </button>)}
           </div>
+          {!file && <DriveLinkButton onClick={() => setDriveOpen(true)} disabled={busy} />}
+          {driveOpen && <DriveLinkModal formats="Word, Excel, CSV, PDF, TXT, MD" exts="csv,tsv,txt,md,xlsx,docx,pdf,doc" onFile={(f) => { setFile(f); setRes(null); setDrafts([]) }} onClose={() => setDriveOpen(false)} />}
+          </>
         ) : (
           <textarea className="textarea" rows={7} maxLength={50000} value={text} onChange={(e) => setText(e.target.value)} placeholder="Dán quy trình đang có (email, ghi chú, tài liệu…). AI sẽ tách thành từng quy trình, từng bước, và báo chỗ còn thiếu." />
         )}
@@ -190,7 +196,7 @@ function DraftEditor({ d, onChange, onRemove }: { d: RunbookDraft; onChange: (p:
   const cls = (k: string) => clsx('input', miss.has(k) && 'rb-miss')
   return (
     <div className="rb-body">
-      {d.notes && d.notes.length > 0 && <div className="rb-notes">{d.notes.map((n) => <div key={n} className="flex gap-1.5"><Sparkles size={13} className="shrink-0 mt-0.5 text-brand-600" />{n}</div>)}</div>}
+      {d.notes && d.notes.length > 0 && <div className="rb-notes">{d.notes.map((n) => <div key={n} className="flex gap-1.5"><Sparkles size={13} className="shrink-0 mt-0.5 text-brand-fg" />{n}</div>)}</div>}
       <div className="grid md:grid-cols-[2fr_1fr_1fr_1fr] gap-3">
         <Field label="Tên quy trình *"><input className={cls('title')} value={d.title} maxLength={255} onChange={(e) => onChange({ title: e.target.value })} placeholder="Hệ thống: sự cố, VD Máy in: không in được" /></Field>
         <Field label="Hệ thống *"><input className={cls('affected_system')} value={d.affected_system} maxLength={255} onChange={(e) => onChange({ affected_system: e.target.value })} /></Field>

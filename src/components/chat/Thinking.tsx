@@ -1,38 +1,83 @@
-// Khung chờ khi trợ lý đang trả lời: các bước hiện dần theo thời gian (hiểu câu hỏi → tìm → đọc → soạn),
-// đồng hồ đếm giây và vài dòng chữ mờ lướt sáng. Người dùng thấy máy đang làm gì thay vì một vòng xoay đứng yên.
+// Khung chờ khi trợ lý đang trả lời: MỘT dòng ("Đang tìm trong tài liệu…") có chấm chuyển động, kèm nút Dừng nhỏ.
 // Chỉ là hoạt ảnh phía giao diện (không gọi thêm máy chủ). Câu hỏi về hệ thống trả lời gần như tức thì nên thường không kịp thấy.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Bot, Check } from 'lucide-react'
+import { useChat } from '../../store/chat'
+import { Md } from '../shared'
 
 export type ThinkKind = 'docs' | 'web' | 'file'
-const STEPS: Record<ThinkKind, { at: number; t: string }[]> = {
-  docs: [{ at: 0, t: 'Hiểu câu hỏi' }, { at: 1.2, t: 'Tìm trong kho tri thức' }, { at: 3, t: 'Đọc các tài liệu liên quan' }, { at: 6, t: 'Soạn câu trả lời có nguồn' }],
-  web: [{ at: 0, t: 'Hiểu câu hỏi' }, { at: 1.5, t: 'Tìm trên Internet' }, { at: 6, t: 'Kiểm tra độ tin cậy của nguồn' }, { at: 14, t: 'Soạn câu trả lời' }],
-  file: [{ at: 0, t: 'Mở tệp của bạn' }, { at: 2, t: 'Đọc nội dung tệp' }, { at: 6, t: 'Soạn câu trả lời' }],
+const LINE: Record<ThinkKind, string> = { docs: 'Đang tìm trong tài liệu', web: 'Đang tìm trên Internet', file: 'Đang đọc tệp của anh/chị' }
+
+/** Câu trả lời đang chạy ra dần: Markdown dựng dần, con trỏ nhấp nháy ở cuối; tự cuộn theo chữ khi người dùng đang xem đoạn cuối, cuộn lên thì hiện nút "↓ Mới". */
+function LiveBubble({ text, className }: { text: string; className?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const follow = useRef(true) // đang đi theo chữ; tắt NGAY khi người dùng lăn lên / chạm / bấm phím lên, bật lại khi họ tự cuộn về sát cuối hoặc bấm "↓ Mới"
+  const [below, setBelow] = useState(false)
+  const scrollerOf = () => {
+    let sc: HTMLElement | null = box.current?.parentElement || null
+    while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement
+    return sc || (document.scrollingElement as HTMLElement)
+  }
+  useEffect(() => {
+    const sc = scrollerOf(); if (!sc) return
+    const isPage = sc === document.scrollingElement || sc === document.documentElement
+    const tgt: HTMLElement | Window = isPage ? window : sc
+    const off = () => { follow.current = false }
+    const wheel = (e: Event) => { if ((e as WheelEvent).deltaY < 0) off() }
+    const keys = (e: Event) => { if (['ArrowUp', 'PageUp', 'Home'].includes((e as KeyboardEvent).key)) off() }
+    const onScroll = () => {
+      const left = isPage ? document.documentElement.scrollHeight - window.scrollY - window.innerHeight : sc.scrollHeight - sc.scrollTop - sc.clientHeight
+      if (left < 40 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hc-foot-h')) || 0)) { follow.current = true; setBelow(false) }
+    }
+    tgt.addEventListener('wheel', wheel, { passive: true }); tgt.addEventListener('touchstart', off, { passive: true }); tgt.addEventListener('touchmove', off, { passive: true })
+    window.addEventListener('keydown', keys); tgt.addEventListener('scroll', onScroll, { passive: true })
+    return () => { tgt.removeEventListener('wheel', wheel); tgt.removeEventListener('touchstart', off); tgt.removeEventListener('touchmove', off); window.removeEventListener('keydown', keys); tgt.removeEventListener('scroll', onScroll) }
+  }, [])
+  useEffect(() => {
+    const el = box.current; if (!el) return
+    if (!follow.current) { setBelow(true); return }
+    const sc = scrollerOf()
+    const viewBottom = sc === document.scrollingElement ? window.innerHeight : sc.getBoundingClientRect().bottom
+    const pad = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hc-foot-h')) || 90
+    const endY = el.getBoundingClientRect().bottom
+    if (endY > viewBottom - pad) sc.scrollTop += endY - (viewBottom - pad) + 12
+  }, [text])
+  return (
+    <div ref={box} className={clsx('live-wrap', className)}>
+      <div className="rd-bubble bot live" aria-live="off"><Md>{text}</Md></div>
+      {below && <button type="button" className="live-new" onClick={(e) => { follow.current = true; setBelow(false); box.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); (e.currentTarget as HTMLElement).blur() }}>↓ Mới</button>}
+    </div>)
+}
+
+/** Biểu tượng nhỏ (tám tia, tự vẽ) xoay chậm và "thở", đứng trước dòng trạng thái; chữ có dải sáng lướt qua, đổi trạng thái thì chữ mờ dần vào. */
+function ThinkMark() {
+  return (
+    <span className="think-mark" aria-hidden>
+      <svg viewBox="0 0 16 16" width="15" height="15" focusable="false"><g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none"><path d="M8 1.6v12.8M1.6 8h12.8M3.5 3.5l9 9M12.5 3.5l-9 9" /></g></svg>
+    </span>)
+}
+function ThinkLine({ text }: { text: string }) {
+  return <span className="think-line"><ThinkMark /><span key={text} className="think-text">{text}</span></span>
 }
 
 export default function Thinking({ kind = 'docs', className }: { kind?: ThinkKind; className?: string }) {
+  const live = useChat((s) => s.live)
   const [sec, setSec] = useState(0)
   useEffect(() => {
     const t0 = Date.now()
-    const id = setInterval(() => setSec((Date.now() - t0) / 1000), 250)
+    const id = setInterval(() => setSec((Date.now() - t0) / 1000), 1000)
     return () => clearInterval(id)
   }, [])
-  const steps = STEPS[kind]
-  const cur = steps.reduce((i, s, k) => (sec >= s.at ? k : i), 0)
-  const slow = sec > (kind === 'web' ? 30 : 15)
+  const slow = sec > 15
+  if (live?.text) return (
+    <>
+      <LiveBubble text={live.text} className={className} />
+      <div className="think think-live" role="status"><ThinkLine text={live.status || 'Đang viết'} /><button type="button" className="think-stop" onClick={() => useChat.getState().stop()}>Dừng</button></div>
+    </>)
   return (
-    <div className={clsx('think', className)} role="status" aria-live="polite" aria-label={`Trợ lý đang trả lời: ${steps[cur].t}`}>
-      <div className="think-who"><span className="think-av" aria-hidden><Bot size={15} /></span><b>Trợ lý</b><span className="think-sec">{Math.floor(sec)} giây</span></div>
-      <ol className="think-steps">
-        {steps.map((s, k) => k <= cur && (
-          <li key={s.t} className={clsx(k < cur ? 'done' : 'now')}>
-            <span className="think-ic" aria-hidden>{k < cur ? <Check size={12} strokeWidth={3} /> : <i className="think-dot" />}</span>
-            {s.t}{k === cur && <span className="think-ell" aria-hidden><i /><i /><i /></span>}
-          </li>))}
-      </ol>
-      {slow && <div className="think-note">Câu này cần đọc nhiều tài liệu, sắp xong rồi…</div>}
-      <div className="think-sk" aria-hidden><i /><i /><i /></div>
+    <div className={clsx('think', className)} role="status" aria-live="polite">
+      <ThinkLine text={live?.status || LINE[kind]} />
+      {slow && <span className="think-note">câu này khá phức tạp</span>}
+      <button type="button" className="think-stop" onClick={() => useChat.getState().stop()}>Dừng</button>
     </div>)
 }

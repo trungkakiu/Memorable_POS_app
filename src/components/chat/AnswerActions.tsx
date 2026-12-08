@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ClipboardCopy, FilePlus2, ListChecks, MoreHorizontal, RotateCcw } from 'lucide-react'
+import { Check, Copy, FilePlus2, ListChecks, MoreHorizontal, RotateCcw, Square, Volume2 } from 'lucide-react'
+import { speak, stopSpeak, useCanSpeak } from '../../field/speak'
 import { aiActionErrorText, requestAiAction, viText, type AiActionBrief } from '../../lib/aiActions'
 import { blockToMarkdown, checklistKey, loadTicks, saveTicks, safeBlocks } from '../../lib/blocks'
 import { useAuth } from '../../store/auth'
@@ -7,10 +8,11 @@ import { useChat, type Msg } from '../../store/chat'
 import { toast } from '../../store/ui'
 import { ChatActionCards } from '../AiActionCard'
 import { Sheet } from './Sheet'
+import { ExportItems, exportable } from './ExportActions'
 
 // Chữ thường: [doc:ID] đổi thành "(tài liệu #ID)"
-const plain = (t: string) => t.replace(/\[doc:(\d+)\]/g, '(tài liệu #$1)').trim()
-// Các khối (checklist, các bước, bảng, số liệu) cũng thành Markdown; checklist giữ trạng thái đã tick của bạn
+const plain = (t: string) => t.replace(/\s*\[doc:\d+(?:\s*[,;]\s*(?:doc:)?\d+)*\]/g, '').trim() // bản sao chép không lộ mã tài liệu
+// Các khối (checklist, các bước, bảng, số liệu) cũng thành Markdown; checklist giữ trạng thái đã tick của anh/chị
 const blocksMd = (m: Msg) => safeBlocks(m.ans?.blocks).map((b) => blockToMarkdown(b, b.type === 'checklist' ? loadTicks(checklistKey(m.question, b), b.items.length) : undefined)).join('\n\n')
 /** Câu trả lời đầy đủ dạng Markdown: câu dẫn + mọi khối. Dùng cho "Sao chép" và "Soạn thành tài liệu nháp". */
 export const answerMarkdown = (m: Msg) => [plain(m.text), plain(blocksMd(m))].filter(Boolean).join('\n\n')
@@ -24,7 +26,7 @@ const PROPOSERS = ['reader', 'contributor', 'moderator', 'admin']
 const titleOf = (q: string) => { const t = q.replace(/\s+/g, ' ').trim().replace(/[?？]+$/, ''); return (t.length > 120 ? `${t.slice(0, 119)}…` : t) || 'Ghi chú từ trợ lý' }
 
 /**
- * Nút hành động dưới câu trả lời hỏi đáp: "Sao chép" (cả khối, dạng Markdown) và "Soạn thành tài liệu nháp" (tạo ngay nháp riêng của bạn qua /ai-actions).
+ * Nút hành động dưới câu trả lời hỏi đáp: "Sao chép" (cả khối, dạng Markdown) và "Soạn thành tài liệu nháp" (tạo ngay nháp riêng của anh/chị qua /ai-actions).
  * Câu trả lời của Agent không có nút nháp vì Agent tự đề xuất việc (thẻ hiện ngay dưới câu trả lời).
  */
 export function AnswerMore({ m }: { m: Msg }) {
@@ -37,20 +39,18 @@ export function AnswerMore({ m }: { m: Msg }) {
   const ans = m.ans
   if (!ans || m.err || ans.level_blocked) return null
   const hasBlocks = safeBlocks(ans.blocks).length > 0
-  const canCopy = !ans.insufficient_info && !ans.analysis && !ans.web && (m.text.trim().length >= 40 || hasBlocks)
   const canDraft = Boolean(m.question && !ans.agentName && !ans.web && !ans.localFile && !ans.analysis && !ans.insufficient_info && role && PROPOSERS.includes(role)
     && !(feats && !feats.includes('agent_actions')) && !off?.includes('agent_actions') && answerMarkdown(m).length >= 40)
-  if (!canCopy && !canDraft) return null
-  async function copyAll() {
-    try { await navigator.clipboard.writeText(answerMarkdown(m)); toast.ok('Đã sao chép câu trả lời') } catch { toast.error('Không sao chép được') }
-  }
+  const checks0 = safeBlocks(ans.blocks).some((b) => b.type === 'checklist')
+  const canExport = exportable(m, answerMarkdown(m))
+  if (!canDraft && !checks0 && !canExport) return null
   async function draft() {
     setBusy(true)
     try {
       const title = titleOf(m.question!)
-      const r = await requestAiAction({ type: 'create_draft', payload: { title, content: toDraft(m) }, summary: `Soạn câu trả lời “${title.slice(0, 80)}” thành tài liệu nháp`, reason: 'Bạn bấm "Soạn thành tài liệu nháp" dưới câu trả lời' })
+      const r = await requestAiAction({ type: 'create_draft', payload: { title, content: toDraft(m) }, summary: `Soạn câu trả lời “${title.slice(0, 80)}” thành tài liệu nháp`, reason: 'Anh/chị bấm "Soạn thành tài liệu nháp" dưới câu trả lời' })
       setMade((x) => [...x, { id: r.id, type: r.type, status: r.status, summary: r.summary, link: r.link }])
-      if (r.status === 'done') toast.ok('Đã lưu thành tài liệu nháp của bạn')
+      if (r.status === 'done') toast.ok('Đã lưu thành tài liệu nháp của anh/chị')
       else if (r.error) toast.warn(viText(r.error))
     } catch (e) { toast.error(aiActionErrorText(e)) } finally { setBusy(false) }
   }
@@ -66,16 +66,45 @@ export function AnswerMore({ m }: { m: Msg }) {
   const item = (icon: React.ReactNode, label: string, fn: () => void, disabled?: boolean) => <button type="button" role="menuitem" className="sh-act" disabled={disabled} onClick={fn}>{icon}{label}</button>
   return (
     <>
-      <button type="button" className="ans-btn tiny" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Thêm thao tác với câu trả lời" title="Sao chép, lưu…"><MoreHorizontal size={17} /></button>
+      <button type="button" className="ans-btn tiny" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Thêm thao tác với câu trả lời" title="Thêm"><MoreHorizontal size={17} /></button>
       {open && (
         <Sheet title="Câu trả lời này" onClose={() => setOpen(false)}>
           <div className="sh-acts" role="menu">
-            {canCopy && item(<ClipboardCopy size={17} />, 'Sao chép', () => { setOpen(false); void copyAll() })}
             {checks.length > 0 && item(<ListChecks size={17} />, 'Sao chép danh sách', () => void copyList())}
             {checks.length > 0 && item(<RotateCcw size={17} />, 'Bỏ tick hết', resetTicks, !anyTick)}
+            {canExport && <ExportItems m={m} markdown={answerMarkdown(m)} onStart={() => setOpen(false)} />}
             {canDraft && !drafted && item(<FilePlus2 size={17} />, busy ? 'Đang lưu…' : saveLabel, () => { setOpen(false); void draft() }, busy)}
           </div>
         </Sheet>)}
       {made.length > 0 && <div className="basis-full w-full"><ChatActionCards actions={made} /></div>}
     </>)
+}
+
+const copyable = (m: Msg) => {
+  const a = m.ans
+  if (!a || m.err || a.level_blocked || a.insufficient_info || a.analysis || a.web) return false
+  return (m.text || "").trim().length >= 40 || safeBlocks(a.blocks).length > 0
+}
+
+/** Biểu tượng sao chép cả câu trả lời (Markdown) */
+export function CopyAnswer({ m }: { m: Msg }) {
+  const [done, setDone] = useState(false)
+  if (!copyable(m)) return null
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(answerMarkdown(m)); setDone(true); setTimeout(() => setDone(false), 1500) } catch { toast.error('Không sao chép được') }
+  }
+  return <button type="button" className="ans-btn tiny" onClick={() => void copy()} title="Sao chép" aria-label="Sao chép câu trả lời">{done ? <Check size={16} /> : <Copy size={16} />}</button>
+}
+
+/** Biểu tượng đọc to câu trả lời; bấm lần nữa để dừng. Máy không đọc được thì ẩn. */
+export function SpeakAnswer({ m }: { m: Msg }) {
+  const can = useCanSpeak()
+  const [on, setOn] = useState(false)
+  if (!can || !copyable(m)) return null
+  const toggle = () => {
+    if (on) { stopSpeak(); setOn(false); return }
+    const text = answerMarkdown(m).replace(/\(tài liệu #\d+\)/g, '')
+    setOn(speak(text, () => setOn(false)))
+  }
+  return <button type="button" className="ans-btn tiny" onClick={toggle} title={on ? 'Dừng đọc' : 'Đọc to'} aria-label={on ? 'Dừng đọc' : 'Đọc to câu trả lời'} aria-pressed={on}>{on ? <Square size={14} /> : <Volume2 size={16} />}</button>
 }

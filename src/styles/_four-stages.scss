@@ -1,0 +1,155 @@
+// Tổng quan theo bốn chặng (khối dạng bảng) và dải "Trang này để làm gì?". Trung tính: đỏ chỉ khi phải xử lý, phần bấm được dùng màu thương hiệu.
+// Thang chữ 4 cỡ: 18 (tiêu đề trang), 14 (số, tiêu đề khối), 13 (nội dung), 12 (phụ). Thang khoảng cách: 4, 8, 12, 16.
+.bt { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.bt-head { display: flex; align-items: center; gap: 8px; }
+.bt-title { margin: 0; flex: 1; font-size: 18px; line-height: 24px; font-weight: 600; color: var(--ink); }
+.bt-period { font-size: 12px; line-height: 16px; color: var(--muted); }
+.bt-refresh { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -6px -8px -6px 0; border: 0; border-radius: 8px; background: none; color: var(--ink-2); cursor: pointer; }
+.bt-refresh:active { background: var(--brand-soft); }
+.bt-refresh:disabled { opacity: .6; }
+
+.bt-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.bt-blk { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0; }
+.bt-bh { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.bt-bh h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
+.bt-bh h2 small { font-size: 14px; font-weight: 400; color: var(--muted); }
+.bt-bh > span { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bt-blk ul { list-style: none; margin: 0; padding: 0; }
+.bt-blk li + li { border-top: 1px solid var(--line-soft); }
+
+.bt-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 12px; row-gap: 4px; min-height: 44px; padding: 8px 12px; box-sizing: border-box; color: var(--ink); text-decoration: none; min-width: 0; }
+a.bt-r:hover { background: var(--brand-tint); }
+a.bt-r:active { background: var(--brand-soft); }
+a.bt-r:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.bt-l { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 18px; }
+.bt-v { flex: none; display: inline-flex; align-items: baseline; gap: 8px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bt-v b { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--ink); }
+.bt-v b.is-bad { color: var(--danger); }
+.bt-v em { font-style: normal; font-size: 12px; color: var(--muted); }
+.bt-tr { font-size: 12px; line-height: 16px; color: var(--muted); }
+.bt-bar { flex: 1 1 100%; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.bt-bar i { display: block; height: 100%; background: var(--muted); border-radius: 2px; }
+.bt-bar i.is-bad { background: var(--danger); }
+
+.bt-n { justify-content: flex-start; flex-wrap: nowrap; }
+.bt-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: transparent; }
+.bt-dot.is-bad { background: var(--danger); }
+.bt-n-t { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.bt-n-c { flex: none; font-size: 18px; line-height: 18px; color: var(--muted); }
+.bt-more { display: none; width: 100%; min-height: 44px; background: none; border: 0; border-top: 1px solid var(--line-soft); color: var(--brand-fg); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.bt-none { margin: 0; padding: 12px; font-size: 13px; color: var(--muted); }
+
+@media (min-width: 720px) {
+  .bt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bt-refresh { width: 32px; height: 32px; margin: 0; }
+  .bt-r { min-height: 40px; }
+}
+
+// ---- Dải "Trang này để làm gì?" ----
+.pg { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0; }
+.pg-t { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; background: none; border: 0; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); text-align: left; }
+.pg-t span { flex: 1; }
+.pg-t:active { background: var(--brand-soft); }
+.pg-t:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.pg-c { transition: transform .15s; transform: rotate(-90deg); color: var(--muted); }
+.pg-c.on { transform: none; }
+.pg-b { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--line-soft); }
+.pg-b > div { padding: 8px 12px; display: flex; flex-direction: column; gap: 0; min-width: 0; }
+.pg-b > div + div { border-top: 1px solid var(--line-soft); }
+.pg-b small { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--muted); }
+.pg-b p { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink); }
+@media (min-width: 720px) {
+  .pg-t { min-height: 32px; }
+  .pg-b { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pg-b > div { padding: 8px 12px; }
+  .pg-b > div + div { border-top: 0; border-left: 1px solid var(--line-soft); }
+}
+
+// ---- Điện thoại (<= 600px) ----
+@media (max-width: 600px) {
+  .bt-more { display: block; }
+  .bt-n-t { -webkit-line-clamp: 2; }
+  // Tổng quan: ô hỏi AI một dòng, bỏ bốn ô lối tắt to
+  .adm-flow .ov-quick .ov-upload, .adm-ceo.ov .ov-quick .ov-upload { display: none; }
+  .adm-flow .ov-quick { margin: 0; }
+  // Lề trang quản trị 12px; bỏ dấu (?) ở tiêu đề (đã có dải "Trang này để làm gì?")
+  .app-main:has(.adm-ui) { padding-left: 12px !important; padding-right: 12px !important; }
+  .adm-ui .st-tip.adm-only { display: none; }
+  // Ô số liệu đầu trang: gom thành một danh sách nhãn bên trái, số bên phải; chỉ màu đỏ khi phải xử lý
+  .adm-ui .adm-kpi-row, .adm-ui .gp-sum { display: block !important; padding: 0 !important; background: var(--card) !important; border: 1px solid var(--line) !important; border-radius: 8px !important; overflow: hidden; }
+  .adm-ui .adm-kpi-row .ov-tile, .adm-ui .gp-sum > div { display: flex !important; flex-direction: row !important; align-items: baseline !important; justify-content: space-between !important; gap: 12px !important; width: 100% !important; box-sizing: border-box; min-height: 44px; padding: 8px 12px !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; text-align: left !important; }
+  .adm-ui .adm-kpi-row .ov-tile + .ov-tile, .adm-ui .gp-sum > div + div { border-top: 1px solid var(--line-soft) !important; }
+  .adm-ui .adm-kpi-row .ov-tile-l, .adm-ui .gp-sum > div > span { flex: 1 1 auto !important; min-width: 0; max-width: none !important; overflow: visible !important; text-overflow: clip !important; white-space: normal !important; font-size: 13px !important; line-height: 18px !important; font-weight: 400 !important; color: var(--ink) !important; text-align: left !important; }
+  .adm-ui .adm-kpi-row .ov-tile-v, .adm-ui .gp-sum > div > b { flex: none !important; min-height: 0 !important; margin: 0 !important; font-size: 14px !important; line-height: 20px !important; font-weight: 600 !important; font-variant-numeric: tabular-nums; white-space: nowrap !important; color: var(--ink) !important; order: 2; text-align: right; }
+  .adm-ui .adm-kpi-row .ov-tile-n { display: none !important; }
+  .adm-ui .adm-kpi-row .ov-tile.bad .ov-tile-v { color: var(--danger) !important; }
+  .adm-ui .adm-kpi-row .ov-tile.on { background: var(--brand-soft) !important; }
+  .adm-ui .adm-kpi-row .adm-minor { display: flex !important; }
+}
+
+// ---- Thanh bên theo bốn chặng: nhãn nhóm mảnh, không thu gọn được ----
+.sb-group-name.flat { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 12px; padding: 8px 10px 4px; color: var(--muted); }
+// Tổng quan: bỏ bốn ô lối tắt to dưới ô hỏi AI (mọi cỡ màn hình)
+.adm-flow .ov-quick .ov-upload, .adm-ceo.ov .ov-quick .ov-upload { display: none; }
+
+// ---- Công cụ khác theo khối ----
+.bt-hub-r { flex-wrap: nowrap; }
+.bt-hint { flex: none; max-width: 50%; font-size: 12px; line-height: 16px; color: var(--muted); text-align: right; }
+@media (max-width: 600px) {
+  .bt-hub-r { flex-wrap: wrap; row-gap: 0; }
+  .bt-hub-r .bt-l { flex: 1 1 100%; }
+  .bt-hub-r .bt-hint { flex: 1 1 100%; max-width: none; text-align: left; }
+  .bt-hub-r { position: relative; }
+  .bt-hub-r .sb-bdg { position: absolute; right: 12px; top: 12px; }
+}
+.hub-flow .hub-search { margin: 0; width: 100%; max-width: none; }
+
+// ---- Nút "⋯" cuối dòng bảng quản trị (components/admin/RowMenu) ----
+.rm-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink-2); cursor: pointer; }
+.rm-btn:hover { background: var(--brand-tint); }
+.rm-btn:active { background: var(--brand-soft); }
+.rm-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.rm-empty { visibility: hidden; cursor: default; }
+.rm-pop { position: fixed; z-index: 1000; min-width: 200px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(var(--shadow-rgb), .2); display: flex; flex-direction: column; }
+.rm-it { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.rm-it:hover:not(:disabled) { background: var(--brand-tint); }
+.rm-it.is-bad { color: var(--danger); }
+.rm-it:disabled { opacity: .5; cursor: default; }
+// Cột thao tác: độ rộng cố định, căn phải
+.u-actcell { width: 64px; text-align: right !important; white-space: nowrap; }
+.adm-pg .tbl td.u-actcell { padding-right: 12px; }
+@media (max-width: 600px) { .rm-btn { width: 44px; height: 44px; } }
+// Thẻ người dùng trên điện thoại: nút "⋯" ghim bên phải, không làm dòng tên xuống dòng; mọi thẻ cao đều nhau
+@media (max-width: 767px) {
+  .adm-cards .adm-card-top { position: relative; min-height: 44px; padding-right: 52px; align-items: center; }
+  .adm-cards .adm-card-top > .ml-auto { position: absolute; right: 0; top: 0; }
+  .adm-cards .adm-card-top { flex-wrap: nowrap; }
+  .adm-cards .adm-card-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm-cards .adm-card-top .pill, .adm-cards .adm-card-top [class*='pill'] { flex: none; }
+  .adm-cards .adm-card-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+// ---- Đóng góp tài liệu nhanh (4 nút tải lên, cùng component với trang chủ người dùng): trung tính, cùng phong cách khối ----
+.bt-up .bt-sec { margin: 0 0 8px; }
+.bt-up .up-big.mini { max-width: none; margin: 0; gap: 8px; }
+.bt-up .up-big-btn { border-radius: 8px; box-shadow: none; background: var(--card); border: 1px solid var(--line); color: var(--ink); min-height: 88px; }
+.bt-up .up-big-btn::after { display: none; }
+.bt-up .up-big-ico { background: none; color: var(--ink-2); width: 32px; height: 32px; }
+.bt-up .up-big-ico svg { width: 24px; height: 24px; }
+.bt-up .up-big-t b { font-size: 13px; font-weight: 600; }
+.bt-up .up-big-btn:hover { background: var(--brand-tint); }
+.bt-up .up-big-btn:active { background: var(--brand-soft); }
+@media (max-width: 767px) { .bt-up .up-big.mini { gap: 8px; } .bt-up .up-big-btn { min-height: 80px; padding: 12px 8px; } }
+// Thẻ người dùng trên điện thoại: giữ một dòng tên (đủ độ ưu tiên để thắng kiểu cũ)
+@media (max-width: 767px) {
+  .adm-pg .adm-cards .adm-card .adm-card-top { flex-wrap: nowrap !important; }
+  .adm-pg .adm-cards .adm-card .adm-card-top > :not(b):not(.ml-auto) { flex: none; }
+}
+
+// Điện thoại: 4 nút tải lên ở Tổng quan Admin nhỏ nhẹ hơn vài px (vẫn kiểu to: icon trên, chữ dưới)
+@media (max-width: 600px) {
+  .bt-up .up-big.mini .up-big-btn { min-height: 84px; height: 84px; padding: 8px 8px; gap: 6px; }
+  .bt-up .up-big.mini .up-big-ico { width: 28px; height: 28px; }
+  .bt-up .up-big.mini .up-big-ico svg { width: 22px; height: 22px; }
+  .bt-up .up-big.mini .up-big-t b { font-size: 12px; line-height: 16px; }
+}

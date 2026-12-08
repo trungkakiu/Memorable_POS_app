@@ -1,7 +1,7 @@
 // Sơ đồ luồng của quy trình: làn bơi SVG tự vẽ (máy tính) và luồng dọc một cột (điện thoại). Không dùng thư viện vẽ.
 import { ArrowDown, CornerDownLeft } from 'lucide-react'
 import clsx from 'clsx'
-import { branchLabel, flowLayout, roleColor, roleName, targetText, useNarrow } from './sopModel'
+import { branchLabel, flowLayout, targetText, useNarrow, whoColor, whoName } from './sopModel'
 import type { FlowNode, SopDetail } from './sopModel'
 
 const LABEL_W = 118
@@ -71,8 +71,8 @@ export default function SopFlow({ detail, selected, onSelect }: { detail: SopDet
         </defs>
         {L.lanes.map((l, i) => (
           <g key={l.key + i}>
-            <rect x={0} y={i * LANE_H} width={W} height={LANE_H} fill={i % 2 ? 'rgba(120,100,160,.045)' : 'transparent'} />
-            <line x1={0} x2={W} y1={(i + 1) * LANE_H} y2={(i + 1) * LANE_H} stroke="#e6e0f2" />
+            <rect x={0} y={i * LANE_H} width={W} height={LANE_H} fill={i % 2 ? 'rgba(87, 117, 96,.045)' : 'transparent'} />
+            <line x1={0} x2={W} y1={(i + 1) * LANE_H} y2={(i + 1) * LANE_H} stroke="var(--line)" />
             <rect x={0} y={i * LANE_H} width={6} height={LANE_H} fill={l.color} />
             <foreignObject x={12} y={i * LANE_H} width={LABEL_W - 18} height={LANE_H}>
               <div className="sop-lane-name" style={{ color: l.color }}>{l.name}</div>
@@ -91,7 +91,7 @@ export default function SopFlow({ detail, selected, onSelect }: { detail: SopDet
         })}
         {L.nodes.map((n) => {
           const p = pos(n)
-          const color = n.kind === 'branch' ? '#d97706' : n.kind === 'end' ? '#12803f' : n.lane >= 0 ? L.lanes[n.lane].color : '#6422c8'
+          const color = n.kind === 'branch' ? '#d97706' : n.kind === 'end' ? '#12803f' : n.lane >= 0 ? L.lanes[n.lane].color : '#1f5130'
           const click = n.step && onSelect ? () => onSelect(n.step!) : undefined
           const common = { onClick: click, style: { cursor: click ? 'pointer' : 'default' } as React.CSSProperties, tabIndex: click ? 0 : undefined, onKeyDown: click ? (ev: React.KeyboardEvent) => { if (ev.key === 'Enter') click() } : undefined }
           if (n.kind === 'check') {
@@ -126,11 +126,11 @@ function SopFlowVertical({ detail, selected, onSelect }: { detail: SopDetail; se
   return (
     <div className="sop-vflow">
       {detail.steps.map((s, i) => {
-        const no = i + 1; const color = roleColor(detail, s.role)
+        const no = i + 1; const color = whoColor(s)
         return (
           <div key={no} className="sop-vstep">
             <button type="button" className={clsx('sop-vbox', selected === no && 'on')} style={{ borderColor: color }} onClick={() => onSelect?.(no)}>
-              <span className="sop-vrole" style={{ background: color }}>{roleName(detail, s.role)}</span>
+              <span className="sop-vrole" style={{ background: color }}>{whoName(s)}</span>
               <span className="sop-vtitle"><b style={{ background: color }}>{no}</b>{s.title || `Bước ${no}`}</span>
               {s.minutes ? <small>{s.minutes} phút</small> : null}
             </button>

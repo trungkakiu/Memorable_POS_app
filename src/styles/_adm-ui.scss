@@ -1,0 +1,586 @@
+// Quy chuẩn giao diện quản trị (Admin, Giám đốc). Xem docs/QUY-CHUAN-GIAO-DIEN-QUAN-TRI.md.
+// Chỉ có hiệu lực dưới lớp gốc .adm-ui (gắn vào khung trang quản trị); trang người đọc/công nhân không có lớp này nên không đổi.
+// Cỡ ở đây là trước khi phóng to: từ 1280px html.ui-admin nhân thêm $zoom (_admin-scale.scss).
+@use "tokens" as *;
+
+// ---- Tokens ----
+// Thang chữ 6 cỡ
+$adm-fs-cap: 12px;   // chú thích, nhãn nhỏ, thời gian, đơn vị
+$adm-fs-sm: 12px;    // nội dung phụ, bảng, danh sách, nút, nhãn trạng thái
+$adm-fs-md: 13px;    // nội dung chính, tiêu đề khối
+$adm-fs-lg: 14px;    // số nhấn mạnh trong danh sách, giá trị phụ
+$adm-fs-xl: 16px;    // tiêu đề trang
+$adm-fs-kpi: 20px;   // số KPI
+// Độ đậm: 400 nội dung, 500 nhãn/liên kết/nút, 600 tiêu đề và số
+$adm-r-card: 6px;
+$adm-r-ctl: 4px;
+// Màu trung tính (đậm hơn bản cũ để khối nổi lên khỏi nền)
+$adm-bg: var(--adm-page-bg);
+$adm-card: var(--card);
+$adm-line: var(--bd-ced3dc);       // viền khối
+$adm-line-row: var(--bd-e1e4ea);   // đường kẻ giữa dòng
+$adm-head-bg: var(--bg-f7f8fa);    // nền thanh tiêu đề khối
+$adm-ink: var(--ink);
+$adm-ink-2: var(--ink-2);
+$adm-muted: var(--muted);
+$adm-gap: 12px;
+$adm-pad: 12px;
+$adm-row: 34px;
+
+.adm-ui {
+  --adm-bg: #{$adm-bg}; --adm-line: #{$adm-line}; --adm-line-row: #{$adm-line-row};
+  --adm-fs-cap: #{$adm-fs-cap}; --adm-fs-sm: #{$adm-fs-sm}; --adm-fs-md: #{$adm-fs-md}; --adm-fs-lg: #{$adm-fs-lg}; --adm-fs-xl: #{$adm-fs-xl}; --adm-fs-kpi: #{$adm-fs-kpi};
+  --adm-r-card: #{$adm-r-card}; --adm-r-ctl: #{$adm-r-ctl}; --adm-gap: #{$adm-gap}; --adm-pad: #{$adm-pad};
+  font-size: $adm-fs-md; line-height: 18px; color: $adm-ink;
+  gap: $adm-gap;
+  font-variant-numeric: tabular-nums;
+
+  // ---------- Chữ: gom về thang 6 cỡ, độ đậm 400/500/600 ----------
+  b, strong, h1, h2, h3, h4 { font-weight: 600; }
+  .font-bold, .font-extrabold, .font-semibold { font-weight: 600; }
+  .text-xs { font-size: $adm-fs-cap; line-height: 14px; }
+  .text-sm { font-size: $adm-fs-sm; line-height: 16px; }
+  [class*="text-[26px]"] { font-size: $adm-fs-kpi; line-height: 26px; }
+  .text-muted { color: $adm-muted; }
+  .ph-title { font-size: $adm-fs-xl; line-height: 24px; font-weight: 600; letter-spacing: 0; }
+  .ph-desc { font-size: $adm-fs-sm; line-height: 16px; }
+  .hm-h { font-size: $adm-fs-md; line-height: 18px; font-weight: 600; }
+
+  // ---------- Khối: viền 1px rõ, bo 6px, gần như không bóng ----------
+  .ov-card, .ov-todo, .ov-mine .dv-mine, .hb-ongoing, .hb-research, .ceo-dec, .fx-alerts, .fx-card, .fx-go, .fx-rel, .ov-extra-t,
+  .ov-tile, .ov-ask, .up-row-btn, .card, .hm-none, .ov-side > .hm-sec, .dv-mine-list, .ov-error {
+    border-color: $adm-line; border-radius: $adm-r-card; box-shadow: none; background: $adm-card;
+  }
+  .hm-todo { border-radius: 0; }
+  .hm-sys-tile, .hb-cell { border-radius: $adm-r-ctl; }
+
+  // Khối hai phần: thanh tiêu đề có nền và đường phân cách rõ, thân dưới
+  .ov-card, .ov-todo, .ov-mine .dv-mine, .hb-ongoing, .hb-research { padding: 0; gap: 0; overflow: hidden; }
+  .ov-card > :not(.ov-card-h), .hb-ongoing > :not(.ov-card-h):not(.hm-h), .hb-research > :not(.ov-card-h):not(.hm-h) { margin-left: $adm-pad; margin-right: $adm-pad; }
+  .ov-card > :not(.ov-card-h):nth-child(2), .ov-card > .ov-card-h + * { margin-top: $adm-pad; }
+  .ov-card > :last-child:not(.ov-card-h) { margin-bottom: $adm-pad; }
+  .ov-card > * + :not(.ov-card-h) { margin-top: 12px; }
+  .ov-card-h { min-height: 32px; padding: 4px $adm-pad; background: $adm-head-bg; border-bottom: 1px solid $adm-line;
+    h2 { font-size: $adm-fs-md; line-height: 18px; font-weight: 600; } }
+  .ov-todo > .hm-h, .ov-mine .dv-mine-h, .hb-ongoing > .hm-h, .hb-research > .hm-h { margin: 0; padding: 4px $adm-pad; min-height: 32px; background: $adm-head-bg; border-bottom: 1px solid $adm-line; font-size: $adm-fs-md; line-height: 18px; font-weight: 600; }
+  .ov-todo .hm-todo, .ov-todo .hm-none { margin: 0; border: 0; }
+  .ov-todo .hm-todo { border-bottom: 0; }
+  .ov-todo > .sys-line { padding: 8px $adm-pad; border-top: 1px solid $adm-line-row; }
+  .ov-todo > .hm-none { min-height: $adm-row; padding: 0 $adm-pad; }
+  .ov-todo > p.sys-line { margin: 0; }
+  .ov-mine .dv-mine { padding: 0; }
+  .ov-mine .dv-mine > :not(.dv-mine-h) { margin-left: $adm-pad; margin-right: $adm-pad; }
+  .ov-mine .dv-mine > .dv-mine-h + * { margin-top: 12px; }
+  .ov-mine .dv-mine > :last-child { margin-bottom: $adm-pad; }
+  .ov-mine .dv-mine-h { font-size: $adm-fs-md; margin: 0; }
+  .ov-mine .dv-mine-list { border-radius: $adm-r-ctl; border-color: $adm-line-row; }
+  .hb-ongoing > :not(.ov-card-h):not(.hm-h):last-child, .hb-research > :not(.ov-card-h):not(.hm-h):last-child { margin-bottom: $adm-pad; }
+  .hb-ongoing > .hm-h + *, .hb-research > .hm-h + * { margin-top: 12px; }
+
+  // ---------- Hàng danh sách: kẻ rõ, 40px ----------
+  .hm-todo li + li, .ov-rows li + li, .hb-list li, .hb-q li, .ceo-rows > li + li, .ov-recent li, .dv-mine-row, .fx-alerts li, .fx-list > li { border-color: $adm-line-row; }
+  .hm-todo a { min-height: $adm-row; padding: 4px $adm-pad; font-size: $adm-fs-md; gap: 12px; }
+  .hm-todo-l { font-weight: 500; }
+  .hm-todo-v { font-size: $adm-fs-lg; font-weight: 600; }
+  .hm-todo-n, .hb-m, .hb-q em, .hb-q small { font-size: $adm-fs-cap; font-weight: 400; }
+  .hm-todo a.bad .hm-todo-ic, .hm-todo a.bad .hm-todo-v { color: $danger; }
+  // Hàng khẩn: dải màu bên trái thay vì tô cả khối
+  .hm-todo a:not(.bad) .hm-todo-v { color: $adm-ink; }
+  .ov-rows a, .ov-gaps a { min-height: 30px; }
+  .ov-rows { font-size: $adm-fs-sm; b { font-weight: 600; } span { font-weight: 500; } em { font-size: $adm-fs-cap; } }
+  .ov-gaps { font-size: $adm-fs-sm; span { font-weight: 500; } b { font-size: $adm-fs-cap; font-weight: 500; } }
+  .ov-recent { font-size: $adm-fs-sm; line-height: 16px; li { min-height: $adm-row; } time { font-size: $adm-fs-cap; } }
+  .ov-recent-t b, .ov-recent-t em { font-weight: 600; }
+  .ov-space { font-size: $adm-fs-sm; line-height: 16px; }
+  .ov-space-n { font-weight: 500; }
+  .ov-mini b { font-weight: 600; }
+  .ceo-rows { font-size: $adm-fs-sm; > li { min-height: $adm-row; } }
+  .ceo-grow2 small, .ceo-sub { font-size: $adm-fs-cap; line-height: 14px; }
+  .ceo-grow2 b { font-weight: 600; }
+
+  // ---------- Thẻ số KPI: một cỡ, không quá to ----------
+  .ov-tiles, .ceo-tiles { gap: $adm-gap; }
+  .ov-tile { padding: 8px $adm-pad; gap: 2px; }
+  .ov-tile:hover, .hb-cell:is(a):hover { border-color: #b4d7bf; background: $adm-card; }
+  .ov-tile-l { font-size: $adm-fs-sm; line-height: 16px; font-weight: 500; color: $adm-muted; }
+  .ov-tile-v, .ceo-tile .ov-tile-v { min-height: 26px; font-size: $adm-fs-kpi; line-height: 26px; font-weight: 600; letter-spacing: 0; margin-top: 0; }
+  .ceo-tile .ov-tile-top, .ov-tile-top { min-height: 20px; }
+  .ceo-tile-num small, .ov-tile-v small { font-size: $adm-fs-md; font-weight: 500; line-height: 18px; }
+  .ov-tile-n { font-size: $adm-fs-cap; line-height: 14px; font-weight: 400; }
+  .ov-tile-ic { width: 24px; height: 24px; border-radius: $adm-r-ctl; background: transparent; color: $adm-muted; }
+  .ov-tile-ic svg { width: 16px; height: 16px; }
+  // Trạng thái chỉ bằng màu chữ của số: đỏ nguy cấp, cam cảnh báo; không dải viền, không nền
+  .ov-tile.bad .ov-tile-v, .ov-tile.bad .ov-tile-n { color: $danger; }
+  .ov-tile.warn .ov-tile-v, .ov-tile.warn .ov-tile-n { color: var(--fg-b45309); }
+  .ov-total, .ov-link, .ov-card-a { font-size: $adm-fs-sm; font-weight: 500; }
+  .hb-cells { gap: 12px; }
+  .hb-cell { padding: 8px 12px; border-color: $adm-line-row; background: $adm-head-bg; }
+  .hb-cell.warn { background: $adm-head-bg; border-color: $adm-line-row; .hb-cell-v { color: var(--fg-b45309); } }
+  .hb-cell-l { font-size: $adm-fs-cap; line-height: 14px; }
+  .hb-cell-v { font-size: $adm-fs-lg; line-height: 20px; font-weight: 600; }
+  .hb-cell-n { font-size: $adm-fs-cap; line-height: 14px; }
+  .ov-sum b { font-size: $adm-fs-lg; font-weight: 600; }
+
+  // ---------- Khối Cảnh báo: danh sách, dải màu bên trái ----------
+  .fx-alerts, .fx-alerts:has(li.bad) { border: 1px solid $adm-line; }
+  .fx-alerts { padding: 0; gap: 0; overflow: hidden;
+    li { padding: 0 $adm-pad; }
+    a { min-height: $adm-row; padding: 6px 0; font-size: $adm-fs-sm; line-height: 16px; }
+    li.bad a svg { color: $danger; }
+  }
+  .fx-alerts > .fx-t, .fx-alerts > h2, .fx-alerts > .hm-h { margin: 0; padding: 4px $adm-pad; min-height: 32px; background: $adm-head-bg; border-bottom: 1px solid $adm-line; font-size: $adm-fs-md; line-height: 18px; font-weight: 600; }
+  .fx-t { font-size: $adm-fs-md; font-weight: 500; }
+  .fx-n { font-size: $adm-fs-sm; font-weight: 500; }
+  .fx-head, .fx-go { min-height: $adm-row; padding: 4px 12px; }
+  .fx-grid { gap: $adm-gap; }
+  .fx { gap: $adm-gap; }
+  .fx-card.bad, .fx-card.warn { border-color: $adm-line; }
+  .fx-rel-b { min-height: $adm-row; padding: 4px 12px; }
+  .fx-rel-b b { font-size: $adm-fs-md; font-weight: 600; }
+  .fx-rel-b small { font-size: $adm-fs-cap; }
+  .fx-btn, .fx-more, .fx-link { font-size: $adm-fs-sm; font-weight: 500; border-radius: $adm-r-ctl; }
+  .fx-row, .fx-sum, .fx-none { font-size: $adm-fs-sm; }
+  .fx-hint, .fx-sub { font-size: $adm-fs-cap; }
+
+  // ---------- Thẻ tóm tắt An toàn (Tailwind + .card) ----------
+  a.card { border: 1px solid $adm-line !important; border-radius: $adm-r-card; box-shadow: none; padding: 8px $adm-pad !important; min-height: 48px;
+    &.\!border-red-300 { background: $adm-card !important; border-color: $adm-line !important; }
+    .pill { font-size: $adm-fs-cap; font-weight: 500; padding: 1px 8px; }
+    svg:first-child { width: 18px; height: 18px; }
+  }
+
+  // ---------- Nút, ô nhập, nhãn: bo 4px, bóng không, chữ 13/500 ----------
+  .btn { font-size: $adm-fs-sm; font-weight: 500; letter-spacing: 0; height: 28px; border-radius: $adm-r-ctl; padding: 0 12px; box-shadow: none; }
+  .btn:hover:not(:disabled) { box-shadow: none; filter: brightness(1.08); }
+  .btn.outline { border-color: $adm-line; box-shadow: none; }
+  .btn.sm { height: 24px; padding: 0 10px; }
+  .pill { font-size: $adm-fs-cap; font-weight: 500; letter-spacing: 0; padding: 2px 8px; border-radius: $adm-r-ctl; background: var(--bg-eceef2); color: $adm-ink-2; }
+  .pill.soft { background: var(--bg-edf5ef); color: $brand-fg; }
+  .pill.ok { background: var(--bg-e3f3ea); color: var(--fg-0b6b36); }
+  .pill.warn { background: var(--bg-fdf0d9); color: var(--fg-8a4a09); }
+  .pill.bad { background: var(--bg-fde8e6); color: var(--fg-a8201a); }
+  .pill.gray { background: var(--bg-eceef2); color: $adm-ink-2; }
+  .pill.sm { padding: 1px 6px; }
+  .ov-period { border-radius: $adm-r-ctl; background: var(--bg-e1e4ea);
+    button { min-height: 24px; font-size: $adm-fs-sm; font-weight: 500; border-radius: 3px; &.on { box-shadow: none; font-weight: 600; } } }
+  .ov-refresh { min-height: 28px; font-size: $adm-fs-sm; font-weight: 500; border-radius: $adm-r-ctl; border-color: $adm-line; box-shadow: none; }
+  .ov-ask { min-height: 34px; padding: 0 4px 0 10px; input { height: 28px; font-size: $adm-fs-md; } button { width: 26px; height: 26px; border-radius: $adm-r-ctl; } }
+  .hb-tag, .hb-late, .ceo-basis { font-size: $adm-fs-cap; font-weight: 500; border-radius: $adm-r-ctl; }
+  .ceo-tag { font-size: $adm-fs-cap; font-weight: 500; border-radius: $adm-r-ctl; padding: 1px 6px; }
+  .ceo-tag.big { font-size: $adm-fs-sm; line-height: 18px; }
+  .ov-av { width: 20px; height: 20px; font-size: $adm-fs-cap; font-weight: 600; }
+
+  // ---------- Nút tải lên / lối tắt: một hàng nút nhỏ ----------
+  .up-row { gap: 8px; }
+  .up-row-btn { min-height: 30px; padding: 0 10px; gap: 8px; box-shadow: none;
+    .up-row-ico { width: 20px; height: 20px; border-radius: $adm-r-ctl; background: transparent; svg { width: 16px; height: 16px; } }
+    .up-row-t { flex-direction: row; align-items: center; gap: 6px; }
+    .up-row-t b { font-size: $adm-fs-sm; line-height: 16px; font-weight: 500; }
+    .up-row-t small { font-size: $adm-fs-cap; line-height: 14px; }
+    &:hover, &.drop { box-shadow: none; border-color: var(--ac, #b4d7bf); background: $adm-card; }
+  }
+  .up-row-btn .up-soon { font-size: $adm-fs-cap; font-weight: 500; border-radius: $adm-r-ctl; padding: 0 6px; }
+
+  // ---------- Việc cần quyết (Giám đốc) ----------
+  .ceo-decisions { gap: $adm-gap; }
+  .ceo-dec { padding: 12px $adm-pad; gap: 6px; border-top-width: 1px; border-top-color: $adm-line;
+    &.high, &.medium, &.low { border-top-color: $adm-line; }
+    h3 { font-size: $adm-fs-md; line-height: 18px; font-weight: 600; }
+    p { font-size: $adm-fs-sm; line-height: 16px; }
+  }
+  .ceo-dec-lv { font-size: $adm-fs-cap; font-weight: 500; }
+  .ceo-alert { font-size: $adm-fs-sm; font-weight: 500; border-radius: $adm-r-ctl; }
+  .ceo-foot { font-size: $adm-fs-cap; }
+  .ceo-none, .hb-none, .ov-empty-line { font-size: $adm-fs-sm; line-height: 16px; }
+  .ceo-nodata { font-size: $adm-fs-sm; font-weight: 500; }
+
+  // Dòng tình trạng hệ thống
+  .sys-line { font-size: $adm-fs-sm; line-height: 16px; b { font-weight: 600; } }
+  .ov-warn-t { font-weight: 500; }
+
+  // ---------- Khối khác của Giám đốc ----------
+  .ceo-bar { height: 6px; border-radius: 3px; i { border-radius: 3px; } }
+  .ov-meter { height: 6px; border-radius: 3px; i { border-radius: 3px; } }
+  .ceo-ring-t b { font-weight: 600; }
+  .ceo-comp-n { font-size: $adm-fs-sm; font-weight: 600; }
+  .ceo-comp-v { font-size: $adm-fs-md; font-weight: 600; }
+  .ceo-spaces b { font-size: $adm-fs-md; font-weight: 600; }
+  .ceo-table { font-size: $adm-fs-sm; th { font-size: $adm-fs-cap; font-weight: 600; background: $adm-head-bg; border-bottom-color: $adm-line; } td { border-bottom-color: $adm-line-row; } }
+  .ceo-heat { font-size: $adm-fs-sm; font-weight: 600; border-radius: $adm-r-ctl; }
+  .dp-row { font-size: $adm-fs-sm; border-radius: $adm-r-ctl; }
+  .dp-head { font-size: $adm-fs-cap; font-weight: 600; }
+  .dp-lv { font-size: $adm-fs-cap; font-weight: 500; border-radius: $adm-r-ctl; }
+  .dp-why, .sp-note, .hs-explain { font-size: $adm-fs-cap; line-height: 14px; }
+  .ceo-chg-v b { font-size: $adm-fs-md; font-weight: 600; }
+  .ceo-chg { font-size: $adm-fs-sm; font-weight: 600; }
+  .ov-tick, .ov-tip, .ov-legend, .ov-table, .ov-budget-t, .ov-sum, .ov-more, .ov-budget-none { font-size: $adm-fs-sm; }
+  .ov-tick, .ov-peak { font-size: $adm-fs-cap; }
+  .ov-legend b, .ov-budget-t b, .ov-tip-r b { font-weight: 600; }
+  .ov-table th { font-weight: 600; }
+  .ov-extra-t { min-height: $adm-row; padding: 4px 12px; b { font-size: $adm-fs-md; font-weight: 600; } small { font-size: $adm-fs-cap; } }
+  .ov-extra, .ov-extra-b { gap: $adm-gap; }
+  .ov-body, .ov-act, .ov-pair, .hb-pair, .ov-charts, .ceo-2col { gap: $adm-gap; }
+  .ov-empty { border-radius: $adm-r-ctl; background: $adm-head-bg; font-size: $adm-fs-sm; }
+  .ov-seg span { border-radius: 2px; }
+  .ov-chart-skel { border-radius: $adm-r-ctl; }
+  .more-menu, .ov-tip { border-radius: $adm-r-card; }
+  .hb-t { font-size: $adm-fs-sm; font-weight: 500; }
+  .hb-col-h h3 { font-size: $adm-fs-sm; font-weight: 600; }
+  .hb-q { a { font-size: $adm-fs-sm; } }
+  .ov-error { font-size: $adm-fs-sm; font-weight: 500; }
+
+
+  // Phần còn lại: gom nốt các cỡ/độ đậm lẻ về thang chuẩn
+  .dv-mine-warn, .dv-state, .dv-mine-hint, .dp-why, .sw-sec small, .sw-t small, .dp-n small, .dp-c small, .ceo-spaces-d, small { font-size: $adm-fs-cap; line-height: 14px; font-weight: 400; }
+  .dv-mine-all, .dv-mine-hint { font-weight: 500; }
+  .dv-mine-t { font-weight: 500; font-size: $adm-fs-sm; }
+  .dv-mine-row > button, .dv-mine-list > button { font-size: $adm-fs-sm; }
+  .dp-n b, .sw-t b, .sw-weak b, .sw-sec h3, .dp-more { font-weight: 600; }
+  .ov-budget-t em, .ov-sum .bad { font-weight: 600; }
+  .ov-gaps { margin-top: 0; margin-bottom: 0; li + li { border-top: 1px solid $adm-line-row; } a { padding: 0; border-radius: 0; &:hover { background: none; } } }
+  .ov-card > .ov-gaps, .ov-card > .ov-spaces { margin-left: $adm-pad; margin-right: $adm-pad; }
+
+  // Điện thoại: vùng bấm >= 44px, khối giữ khoảng cách
+  @media (max-width: 640px) {
+    .hm-todo a, .fx-head, .fx-go, .fx-rel-b, .ov-extra-t, .fx-alerts a, .ceo-rows > li { min-height: 44px; }
+    .ov-ask { min-height: 44px; button { width: 36px; height: 36px; } }
+    .ph-title { font-size: $adm-fs-xl; line-height: 24px; }
+    .up-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .up-row-btn { min-height: 44px; flex-direction: row; justify-content: flex-start; text-align: left; padding: 0 10px; }
+    .btn { height: 36px; }
+    .ov-period button { min-height: 36px; }
+    .ov-tile { min-height: 64px; }
+  }
+}
+
+// Nền trang xám nhạt để khối trắng nổi lên; chỉ khi trang có khung .adm-ui
+.app-main:has(.adm-ui) { background: $adm-bg; }
+
+// ===================================================================== Bố cục v2
+.adm-ui {
+  // Hàng KPI đầu trang Admin: 6 ô; hẹp thì 2 cột
+  .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr));
+    @container (min-width: 520px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    @container (min-width: 820px) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    > :last-child:nth-child(odd) { grid-column: auto; }
+    .ov-tile-l { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  .ceo-tile { padding: 8px $adm-pad; gap: 2px; }
+  .ceo-tile .ov-tile-v { margin-top: 0; }
+  .ov-tile-n { min-height: 0; }
+
+  // Hai cột cao bằng nhau
+  .ov-act { align-items: stretch;
+    @container (min-width: 900px) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+    > .ov-mine { display: flex; flex-direction: column; }
+    > .ov-mine .dv-mine { flex: 1; }
+    > .ov-col > .ov-mine:empty { display: none; }
+  }
+  .ov-col { display: flex; flex-direction: column; gap: $adm-gap; min-width: 0; }
+  .ov-col > .ov-todo, .ov-col > .fx { flex: none; }
+  .ov-act > .dp-card { min-width: 0; }
+  .fx > .hm-h { padding: 0; min-height: 0; background: none; border: 0; }
+  .fx-grid { @container (min-width: 900px) { grid-template-columns: minmax(0, 1fr); } }
+  .fx-one { margin-top: -4px; }
+  .fx-one li { border-top: 0; }
+
+  // Khối Chi phí AI chi tiết của Giám đốc: thanh tiêu đề bấm để mở
+  .cc-toggle { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; gap: 12px;
+    .cc-t { font-size: $adm-fs-md; font-weight: 600; flex: 1; min-width: 0; }
+    .cc-s { font-size: $adm-fs-sm; color: $adm-muted; }
+  }
+  .ceo-cost.ov-card { gap: 0; }
+  .ceo-cost .cc-toggle[aria-expanded="false"] { border-bottom: 0; }
+  .ceo-cost .cc-body { padding: $adm-pad; margin: 0; }
+}
+
+// Trang Giám đốc: cột trái hẹp (Cần chú ý), cột phải rộng (Phòng nào chậm); hai khối cao bằng nhau
+.hm.ov.ceo.adm-ui .ov-act { @container (min-width: 900px) { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+.hm.ov.ceo.adm-ui .ov-col > .ov-todo { flex: 1; }
+.adm-ui .dp-card .dp-head, .adm-ui .dp-card .dp-row { gap: 4px 10px; padding-top: 6px; padding-bottom: 6px; }
+
+// Ô KPI: nội dung căn giữa ngang, nhãn 1 dòng, tối đa 1 dòng phụ ngắn, các ô cùng hàng cao bằng nhau (không biểu tượng)
+.adm-ui .ov-tile { align-items: center; justify-content: flex-start; padding-top: 10px; text-align: center;
+  .ov-tile-top { width: 100%; justify-content: center; min-height: 0; }
+  .ov-tile-ic { display: none; }
+  .ov-tile-l { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ov-tile-v, .ceo-tile-num { justify-content: center; }
+  .ov-tile-n { width: 100%; }
+  .ov-delta { justify-content: center; }
+}
+.adm-ui .ov-kpis .ov-tile, .adm-ui .ceo-tiles .ov-tile { min-height: 76px; }
+
+// ===================================================================== Màu trạng thái "tốt" (tách khỏi màu nhấn trà xanh)
+// Xanh teal, hơi ngả lam; luôn đi kèm mũi tên ▲ hoặc chữ để không phụ thuộc màu.
+.adm-ui { --adm-good: #0f766e; --adm-good-bg: #e0f2f1; }
+
+// ===================================================================== v2: không chữ trôi nổi, bớt chữ chi tiết
+// Khối có thanh tiêu đề: thêm class `adm-sec` vào <section>; tiêu đề (h2/.hm-h/.hub-h) thành thanh tiêu đề, phần còn lại là thân.
+.adm-ui .adm-sec.adm-sec { background: $adm-card; border: 1px solid $adm-line; border-radius: $adm-r-card; box-shadow: none; overflow: hidden; display: flex; flex-direction: column; gap: $adm-gap; padding: 0;
+  > :is(h2, .hm-h, .hub-h) { margin: 0; padding: 4px $adm-pad; min-height: 32px; display: flex; align-items: center; gap: 8px; background: $adm-head-bg; border-bottom: 1px solid $adm-line; font-size: $adm-fs-md; line-height: 18px; font-weight: 600; color: $adm-ink; }
+  > :not(:is(h2, .hm-h, .hub-h)) { margin-left: $adm-pad; margin-right: $adm-pad; }
+  > :last-child { margin-bottom: $adm-pad; }
+  .hub-about { display: none; }
+  &.fx { gap: 0;
+    > .fx-grid { margin: 0; gap: 0; }
+    .fx-grid > * { border: 0; border-radius: 0; border-top: 1px solid $adm-line-row; }
+    .fx-grid > :first-child { border-top: 0; }
+    > :last-child { margin-bottom: 0; } }
+  &.hm-sec > .ceo-decisions, &.hm-sec > .ceo-none { margin-top: 0; }
+}
+// Thanh tiêu đề đứng một mình (khối con nhúng trong tab): chữ nằm trong thanh, mô tả vào title
+.adm-ui .adm-bar { background: $adm-head-bg; border: 1px solid $adm-line; border-radius: $adm-r-card; min-height: 36px; padding: 4px $adm-pad !important;
+  .font-extrabold { font-size: $adm-fs-md; line-height: 18px; font-weight: 600; }
+  .adm-bar-sub { display: none; } }
+// Mô tả dưới tiêu đề trang: bỏ (chi tiết vào tooltip/ trang con)
+.adm-ui .ph-desc { display: none; }
+.adm-ui.adm-ceo .ceo-q:not(:has(a)) { display: none; }
+// Thanh bên không hoạt họa độ rộng để mọi trang quản trị có cùng độ rộng ngay khi mở
+html.adm-skin .sidebar { transition: none; }
+
+// ===================================================================== v3: (i) thay mô tả ẩn, thanh tiêu đề thống nhất, khối An toàn
+.adm-only { display: none; }
+.ph-trow { display: contents; }
+.adm-ui {
+  // Tiêu đề trang + (i) cùng một hàng
+  .ph-trow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .ph-trow > :is(h1, h2) { min-width: 0; }
+  // (i) dùng lại HelpTip: bấm để mở, bấm ra ngoài hoặc Esc để đóng
+  .st-tip { position: relative; display: inline-flex; flex: none; font-size: $adm-fs-sm; font-weight: 400; vertical-align: middle; }
+  .st-more { width: 20px; height: 20px; color: $adm-muted; &:hover, &[aria-expanded="true"] { color: var(--ac-dark, var(--fg-1f5130)); background: var(--ac-soft, var(--bg-eaf2ec)); } }
+  .st-pop { position: absolute; z-index: 40; left: -6px; top: calc(100% + 4px); display: flex; flex-direction: column; gap: 6px; width: 300px; max-width: calc(100vw - 48px); padding: 8px 12px; background: var(--card); border: 1px solid $adm-line; border-radius: $adm-r-card; box-shadow: 0 4px 12px rgba(28, 32, 48, .14); font-size: $adm-fs-sm; line-height: 16px; font-weight: 400; color: $adm-ink; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  // Khối có nhãn bấm (i) trong thanh tiêu đề: không cắt bong bóng
+  .adm-sec.adm-sec, .ov-card { overflow: visible; }
+  .adm-sec.adm-sec > :is(h2, .hm-h, .hub-h) { border-radius: 5px 5px 0 0; }
+  .ov-card > .ov-card-h:first-child { border-radius: 5px 5px 0 0; }
+  .adm-sec > h2 .adm-h-end { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+  .adm-sec > h2 .st-tip + .adm-h-end, .adm-sec > h2 .adm-h-end + .st-tip { margin-left: 0; }
+
+  // Thông báo gọn một dòng trong khối (không hộp màu)
+  .adm-note { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 10px; background: $adm-head-bg; border: 1px solid $adm-line-row; border-radius: $adm-r-ctl; font-size: $adm-fs-sm; line-height: 16px; color: $adm-ink-2;
+    svg { flex: none; color: var(--fg-b45309); }
+    a { color: var(--ac-dark, var(--fg-1f5130)); font-weight: 500; text-decoration: underline; }
+    &.bad { background: var(--card); font-weight: 500; svg { color: $danger; } .adm-note-t { color: $danger; } }
+    &.col { flex-direction: column; align-items: stretch; gap: 4px; }
+    .adm-note-t { display: flex; align-items: center; gap: 8px; font-weight: 600; } }
+  .adm-cap { font-size: $adm-fs-cap; line-height: 14px; color: $adm-muted; &.bad { color: $danger; } }
+
+  // Hàng ô số liệu gọn: nhãn 11, số 13/600, dòng phụ 11
+  .adm-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: $adm-gap; align-items: stretch;
+    &.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    &.bk-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; } }
+  .adm-stat { display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; min-height: 56px; padding: 8px $adm-pad; background: $adm-head-bg; border: 1px solid $adm-line-row; border-radius: $adm-r-ctl; min-width: 0;
+    .adm-stat-l { font-size: $adm-fs-cap; line-height: 14px; color: $adm-muted; }
+    b { font-size: $adm-fs-lg; line-height: 20px; font-weight: 600; &.warn { color: var(--fg-b45309); } }
+    .adm-stat-s { font-size: $adm-fs-cap; line-height: 14px; color: $adm-muted; } }
+  .bk-go { align-self: center; height: 32px; min-width: 128px; justify-content: center; }
+  .adm-check { display: inline-flex; align-items: center; gap: 8px; font-size: $adm-fs-sm; align-self: flex-start; min-height: 28px; }
+  .adm-filters { display: flex; flex-direction: column; gap: $adm-gap; }
+  .adm-det { font-size: $adm-fs-sm; summary { cursor: pointer; font-weight: 500; min-height: 28px; display: list-item; list-style-position: inside; line-height: 28px; } }
+  .adm-det ul, .adm-det ol { font-size: $adm-fs-sm; }
+  @media (max-width: 640px) {
+    .adm-stats, .adm-stats.bk-stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .adm-stats.two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .bk-go { width: 100%; height: 44px; }
+    .adm-check { min-height: 44px; }
+    .adm-det summary { min-height: 44px; }
+    // (i) trên điện thoại: bong bóng rộng theo khung, vùng bấm 36px
+    .st-tip { position: static; }
+    .st-more { width: 24px; height: 24px; position: relative; &::after { content: ''; position: absolute; inset: -10px; } }
+    .st-pop { left: 12px; right: 12px; width: auto; max-width: none; top: calc(100% + 2px); }
+    .adm-sec > :is(h2, .hm-h, .hub-h), .ov-card-h, .ph-text, .ceo-head-t, .st-group > h3, .adm-bar { position: relative; }
+  }
+}
+
+// Chân trang/phân trang: nằm trong một khối viền thay vì chữ trơ trên nền xám
+.adm-ui .pager { margin-top: $adm-gap; padding: 4px $adm-pad; min-height: 40px; background: $adm-card; border: 1px solid $adm-line; border-radius: $adm-r-card; font-size: $adm-fs-sm; }
+.adm-ui .adm-sec .pager, .adm-ui .ov-card .pager { margin-top: 0; padding: 0; min-height: 0; background: none; border: 0; border-radius: 0; }
+.adm-ui .ceo-foot { margin: 0; padding: 6px $adm-pad; background: $adm-card; border: 1px solid $adm-line; border-radius: $adm-r-card; font-size: $adm-fs-cap; line-height: 14px; }
+.adm-ui select.select { line-height: 20px; }
+
+// v3: dòng "Agent đang làm gì" thành khối viền gọn; "Số liệu khác" thanh tiêu đề một dòng cao 32px
+.adm-ui .sys-line.hb-agent { padding: 6px $adm-pad; background: $adm-card; border: 1px solid $adm-line; border-radius: $adm-r-card; align-items: center; min-height: 32px;
+  b { font-size: $adm-fs-sm; font-weight: 600; } span { color: $adm-muted; } }
+.adm-ui .ov-extra-t { min-height: 32px; padding-top: 4px; padding-bottom: 4px; background: $adm-head-bg; border: 1px solid $adm-line; border-radius: $adm-r-card;
+  > span { flex-direction: row; align-items: baseline; gap: 8px; }
+  b { font-size: $adm-fs-md; font-weight: 600; } }
+.adm-ui .ov-extra-t .ov-extra-c { width: 16px; height: 16px; }
+.adm-ui .adm-bar { min-height: 32px; padding: 2px $adm-pad !important; .btn { height: 24px; } }
+.adm-ui .adm-meta-row { min-height: 32px; padding: 2px $adm-pad; background: $adm-card; border: 1px solid $adm-line; border-radius: $adm-r-card; }
+
+// ===================================================================== v4: token chung (nút, cắt chữ, đệm đáy)
+// --adm-btn-h: chiều cao nút ở đầu trang và trong khối; viền nút 1px cùng độ đậm với ô nhập
+.adm-ui { --adm-btn-h: 28px; padding-bottom: 56px;
+  .btn, .ov-refresh, .ph-actions .btn, .ph-actions a.btn { height: var(--adm-btn-h); min-height: var(--adm-btn-h); box-sizing: border-box; }
+  .btn.outline, .btn.ghost.bordered, .ov-refresh { border-width: 1px; }
+  .ov-period { border: 0; }
+  .btn svg { flex: none; }
+  .btn.sm { height: 24px; min-height: 24px; }
+  // Cắt chữ dùng chung: thêm class adm-trunc (kèm title chứa đủ chữ) để hiện "…" thay vì cắt cụt
+  .adm-trunc { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm-trunc-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-width: 0; }
+  // Nhãn trạng thái thường (không nguy cấp): trung tính, không đỏ. Đỏ chỉ dùng .pill.bad cho nguy cấp thật.
+  .pill.neutral { background: var(--bg-eceef2); color: var(--fg-3b4254); }
+  @media (max-width: 640px) { --adm-btn-h: 44px; padding-bottom: 64px; .btn, .btn.sm { height: auto; min-height: 44px; } .select, .input, select.select, input.input { min-height: 44px; } }
+}
+.adm-ui {
+  // Nhãn "Không có việc tồn đọng", "Chọn tất cả": cỡ chuẩn 13, màu tốt dùng tông trà
+  .hm-none, .hm-none * { font-size: $adm-fs-md !important; line-height: 18px; }
+  .hm-none.ok { color: var(--ac-dark, var(--fg-1f5130)); }
+  .dv-mine-all, .dv-mine-all * { font-size: $adm-fs-md !important; font-weight: 500; }
+  .dv-mine-all input, .dv-mine-ck input { width: 16px; height: 16px; }
+}
+// Gốc lỗi "viền nút phụ dày": lớp .outline của nút trùng tên tiện ích Tailwind `outline` (vẽ thêm viền 1px đậm). Tắt khi không focus.
+.adm-ui .btn.outline { outline-width: 0; outline-style: none; &:focus-visible { outline: 2px solid var(--ac, #2e6b3f); outline-offset: 1px; } }
+.adm-ui .fx-one a { align-items: center; min-height: $adm-row; }
+.adm-ui .fx-one li > a > span { line-height: 18px; }
+
+// ===================================================================== v6: quy tắc chung cho mọi trang quản trị (Admin + Giám đốc)
+// 1) Trạng thái rỗng là một khối gọn: icon nhỏ + 1 dòng, không chiếm màn, không kéo min-height. Dùng `.empty` (component Empty) hoặc `.adm-empty`.
+.adm-ui .empty, .adm-ui .adm-empty, .adm-ui .inc-empty, .adm-ui .ls-empty-line, .adm-ui .ceo-none, .adm-ui .ceo-empty, .adm-ui .ov-empty {
+  min-height: 0 !important; height: auto; padding: 12px $adm-pad !important; gap: 8px !important; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: center; text-align: center;
+  font-size: $adm-fs-sm; line-height: 16px;
+  svg { width: 18px !important; height: 18px !important; flex: none; stroke-width: 1.6; }
+  .t { font-size: $adm-fs-sm; font-weight: 500; margin: 0; } }
+// Trong khối đã có viền (panel, card, adm-sec, ov-card): rỗng không tự có viền/nền riêng (không ô lồng ô)
+.adm-ui :is(.panel, .card, .adm-sec, .ov-card, .td-sec, .tbl-wrap) .empty { background: transparent; border: 0; }
+.adm-ui .tbl-wrap .empty, .adm-ui .tbl .empty { padding: 16px $adm-pad !important; }
+
+// 2) Bề rộng trang chuẩn (thay `adm-thin` cũ). Gắn MỘT trong ba lớp vào phần tử gốc của trang:
+//    adm-w-table  trang bảng/danh sách: toàn bề rộng vùng nội dung (vùng nội dung tối đa 1680px, có lề)
+//    adm-w-dash   trang tổng quan: lưới toàn bề rộng (như bảng; dùng với .adm-kpi-grid và hai cột)
+//    adm-w-read   trang đọc/biểu mẫu/cài đặt: hẹp 960px, căn giữa
+html.adm-skin .main-wrap:has(> .adm-ui) { max-width: var(--adm-w-wide, 1680px); }
+.adm-ui .adm-w-table, .adm-ui .adm-w-dash { width: 100%; max-width: none !important; margin-inline: 0; }
+.adm-ui .adm-w-read { width: 100%; max-width: var(--adm-w-read, 960px) !important; margin-inline: auto !important; }
+// Gốc trang cũ tự đặt max-w-[..px] (nhiều kiểu 860-1200): trong khung quản trị đều về toàn bề rộng; trang đọc/biểu mẫu gắn adm-w-read
+.adm-ui.adm-pg > [class*="max-w-["]:not(.adm-w-read), .adm-ui.adm-pg > .ac-page:not(.adm-w-read) { max-width: none; }
+// Cặp khối cùng hàng không bị kéo giãn rỗng: gắn `adm-pair-start` (hoặc dùng sẵn trên .ov-bottom, .rp-pair, .td-grid, .ac-grid). Cân bằng bằng nội dung, không bằng chiều cao ép.
+.adm-ui .adm-pair-start { align-items: start !important; > * { height: auto !important; } }
+
+// 3) Lưới KPI luôn chẵn ở điện thoại: `adm-kpi-grid` (2 cột <= 640px, 3/4 cột rộng hơn). Ô lẻ cuối KHÔNG chiếm cả hàng;
+//    ô ít quan trọng gắn thêm `adm-minor` sẽ ẩn trên điện thoại khi nó là ô lẻ cuối (để lưới còn chẵn).
+.adm-ui .adm-kpi-grid { display: grid; grid-template-columns: repeat(var(--adm-kpi-cols, 4), minmax(0, 1fr)); gap: $adm-gap; > * { min-width: 0; } }
+.adm-ui .adm-kpi-grid.c3 { --adm-kpi-cols: 3; }
+.adm-ui .adm-kpi-grid.c5 { --adm-kpi-cols: 5; }
+.adm-ui .adm-kpi-grid.c6 { --adm-kpi-cols: 6; }
+@media (max-width: 640px) {
+  .adm-ui .adm-kpi-grid, .adm-ui .adm-kpi-grid.c3, .adm-ui .adm-kpi-grid.c5, .adm-ui .adm-kpi-grid.c6 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .adm-ui .adm-kpi-grid > .adm-minor:last-child:nth-child(odd) { display: none; }
+  // Ô lẻ cuối chiếm trọn hàng (chủ ý), không để trống nửa hàng
+  .adm-ui .adm-kpi-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+// 4) Không ô lồng ô: ô con trong khối đã có viền dùng nền phân vùng, không viền.
+.adm-ui :is(.adm-sec, .ov-card, .panel, .card, .td-sec) :is(.adm-stat, .hb-cell, .kv, .adm-note) { border-color: transparent; }
+.adm-ui .adm-sec .tbl-wrap, .adm-ui .ov-card .tbl-wrap, .adm-ui .panel .tbl-wrap { border: 0; border-top: 1px solid $adm-line-row; border-radius: 0; box-shadow: none; }
+
+// 5) Chữ dài (email, URL, mã): xuống dòng an toàn ở chỗ hợp lý, không gãy giữa từ khi còn chỗ
+.adm-ui .adm-wrap, .adm-ui .break-all, .adm-ui .break-words { word-break: normal; overflow-wrap: anywhere; min-width: 0; }
+
+// 6) Màu xu hướng, CHỈ tô chữ (không nền): tốt = teal ▲/▼, xấu = cam, nghiêm trọng = đỏ, trung tính = xám. Dùng với lib/trend.ts.
+.adm-ui .adm-tr { font-variant-numeric: tabular-nums; font-weight: 500; color: $adm-muted; background: none !important; border: 0 !important;
+  &.good { color: var(--adm-good, var(--fg-0f766e)); } &.warn { color: var(--fg-b45309); } &.bad { color: $danger; } &.flat { color: $adm-muted; } }
+
+// v6b: `.st-time-v.empty` (ô "Không tạm dừng" ở Cài đặt) trùng tên lớp với trạng thái rỗng: không nhận đệm/hướng của khối rỗng, chữ căn giữa dọc
+.adm-ui .st-time-v.empty { padding: 0 8px !important; min-height: 0 !important; gap: 0 !important; flex-direction: row; justify-content: flex-start; text-align: left; line-height: 1.2; font-size: 13px; align-items: center; }
+
+// v6b: tab nhiều mục xuống 2 hàng ở điện thoại (Giám đốc): các nút giãn đều hết hàng, không dồn trái chừa trống bên phải
+@media (max-width: 640px) {
+  .adm-ui.adm-ceo .page-tabs { flex-wrap: wrap; button { flex: 1 1 auto; justify-content: center; } }
+}
+
+// Ô hỏi và lối tắt lớn ở đầu trang Tổng quan Admin (QuickBar big). Cỡ trước khi phóng to: từ 1280px nhân 1.15 thành ~64px / ~72px.
+.adm-ui .ov-quick.big { gap: $adm-gap;
+  .ov-ask { min-height: 56px; padding: 0 8px 0 18px; gap: 12px; border-color: $adm-line; border-radius: $adm-r-card; background: $adm-card;
+    input { height: 52px; font-size: 15.5px; color: $adm-ink; }
+    button { width: 42px; height: 42px; border-radius: $adm-r-card; } }
+  .up-row { gap: $adm-gap; }
+  .up-row-btn { min-height: 62px; padding: 0 16px; gap: 12px; border-radius: $adm-r-card;
+    .up-row-ico { width: 28px; height: 28px; svg { width: 21px; height: 21px; } }
+    .up-row-t { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+    .up-row-t b { font-size: 14px; line-height: 20px; font-weight: 600; }
+    .up-row-t small { font-size: $adm-fs-cap; line-height: 16px; }
+    .up-soon { padding: 1px 8px; } }
+  @media (max-width: 640px) {
+    .ov-ask { min-height: 56px; padding: 0 8px 0 14px; input { height: 52px; font-size: 16px; } button { width: 44px; height: 44px; } }
+    // Nút tải lên to, rõ: 2 cột, cao >= 64px, biểu tượng 24px trong ô nền nhạt, chữ đậm 16px
+    .up-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .up-row-btn { min-height: 68px; padding: 0 12px; gap: 10px; flex-direction: row; justify-content: flex-start; text-align: left;
+      .up-row-ico { width: 40px; height: 40px; border-radius: 10px; background: $adm-head-bg; svg { width: 24px; height: 24px; } }
+      .up-row-t { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; }
+      .up-row-t b { font-size: 16px; line-height: 22px; font-weight: 700; }
+      .up-row-t small.up-soon { margin: 0; display: inline-block; font-size: 11px; line-height: 14px; padding: 0 6px; } }
+    .up-row-btn.soon { opacity: .6; }
+  }
+}
+
+
+// ===================================================================== Nền chung v7: trạng thái rỗng, hàng KPI, chọn khoảng thời gian
+// Trạng thái rỗng giàu thông tin (components/admin/AdmEmpty.tsx): đặt trong khối, cao vừa phải, không chiếm cả trang
+.adm-ui .adm-emp { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px $adm-pad; text-align: center; background: var(--card); border: 1px solid $adm-line; border-radius: $adm-r-card;
+  &.bare { background: transparent; border: 0; }
+  .adm-emp-ic { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: $adm-head-bg; color: $adm-muted; svg { width: 18px; height: 18px; stroke-width: 1.6; } }
+  .adm-emp-t { margin: 0; font-size: $adm-fs-lg; line-height: 20px; font-weight: 600; color: $adm-ink; }
+  .adm-emp-d { margin: 0; max-width: 520px; font-size: $adm-fs-sm; line-height: 16px; color: $adm-muted; }
+  .adm-emp-s { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 12px; margin: 2px 0 0; padding: 0; list-style: none; font-size: $adm-fs-sm; line-height: 16px; color: $adm-ink-2;
+    li + li::before { content: '·'; margin-right: 12px; color: $adm-muted; }
+    b { font-weight: 600; font-variant-numeric: tabular-nums; color: $adm-ink; } }
+  .adm-emp-a { margin-top: 6px; }
+  a.btn.adm-emp-a, a.btn.adm-emp-a:hover { color: #fff; text-decoration: none; }
+  .adm-emp-h { margin: 2px 0 0; font-size: $adm-fs-cap; line-height: 14px; color: $adm-muted;
+    button { background: none; border: 0; padding: 0 2px; font: inherit; font-weight: 500; color: var(--ac-dark, var(--fg-1f5130)); cursor: pointer; text-decoration: underline; min-height: 28px; } }
+  @media (max-width: 640px) { padding: 16px $adm-pad; .adm-emp-h button { min-height: 44px; padding: 0 8px; } .adm-emp-a { width: 100%; .btn { width: 100%; justify-content: center; height: 44px; } } }
+}
+
+// Hàng KPI đầu trang (components/admin/AdmKpiRow.tsx): dùng lại .ov-tile (căn giữa) trong lưới .adm-kpi-grid
+.adm-ui .adm-kpi-row { margin: 0; padding: 0; list-style: none; }
+.adm-ui .adm-kpi-row .ov-tile { font: inherit; color: inherit; cursor: default; text-decoration: none; appearance: none; width: 100%;
+  &:is(a, button) { cursor: pointer; }
+  &.on { border-color: var(--ac, #2e6b3f); box-shadow: inset 0 -2px 0 var(--ac, #2e6b3f); }
+  &:focus-visible { outline: 2px solid var(--ac, #2e6b3f); outline-offset: 1px; }
+  .ov-tile-n { display: flex; justify-content: center; flex-wrap: wrap; gap: 0 4px; color: $adm-muted; min-height: 14px; }
+  .ov-tile-n.adm-tr { background: none; }
+  &.bad .ov-tile-v { color: $danger; } &.warn .ov-tile-v { color: var(--fg-b45309); } &.good .ov-tile-v { color: var(--adm-good, var(--fg-0f766e)); }
+}
+@media (max-width: 640px) { .adm-ui .adm-kpi-row .ov-tile { min-height: 64px; } }
+
+// Chọn nhanh khoảng thời gian (components/admin/AdmRange.tsx): 7/30/90 ngày + Tùy chọn (hai ô ngày)
+.adm-ui .adm-range { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; max-width: 100%;
+  .adm-range-seg { display: inline-flex; padding: 2px; background: var(--bg-e1e4ea); border-radius: $adm-r-ctl;
+    button { min-height: 24px; padding: 0 10px; border: 0; background: transparent; font-size: $adm-fs-sm; font-weight: 500; color: $adm-ink-2; border-radius: 3px; cursor: pointer; white-space: nowrap;
+      &.on { background: var(--card); font-weight: 600; color: var(--ac-dark, var(--fg-1f5130)); } } }
+  .adm-range-c { display: inline-flex; align-items: center; gap: 6px; font-size: $adm-fs-sm; color: $adm-muted; flex-wrap: wrap; .input { width: 136px; height: 28px; } }
+  @media (max-width: 640px) { width: 100%; .adm-range-seg { width: 100%; button { flex: 1; min-height: 44px; } } .adm-range-c { width: 100%; label { flex: 1 1 140px; display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; } .input { width: 100%; height: 44px; } } }
+}
+
+
+// ===================================================================== Tổng quan thu gọn của Admin: việc cần xử lý
+// Điện thoại: một thẻ danh sách, mỗi dòng bấm được. Máy tính: một hàng ô số.
+.adm-ui .fo { background: $adm-card; border: 1px solid $adm-line; border-radius: $adm-r-card; overflow: hidden; min-width: 0; }
+.adm-ui .fo-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 6px $adm-pad; min-height: 40px; background: $adm-head-bg; border-bottom: 1px solid $adm-line;
+  h2 { margin: 0; font-size: $adm-fs-md; line-height: 18px; font-weight: 600; color: $adm-ink; }
+  .fo-sum { font-size: 13px; line-height: 18px; color: $adm-muted; text-decoration: none; b { color: $adm-ink; font-weight: 700; } } }
+.adm-ui .fo-tile { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px $adm-pad; text-decoration: none; color: $adm-ink; border-top: 1px solid $adm-line-row;
+  &:first-child { border-top: 0; }
+  .fo-ic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: $adm-head-bg; color: var(--ac-dark, var(--fg-1f4d33)); }
+  .fo-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+  .fo-l { font-size: 15px; line-height: 20px; font-weight: 600; }
+  .fo-n { font-size: 12px; line-height: 16px; color: $adm-muted; &:empty { display: none; } }
+  .fo-v { flex: none; min-width: 36px; padding: 1px 10px; border-radius: 999px; text-align: center; font-size: 20px; line-height: 28px; font-weight: 800; background: var(--bg-f1f3f6); color: $adm-muted; }
+  .fo-go { flex: none; color: $adm-muted; }
+  &.is-warn .fo-v { background: var(--bg-fff1dd); color: var(--fg-b45309); }
+  &.is-bad .fo-v { background: var(--bg-fde8e8); color: var(--fg-c81e1e); }
+  &.is-zero { .fo-l { color: $adm-muted; font-weight: 500; } .fo-v { font-weight: 600; } }
+}
+@media (min-width: 768px) {
+  .adm-ui .fo-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .adm-ui .fo-tile { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; min-height: 96px; padding: 10px $adm-pad; border-top: 0; border-left: 1px solid $adm-line-row;
+    &:first-child { border-left: 0; }
+    .fo-ic, .fo-go { display: none; }
+    .fo-t { flex: none; width: 100%; order: 1; }
+    .fo-l { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+    .fo-n { display: block; min-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; &:empty { display: block; } }
+    .fo-v { order: 0; padding: 0; min-width: 0; background: none; border-radius: 0; font-size: 30px; line-height: 38px; text-align: left; }
+    &.is-warn .fo-v, &.is-bad .fo-v { background: none; } }
+}

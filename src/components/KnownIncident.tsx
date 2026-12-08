@@ -22,7 +22,7 @@ export function KnownIncident({ data, variant = 'admin', onOpen, onRun }: {
           <CheckCircle2 size={13} className="shrink-0" />
           <span className="font-semibold">#{m.id} {m.title}</span>
           {m.resolved_at && <span className="text-muted">khắc phục {dt(m.resolved_at, false)}{m.mttr_minutes != null ? `, mất ${fmtMinutes(m.mttr_minutes)}` : ''}</span>}
-          {onOpen && <button type="button" className="text-brand-700 font-bold bg-transparent border-0 p-0 cursor-pointer underline" onClick={() => onOpen(m.id)}>Xem</button>}
+          {onOpen && <button type="button" className="text-brand-fg-strong font-bold bg-transparent border-0 p-0 cursor-pointer underline" onClick={() => onOpen(m.id)}>Xem</button>}
         </div>))}
       {onRun && data.runbooks.map((r) => (
         <div key={r.id}><button type="button" className="btn sm" onClick={() => onRun(r.id)}><Play size={13} />Làm theo “{r.title}”</button></div>))}

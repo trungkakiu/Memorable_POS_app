@@ -45,7 +45,7 @@ const initials = (name?: string) => (name || '').trim().split(/\s+/).slice(-2).m
 export function ProfileCard({ admin, scanOff }: { admin: boolean; scanOff: boolean }) {
   const { data, load, open } = useProfile()
   useEffect(() => { if (!data) void load() }, []) // eslint-disable-line
-  if (!data) return <div className={clsx('af-profile', admin && 'admin')}><Loader2 size={18} className="animate-spin text-brand-500" /><span className="text-muted">Đang tải hồ sơ…</span></div>
+  if (!data) return <div className={clsx('af-profile', admin && 'admin')}><Loader2 size={18} className="animate-spin text-brand-fg" /><span className="text-muted">Đang tải hồ sơ…</span></div>
   const v = data.values
   const pct = Math.round((data.filled / Math.max(1, data.total)) * 100)
   const key = [
@@ -256,7 +256,7 @@ export function SaveToProfile({ fields, values, matches }: { fields: { key: stri
   }
   return (
     <div className="af-learn">
-      <div className="flex items-center gap-2 font-bold"><Sparkles size={17} className="text-brand-600" />Lưu vào hồ sơ để lần sau tự điền?</div>
+      <div className="flex items-center gap-2 font-bold"><Sparkles size={17} className="text-brand-fg" />Lưu vào hồ sơ để lần sau tự điền?</div>
       <div className="flex flex-col gap-1.5">
         {items.map((i) => (
           <label key={i.pk} className="af-learn-row">

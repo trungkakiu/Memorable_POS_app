@@ -9,6 +9,7 @@ import { toast } from '../../store/ui'
 import { Md } from '../shared'
 import { ChartSkeleton, FailNote } from '../overview/charts'
 import { useDirectiveDialog } from './DirectiveDialog'
+import { CeoMore } from './CeoMore'
 import { metricText } from './metrics'
 import type { Proposal, ProposalAction } from './types'
 
@@ -50,7 +51,7 @@ function ProposalCard({ p, busy, onAssign, onDismiss }: { p: Proposal; busy: boo
       {ev.length > 0 && <p className="ad-ev" aria-label="Bằng chứng">{[...new Set(ev)].join(' · ')}</p>}
       <div className="ad-p-act">
         <button type="button" className="btn sm" disabled={busy} onClick={onAssign}><Send size={14} />Giao việc</button>
-        <button type="button" className="ov-link ad-skip" disabled={busy} onClick={onDismiss}>Bỏ qua</button>
+        <CeoMore items={[{ label: 'Bỏ qua đề xuất này', disabled: busy, onClick: onDismiss }]} />
       </div>
     </article>)
 }

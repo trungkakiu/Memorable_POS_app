@@ -1,5 +1,5 @@
 // Hỏi người biết: câu hỏi chưa có tài liệu trả lời được chuyển cho người phụ trách (khớp API /knowledge-questions).
-import { get, post } from './api'
+import { get, post, postFiles, LocalFile, isImageName } from './api'
 
 export type KqStatus = 'open' | 'answered' | 'closed'
 export type KqScope = 'mine' | 'assigned' | 'all'
@@ -12,6 +12,10 @@ export interface KQuestion {
   item_viewable?: boolean
   /** Lý do đóng (nếu có) và người đóng */
   close_reason?: string | null; closed_by?: number | null
+  /** Số lượt hỏi cùng nội dung đã gộp thành dòng này (câu giao cho tôi, đang mở) và mã các lượt */
+  repeat_count?: number; merged_ids?: number[]
+  /** Ảnh người hỏi đính kèm (xem nội dung qua GET /knowledge-questions/:id/photos/:photoId). Câu cũ: mảng rỗng hoặc không có */
+  photos?: { id: number; filename: string }[]
 }
 /** Khối `expert` trong câu trả lời /ai/ask khi không đủ thông tin (không có ở câu vượt cấp) */
 export interface ExpertInfo { can_ask: boolean; suggested: { id: number; name: string; reason?: string | null } | null; space_id?: number | null }
@@ -56,4 +60,16 @@ export function waitText(h: number | null | undefined) {
   if (h < 1) return 'vừa hỏi'
   if (h < 24) return `chờ ${Math.round(h)} giờ`
   return `chờ ${Math.round(h / 24)} ngày`
+}
+
+/** Ảnh gửi kèm câu hỏi: tối đa 3, chỉ ảnh (mỗi ảnh ≤ giới hạn tải lên của máy chủ, 25 MB) */
+export const KQ_MAX_PHOTOS = 3
+export const photosOnly = (files: LocalFile[]) => files.filter((f) => f.bytes && isImageName(f.name)).slice(0, KQ_MAX_PHOTOS)
+/** Đính ảnh vào câu hỏi vừa gửi (mỗi yêu cầu một ảnh). Trả số ảnh gửi không được. */
+export async function attachQuestionPhotos(id: number, files: LocalFile[]): Promise<number> {
+  let failed = 0
+  for (const f of photosOnly(files)) {
+    try { await postFiles(`/knowledge-questions/${id}/photos`, [f], {}, 1) } catch { failed++ }
+  }
+  return failed
 }

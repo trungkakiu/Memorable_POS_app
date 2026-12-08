@@ -25,9 +25,9 @@ export const RELEASE_STAGES: ReleaseStageInfo[] = [
     highlights: [
       'Kho tri thức tập trung (Cây thư mục, tải tệp, OCR chuẩn hóa dữ liệu đầu vào)',
       'Governance: Quy trình duyệt 4 bước (Nháp → Chờ duyệt → Chính thức → Rà soát định kỳ)',
-      'Phân loại Lĩnh vực, Thẻ, Mẫu nội dung & Tài liệu kiểm soát bắt buộc xác nhận đọc',
+      'Phân loại Lĩnh vực, Thẻ, Mẫu nội dung & Tài liệu kiểm soát bắt buộc đọc',
       'Hỏi đáp với trợ lý AI có trích nguồn (văn phòng gõ, xưởng nói hoặc chụp ảnh để hỏi)',
-      'CEO tham gia từ Cấp độ 1: Giám sát độ phủ kho, kiểm soát % ký đọc SOP, xem tài liệu Hạn chế & giao Chỉ đạo (/chi-dao) cho các phòng ban',
+      'CEO tham gia từ Cấp độ 1: Giám sát độ phủ kho, kiểm soát % đã đọc SOP, xem tài liệu Hạn chế & giao Chỉ đạo (/chi-dao) cho các phòng ban',
     ],
   },
   {
@@ -38,7 +38,7 @@ export const RELEASE_STAGES: ReleaseStageInfo[] = [
     summary: 'Kích hoạt Bộ điều hành AI (HARNESS + LLM) cho khối Kinh doanh (CRM), Nhân sự (HRBP), Sản xuất (FMRP) và Bàn điều hành phân tích chủ động cho CEO.',
     targetUsers: 'Phòng Kinh doanh, Tài chính, Nhân sự, Sản xuất/Kiểm nghiệm, Quản lý & Giám đốc (CEO)',
     highlights: [
-      'Phòng ban & Sản xuất: Điền biểu mẫu, Chép lời ghi âm, So sánh tài liệu, Báo hỏng & Hướng dẫn xử lý, Lộ trình người mới',
+      'Phòng ban & Sản xuất: Chuyển âm thanh, So sánh tài liệu, Báo hỏng & Hướng dẫn xử lý, Lộ trình người mới',
       'CEO & Quản lý: Bản tin sáng/tuần, Tri thức công ty (Luồng tri thức, Sức khỏe, Điểm mù, Người chủ chốt, ROI)',
       'Cố vấn điều hành chủ động: Chỉ ra điểm mạnh/yếu thực trạng tri thức, gợi ý giải pháp, giao Chỉ đạo & Rút tri thức',
     ],
@@ -115,6 +115,17 @@ export const useReleaseStage = create<ReleaseStageState>((set) => ({
   },
 }))
 
+/** Sự cố ẨN với MỌI vai (20/11/2026, chủ sản phẩm: chưa cần thiết). Đặt true để mở lại: thanh bên, Công cụ khác, các ô số, huy hiệu,
+ *  thông báo và liên kết trỏ tới sự cố cùng hiện lại. Mã, route và dữ liệu không bị xóa; mở thẳng đường dẫn thì hiện "Tính năng này chưa mở". */
+export const INCIDENTS_ENABLED = false
+/** Công tắc nút "Nhắc người nhận" (Chỉ đạo), "Nhắc kiểm duyệt" (Phòng nào chậm) và dòng "Đã nhắc lúc …". Đang BẬT (20/11/2026: chủ sản phẩm giữ nguyên ứng dụng). Đổi false để ẩn. */
+export const NUDGE_ENABLED = true
+const INCIDENT_PATHS = ['/incidents', '/su-co']
+export const isIncidentPath = (to: string) => {
+  const clean = (to || '/').split('?')[0].replace(/\/+$/, '') || '/'
+  return INCIDENT_PATHS.some((p) => clean === p || clean.startsWith(p + '/'))
+}
+
 /** Xác định một đường dẫn thuộc Cấp độ phát hành tối thiểu nào (1, 2 hay 3). */
 export function minStageForPath(to: string): ReleaseStage {
   const clean = (to || '/').split('?')[0].replace(/\/+$/, '') || '/'
@@ -124,6 +135,8 @@ export function minStageForPath(to: string): ReleaseStage {
     '/bo-nao-tri-thuc',
     '/kho-kien-thuc',
     '/trung-tam-agent',
+    '/phong-agent',
+    '/phieu-thang',
     '/tro-ly-chuyen-trach',
     '/quy-tac-tu-dong',
     '/ai-de-xuat',
@@ -135,13 +148,17 @@ export function minStageForPath(to: string): ReleaseStage {
     return 3
   }
 
+  // Đăng hướng dẫn xử lý lỗi (runbook) là đăng tài liệu: mở từ Cấp độ 1 (20/11/2026). Trung tâm sự cố vẫn riêng và đang tắt.
+  if (clean === '/runbooks/import') return 1
+
   // Cấp độ 2: Xử lý thông minh theo vai trò phòng ban & Điều hành CEO chủ động
-  // Chat AI (/ai, /hoi của khối Sản xuất) và Báo hỏng của xưởng (/bao-hong, không cần AI) thuộc Cấp độ 1 theo chốt của chủ sản phẩm 13/11/2026.
+  // Chat AI (/ai, /hoi của khối Sản xuất) thuộc Cấp độ 1 theo chốt của chủ sản phẩm 13/11/2026.
+  // Báo hỏng của xưởng (/bao-hong) tạm ẨN theo chủ sản phẩm 20/11/2026: chuyển lên Cấp độ 2 (bật lại = đưa về Cấp độ 1 hoặc bật Cấp độ 2).
   // /su-co và /incidents (trung tâm sự cố) vẫn ở Cấp độ 2.
+  // 21/11/2026 (chủ sản phẩm): /transcribe (Chuyển âm thanh), /compare (So sánh tài liệu) và /doc-thanh-tieng (Đọc thành tiếng) mở từ Cấp độ 1, cùng Hoàn thành tài liệu và Mẫu câu hỏi ở menu Tiện ích.
   const stage2Prefixes = [
+    '/bao-hong',
     '/autofill',
-    '/transcribe',
-    '/compare',
     '/incidents',
     '/su-co',
     '/so-lieu',
@@ -175,6 +192,7 @@ export function isPathReleased(
   adminPreview: ReleaseStage | null = useReleaseStage.getState().adminPreview,
 ): boolean {
   if (!role) return false
+  if (!INCIDENTS_ENABLED && isIncidentPath(to)) return false
   const clean = (to || '/').split('?')[0].replace(/\/+$/, '') || '/'
   // Admin luôn truy cập được trang gốc, cài đặt, người dùng, công cụ khác; nếu không bật chế độ xem thử thì thấy toàn bộ
   if (role === 'admin') {

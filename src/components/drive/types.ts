@@ -6,7 +6,7 @@ export interface FolderNode { id: number; space_id: number; parent_id: number | 
 export interface FileRow {
   id: number; title: string; filename: string | null; filetype: string | null; filesize: number; scope?: string | null; data_kind: DataKind | null; data_as_of: string | null
   sensitivity_level: Sens | null; intake: boolean; state: FileState; error: string | null; updated_at: string; can_edit: boolean; attachment_id?: number | null
-  space_id?: number; folder_id?: number | null; path?: string
+  space_id?: number; folder_id?: number | null; path?: string; ai_excluded?: boolean; ai_blocked_by?: string | null
 }
 export interface Listing { folders: { id: number; name: string; created_at: string }[]; files: FileRow[]; truncated: boolean }
 export interface SearchResult { folders: { id: number; name: string; space_id: number; parent_id: number | null; created_at: string; path: string }[]; files: FileRow[]; truncated: boolean }

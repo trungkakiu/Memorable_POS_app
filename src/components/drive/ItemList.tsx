@@ -203,7 +203,7 @@ export default function ItemList(p: Props) {
                   <td className="dv-sub dv-c-date">{f ? fmtDate(f.updated_at) : e.kind === 'folder' ? fmtDate(e.date) : ''}</td>
                   <td className="dv-sub dv-c-kind">{kindLabel(e)}</td>
                   <td className="dv-sub">{f ? fmtSize(f.filesize) : ''}</td>
-                  <td>{f && <span className={clsx('dv-state', STATE_TONE[f.state])} title={f.error || undefined}>{STATE_LABEL[f.state]}</span>}</td>
+                  <td>{f && <span className={clsx('dv-state', STATE_TONE[f.state])} title={f.error || undefined}>{STATE_LABEL[f.state]}</span>}{(f?.ai_excluded || f?.ai_blocked_by) && <span className="bk-aioff" title="Trợ lý không dùng tài liệu này">Trợ lý không dùng{!f.ai_excluded && f.ai_blocked_by ? ` (${f.ai_blocked_by})` : ''}</span>}</td>
                   <td className="dv-c-fill" />
                 </tr>)
             })}
@@ -216,7 +216,7 @@ export default function ItemList(p: Props) {
               {icon(e, 46)}
               {renaming === keyOf(e) ? p.renderRename(e) : <span className="dv-cell-name" title={searching ? `${e.name}\n${p.whereOf(e)}` : e.name}>{e.name}</span>}
               {altName(e, searching) && <span className="dv-sub dv-cell-alt" title={altName(e, searching)}>{altName(e, searching)}</span>}
-              {e.kind === 'file' && <span className={clsx('dv-state', STATE_TONE[e.file.state])}>{STATE_LABEL[e.file.state]}</span>}
+              {e.kind === 'file' && <span className={clsx('dv-state', STATE_TONE[e.file.state])}>{STATE_LABEL[e.file.state]}</span>}{e.kind === 'file' && (e.file.ai_excluded || e.file.ai_blocked_by) && <span className="bk-aioff">Trợ lý không dùng{!e.file.ai_excluded && e.file.ai_blocked_by ? ` (${e.file.ai_blocked_by})` : ''}</span>}
             </div>))}
         </div>)}
       {!p.phone && view === 'list' && (

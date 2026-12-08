@@ -9,6 +9,7 @@ import { num } from '../../lib/format'
 import { isPathReleased, useReleaseStage } from '../../lib/releaseStage'
 import { Card, ChartSkeleton, EmptyNote, FailNote } from './charts'
 import type { HomeFigures } from '../ceo/types'
+import { Move } from '../ceo/parts'
 
 /** Tên đọc được: tên toàn chữ số, mã băm hay chuỗi dài không dấu cách thì thay bằng mô tả hoặc "Tài liệu chưa đặt tên". */
 export const readable = (title?: string | null, summary?: string | null): string => {
@@ -76,9 +77,9 @@ export function KnowledgeStoreCard({ role, liveDocs, loadingDocs, figures }: { r
     >
       {allFail ? <FailNote /> : (
         <div className="hb-cells">
-          {role === 'ceo' && <Cell label="Tài liệu đang dùng" value={val(figures?.live ?? liveDocs, !!loadingDocs && !figures)} to="/kho-tri-thuc?kho=all&xem=ds&status=approved" />}
-          {role === 'ceo' && <Cell label="Tài liệu chính thống" value={val(figures?.official, !figures)} to="/dieu-hanh/chi-tiet/official" />}
-          {role === 'ceo' && <Cell label="Chưa ký đọc" value={figures ? `${num(figures.unread.people)} người` : <Wait />} tone={figures?.unread.people ? 'warn' : undefined} to="/dieu-hanh/chi-tiet/unread" note={figures?.unread.pct != null ? `Đã ký ${figures.unread.pct}%` : undefined} />}
+          {role === 'ceo' && <Cell label="Tài liệu đang dùng" value={val(figures?.live ?? liveDocs, !!loadingDocs && !figures)} note={figures?.trends?.live ? <Move by={figures.trends.live.delta} text="so với 7 ngày trước" /> : undefined} to="/kho-tri-thuc?kho=all&xem=ds&status=approved" />}
+          {role === 'ceo' && <Cell label="Tài liệu chính thống" value={val(figures?.official, !figures)} note={figures?.trends?.official ? <Move by={figures.trends.official.delta} text="so với 7 ngày trước" /> : undefined} to="/dieu-hanh/chi-tiet/official" />}
+          {role === 'ceo' && <Cell label="Chưa đọc" value={figures ? `${num(figures.unread.people)} người` : <Wait />} tone={figures?.unread.people ? 'warn' : undefined} to="/dieu-hanh/chi-tiet/unread" note={<>{figures?.unread.pct != null ? `Đã đọc ${figures.unread.pct}%` : null}{figures?.trends?.unread_people && <Move by={figures.trends.unread_people.delta} upGood={false} text="người so với 7 ngày trước" />}</>} />}
           {role === 'admin' && !showModules && <Cell label="Tài liệu chính thống" value={val(ks.data?.official_items, ks.loading)} to="/kho-tri-thuc?kho=all&xem=ds" />}
           {!showModules && <Cell label="Đã đọc & lập chỉ mục" value={val(ks.data?.items_indexed, ks.loading)} to="/knowledge" />}
           {showModules && <Cell label="Kho chủ đề" value={val(kept, col.loading)} />}

@@ -2,6 +2,8 @@
 // Mã hành động lấy từ backend (middlewares/audit + routes). Hành động lạ vẫn đọc được nhờ ghép động từ + đối tượng.
 
 export const AUDIT_ACTION: Record<string, string> = {
+  'access_review.open': 'Mở đợt rà soát quyền', 'access_review.close': 'Đóng đợt rà soát quyền', 'access_review.keep': 'Rà soát quyền: giữ nguyên', 'access_review.downgrade': 'Rà soát quyền: hạ cấp kiến thức', 'access_review.lock': 'Rà soát quyền: khóa tài khoản', 'access_review.revoke': 'Rà soát quyền: thu hồi khóa tích hợp',
+  'stale_doc.keep': 'Giữ tài liệu không ai xem', 'stale_doc.archive': 'Lưu trữ tài liệu không ai xem', 'stale_doc.auto_archive': 'Tự lưu trữ tài liệu không ai xem', 'stale_doc.restore': 'Khôi phục tài liệu đã lưu trữ', 'stale_doc.scan': 'Quét tài liệu không ai xem',
   'agent.chat': 'Trò chuyện với trợ lý', 'agent.clone': 'Nhân bản trợ lý', 'agent.create': 'Tạo trợ lý', 'agent.delete': 'Xóa trợ lý', 'agent.update': 'Sửa trợ lý',
   'agent.system_status': 'Xem tình trạng hệ thống (trợ lý)', 'agent.read_exec_metrics': 'Trợ lý đọc số liệu điều hành', 'agent.propose_action': 'Trợ lý đề xuất việc',
   'agent_conversation.delete': 'Xóa cuộc trò chuyện', 'agent_conversation.summarize': 'Tóm tắt cuộc trò chuyện',
@@ -11,7 +13,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   'agent_clarify.answer': 'Trả lời câu hỏi lại của trợ lý',
   'agents_center.tool.run': 'Chạy công cụ ở Trung tâm Agent', 'agents_center.client.create': 'Cấp quyền cho Agent ngoài', 'agents_center.client.revoke': 'Thu hồi Agent ngoài', 'agents_center.run': 'Chạy Agent',
   'ai.analyze': 'Phân tích tệp bằng AI', 'ai.ask': 'Hỏi đáp AI', 'ai.ask_file': 'Hỏi AI về một tệp', 'ai.compare': 'So sánh tài liệu', 'ai.draft_item': 'AI soạn bản nháp', 'ai.duplicates': 'Tìm tài liệu trùng',
-  'ai.file_chat': 'Trò chuyện về tệp', 'ai.fill_extract': 'AI đọc mẫu để điền', 'ai.fill_profile_scan': 'AI quét hồ sơ điền sẵn', 'ai.prompt_tests': 'Chạy thử câu lệnh AI', 'ai.suggest': 'AI gợi ý', 'ai.transcribe': 'Chép lời ghi âm', 'ai.web_ask': 'Hỏi AI có tra Internet',
+  'ai.file_chat': 'Trò chuyện về tệp', 'ai.fill_extract': 'AI đọc mẫu để điền', 'ai.fill_profile_scan': 'AI quét hồ sơ điền sẵn', 'ai.prompt_tests': 'Chạy thử mẫu câu hỏi', 'ai.suggest': 'AI gợi ý', 'ai.transcribe': 'Chuyển âm thanh', 'ai.web_ask': 'Hỏi AI có tra Internet',
   'ai_action.approve': 'Đồng ý việc AI đề xuất', 'ai_action.reject': 'Bỏ qua việc AI đề xuất', 'ai_action.create': 'Tạo việc AI đề xuất',
   'attachment.ai_extract': 'AI đọc nội dung tệp đính kèm', 'attachment.delete': 'Xóa tệp đính kèm', 'attachment.ingest': 'Đọc và ghi nhớ tệp', 'attachment.markdown_edit': 'Sửa nội dung tệp', 'attachment.review_text': 'Duyệt chữ trích từ tệp', 'attachment.upload': 'Tải tệp đính kèm',
   'automation.create': 'Tạo quy tắc tự động', 'automation.update': 'Sửa quy tắc tự động', 'automation.delete': 'Xóa quy tắc tự động', 'automation.run': 'Chạy quy tắc tự động',
@@ -25,10 +27,11 @@ export const AUDIT_ACTION: Record<string, string> = {
   'executive.proposal_accept': 'Chấp nhận đề xuất điều hành', 'executive.proposal_dismiss': 'Bỏ qua đề xuất điều hành', 'executive.advisor_run': 'Chạy cố vấn điều hành', 'executive.assumptions': 'Đổi giả định giá trị đầu tư',
   'export.full': 'Xuất toàn bộ dữ liệu mục',
   'field.draft': 'Soạn nội dung theo ô nhập',
-  'fill_profile.delete': 'Xóa hồ sơ điền sẵn', 'fill_profile.update': 'Sửa hồ sơ điền sẵn', 'fill_run.create': 'Điền giấy tờ', 'fill_template.create': 'Thêm mẫu giấy tờ', 'fill_template.delete': 'Xóa mẫu giấy tờ', 'fill_template.update': 'Sửa mẫu giấy tờ',
+  'fill_profile.delete': 'Xóa hồ sơ điền sẵn', 'fill_profile.update': 'Sửa hồ sơ điền sẵn', 'fill_run.create': 'Hoàn thành tài liệu', 'fill_template.create': 'Thêm mẫu giấy tờ', 'fill_template.delete': 'Xóa mẫu giấy tờ', 'fill_template.update': 'Sửa mẫu giấy tờ',
   'incident.create': 'Báo sự cố', 'incident.update': 'Cập nhật sự cố',
   'iot.create': 'Thêm cảm biến', 'iot.delete': 'Xóa cảm biến', 'iot.rotate_key': 'Đổi khóa cảm biến', 'iot.update': 'Sửa cảm biến',
-  'item.ack': 'Xác nhận đã đọc', 'item.approve': 'Duyệt tài liệu', 'item.archive': 'Lưu trữ tài liệu', 'item.auto_tag': 'Tự gắn thẻ', 'item.create': 'Tạo tài liệu', 'item.export': 'Xuất tài liệu', 'item.official': 'Đặt làm bản chính thức',
+  'item.view': 'Xem tài liệu', 'attachment.download': 'Tải tệp về', 'backup.run': 'Sao lưu dữ liệu ngay',
+  'item.ack': 'Ký đọc (cũ)', 'item.approve': 'Duyệt tài liệu', 'item.archive': 'Lưu trữ tài liệu', 'item.auto_tag': 'Tự gắn thẻ', 'item.create': 'Tạo tài liệu', 'item.export': 'Xuất tài liệu', 'item.official': 'Đặt làm bản chính thức',
   'item.reject': 'Trả lại tài liệu', 'item.renew': 'Gia hạn hiệu lực', 'item.restore': 'Khôi phục tài liệu', 'item.submit': 'Gửi duyệt', 'item.tags': 'Đổi thẻ tài liệu', 'item.update': 'Sửa tài liệu', 'item.version_restore': 'Khôi phục phiên bản cũ',
   'job.freshness': 'Quét tài liệu hết hạn (tự động)', 'job.purge_conversations': 'Dọn cuộc trò chuyện cũ (tự động)', 'job.reindex_knowledge': 'Lập lại chỉ mục tri thức (tự động)', 'job.verify_files': 'Kiểm tra tệp (tự động)',
   'knowledge.gap_drafts.run': 'Soạn bản nháp cho chỗ thiếu tài liệu', 'knowledge.search': 'Thử tìm đoạn nội dung',
@@ -48,6 +51,10 @@ export const AUDIT_ACTION: Record<string, string> = {
   'time_log.create': 'Ghi giờ công', 'time_log.delete': 'Xóa giờ công',
   'trusted_source.create': 'Thêm nguồn tin cậy', 'trusted_source.delete': 'Xóa nguồn tin cậy', 'trusted_source.restore_defaults': 'Khôi phục nguồn tin cậy mặc định', 'trusted_source.update': 'Sửa nguồn tin cậy',
   'user.audience': 'Đổi khối làm việc', 'user.create': 'Tạo người dùng', 'user.register': 'Đăng ký tài khoản', 'user.update': 'Sửa người dùng', 'user.reset_password': 'Đặt lại mật khẩu', 'user.knowledge_clearance': 'Đổi cấp kiến thức',
+  'agent_team.task.run': 'Phòng Agent chạy một việc', 'incident.decline': 'Từ chối sự cố', 'admin_ops.archive_test_data': 'Lưu trữ dữ liệu thử', 'admin_ops.reingest': 'Đọc lại tệp lỗi', 'executive.ask_admin': 'Giám đốc nhờ Admin xử lý', 'executive.assistant': 'Hỏi trợ lý điều hành',
+  'item.withdraw': 'Rút lại tài liệu', 'item.approve_batch': 'Duyệt hàng loạt tài liệu', 'item.business_refresh': 'Làm mới số liệu tài liệu', 'item.ack_remind': 'Nhắc đọc tài liệu',
+  'ai_providers.routes': 'Đổi thứ tự dùng AI', 'ai_providers.reembed': 'Lập lại chỉ mục bằng AI', 'ai_providers.test': 'Thử kết nối AI', 'ai_providers.key': 'Đổi khóa AI',
+  'doc.export': 'Xuất tài liệu ra tệp', 'drive.file_confirm_batch': 'Xác nhận hàng loạt tệp tải lên', 'ai.answer_feedback': 'Đánh giá câu trả lời AI', 'attachment.hide': 'Ẩn tệp đính kèm',
   'web_answer.delete': 'Xóa câu trả lời từ Internet', 'web_answer.update': 'Sửa câu trả lời từ Internet',
 }
 
@@ -56,7 +63,7 @@ const VERB: Record<string, string> = { create: 'Tạo', update: 'Sửa', delete:
 /** Tên loại đối tượng bằng tiếng Việt. */
 export const AUDIT_TABLE: Record<string, string> = {
   ITEM: 'Tài liệu', ITEM_VERSION: 'Phiên bản tài liệu', ATTACHMENT: 'Tệp đính kèm', FOLDER: 'Thư mục', SPACE: 'Lĩnh vực', TAG: 'Thẻ', SYNONYM: 'Từ đồng nghĩa', TEMPLATE: 'Mẫu nội dung',
-  USER: 'Người dùng', SETTING: 'Cài đặt', SYSTEM: 'Hệ thống', INCIDENT: 'Sự cố', DIRECTIVE: 'Chỉ đạo', IOT_DEVICE: 'Cảm biến',
+  AGENT_TASK: 'Việc của Phòng Agent', NOTIFICATION: 'Thông báo', USER: 'Người dùng', SETTING: 'Cài đặt', SYSTEM: 'Hệ thống', INCIDENT: 'Sự cố', DIRECTIVE: 'Chỉ đạo', IOT_DEVICE: 'Cảm biến',
   AI_AGENT: 'Trợ lý', AI_CONVERSATION: 'Cuộc trò chuyện', AI_MEMORY: 'Trí nhớ trợ lý', AI_SKILL: 'Kỹ năng trợ lý', AI_NOTEBOOK: 'Sổ tay trợ lý', AI_CLARIFY: 'Câu hỏi lại của trợ lý', AI_ACTION: 'Việc AI đề xuất', AI_CALL_LOG: 'Lượt gọi AI',
   AUTOMATION_RULE: 'Quy tắc tự động', AGENT_CLIENT: 'Agent ngoài', EXEC_PROPOSAL: 'Đề xuất điều hành', KNOWLEDGE_MODULE: 'Module kiến thức', KNOWLEDGE_COLLECTION: 'Kho tri thức', KNOWLEDGE_QUESTION: 'Câu hỏi cho người biết', KNOWLEDGE_ACCESS_REQUEST: 'Yêu cầu xem tài liệu',
   ONBOARDING_STEP: 'Bước lộ trình', ONBOARDING_PATH: 'Lộ trình người mới', CAPTURE_SESSION: 'Phiên rút tri thức', RESEARCH_REPORT: 'Báo cáo nghiên cứu', WEB_ANSWER: 'Câu trả lời từ Internet', TRUSTED_SOURCE: 'Nguồn tin cậy',

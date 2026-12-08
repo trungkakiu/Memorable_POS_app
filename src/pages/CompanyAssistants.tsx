@@ -7,7 +7,10 @@ import { AssistantInput, automationError, createAssistant, loadAssistants, remov
 import { KNOWLEDGE_LABEL, POLICY_LABEL } from '../lib/format'
 import type { Agent, SkillCatalog, Space } from '../lib/types'
 import { confirmDialog, toast } from '../store/ui'
-import { Empty, Field, Modal, PageHeader, Pill } from '../components/ui'
+import { Field, Modal, PageHeader, Pill } from '../components/ui'
+import AdmEmpty from '../components/admin/AdmEmpty'
+import AdmKpiRow from '../components/admin/AdmKpiRow'
+import AdmExamples from '../components/admin/AdmExamples'
 import { ErrorBox, Loading } from '../components/shared'
 
 // Trợ lý chuyên trách của công ty: Admin tạo, cả công ty dùng. Trợ lý chỉ đọc các lĩnh vực được chọn, và người dùng vẫn chỉ thấy tài liệu mình có quyền.
@@ -124,11 +127,27 @@ export default function CompanyAssistants() {
     get<SkillCatalog>('/agents/skills').then((c) => setSkills(c.categories.flatMap((x) => x.skills).map((s) => ({ id: s.id, name: s.name })))).catch(() => {})
   }, [load])
   return (
-    <div className="ac-page">
+    <div className="ac-page adm-w-table">
       <PageHeader title="Trợ lý chuyên trách" subtitle="Trợ lý dùng chung cho cả công ty, mỗi trợ lý chỉ đọc một vài lĩnh vực. Mọi người thấy trợ lý ở khung hỏi đáp; chỉ quản trị viên sửa được."
         actions={<><Link className="btn outline" to="/quy-tac-tu-dong"><Bot size={15} />Quy tắc tự động</Link><button className="btn" onClick={() => setForm('new')}><Plus size={15} />Thêm trợ lý</button></>} />
+      {list && list.length > 0 && <AdmKpiRow items={[
+        { label: 'Trợ lý', value: list.length },
+        { label: 'Đang bật', value: list.filter((a) => a.is_active).length, tone: 'good' },
+        { label: 'Đã tắt', value: list.filter((a) => !a.is_active).length, tone: list.some((a) => !a.is_active) ? 'warn' : undefined },
+        { label: 'Đọc mọi lĩnh vực', value: list.filter((a) => !(a.spaces || []).length).length, tip: 'Trợ lý không giới hạn lĩnh vực; người dùng vẫn chỉ thấy phần mình có quyền' },
+      ]} />}
       {err && !list ? <ErrorBox error={err} onRetry={() => void load()} /> : !list ? <Loading /> : !list.length
-        ? <Empty text="Chưa có trợ lý chuyên trách nào" icon={<Bot size={34} strokeWidth={1.5} />} />
+        ? <>
+          <AdmEmpty icon={<Bot />} title="Chưa có trợ lý chuyên trách nào"
+            hint="Mỗi trợ lý chỉ đọc một vài lĩnh vực bạn chọn và xuất hiện ở khung hỏi đáp cho cả công ty; người dùng vẫn chỉ thấy tài liệu mình có quyền."
+            stats={[{ value: spaces.length, label: 'lĩnh vực có thể gán' }, { value: skills.length, label: 'kỹ năng có sẵn' }]}
+            action={{ label: 'Thêm trợ lý đầu tiên', icon: <Plus size={15} />, onClick: () => setForm('new') }} />
+          <AdmExamples items={[
+            { label: 'Trợ lý Chất lượng', text: 'chỉ đọc lĩnh vực Chất lượng, trả lời từ tài liệu của công ty.' },
+            { label: 'Trợ lý Vận hành', text: 'đọc quy trình và hướng dẫn, gợi ý sẵn vài câu hỏi thường gặp.' },
+            { label: 'Trợ lý Nhân sự', text: 'đọc nội quy và biểu mẫu để nhân viên mới hỏi nhanh.' },
+          ]} />
+        </>
         : <ul className="ac-grid">{list.map((a) => <AssistantCard key={a.id} a={a} onEdit={() => setForm(a)} onChanged={() => void load()} />)}</ul>}
       {form && <AssistantForm initial={form === 'new' ? null : form} spaces={spaces} skills={skills} onClose={() => setForm(null)} onSaved={() => { setForm(null); void load() }} />}
     </div>)

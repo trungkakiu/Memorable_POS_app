@@ -1,4 +1,5 @@
 // Mô phỏng "Nếu người này nghỉ": những gì mất đi và ai có thể nhận thay. Chỉ số đếm và tiêu đề, không có nội dung tài liệu.
+import { INCIDENTS_ENABLED } from '../../lib/releaseStage'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { Send } from 'lucide-react'
@@ -20,7 +21,7 @@ export default function DepartureDialog({ id, name, onClose, onAssign }: { id: n
   const { data: d, loading, error, reload } = useGet<Departure>(`/executive/people/${id}/departure`)
   const assign = (uid?: number | null) => onAssign(handoverPreset(id, d?.user.name ?? name, uid))
   return (
-    <Modal size="lg" title={`Nếu ${d?.user.name ?? name} nghỉ`} onClose={onClose}
+    <Modal size="lg" className="adm-ui adm-ceo" title={`Nếu ${d?.user.name ?? name} nghỉ`} onClose={onClose}
       footer={<>
         <button type="button" className="btn outline" onClick={onClose}>Đóng</button>
         <button type="button" className="btn" disabled={!d} onClick={() => assign(d?.suggestions?.[0]?.user_id)}><Send size={15} />Giao việc chuyển giao</button>
@@ -35,7 +36,7 @@ export default function DepartureDialog({ id, name, onClose, onAssign }: { id: n
             <Num label="Lượt xem 90 ngày" value={d.views_90d} />
             <Num label="Người bị ảnh hưởng" value={d.people_affected} />
             <Num label="Nháp và chờ duyệt" value={d.documents ? d.documents.draft + d.documents.pending : null} />
-            <Num label="Sự cố đang nhận" value={d.open_work?.incidents_assigned ?? null} tone={d.open_work?.incidents_assigned ? 'bad' : undefined} />
+            {INCIDENTS_ENABLED && <Num label="Sự cố đang nhận" value={d.open_work?.incidents_assigned ?? null} tone={d.open_work?.incidents_assigned ? 'bad' : undefined} />}
             <Num label="Bài chờ duyệt" value={d.open_work?.reviews_pending ?? null} />
             <Num label="Chỉ đạo đang mở" value={d.open_work?.directives_open ?? null} />
           </div>

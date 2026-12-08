@@ -87,7 +87,7 @@ export function NotebookPanel({ plain }: { plain?: boolean }) {
         </div>)}
 
       {error && <div className="rd-callout bad">{error.status === 403 ? 'Vai trò của bạn chưa dùng được tính năng này.' : error.full}</div>}
-      {loading && !data && <div className="rd-card p-10 flex justify-center"><Loader2 className="animate-spin text-brand-500" /></div>}
+      {loading && !data && <div className="rd-card p-10 flex justify-center"><Loader2 className="animate-spin text-brand-fg" /></div>}
 
       <div className="nb-grid">
         {data?.pages.map((p) => (

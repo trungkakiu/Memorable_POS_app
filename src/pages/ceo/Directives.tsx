@@ -2,10 +2,14 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, CalendarClock, CheckCircle2, FileText, ListChecks, Megaphone, Plus, Timer, UserRoundCog, XCircle } from 'lucide-react'
+import { AlertTriangle, BellRing, CalendarClock, CheckCircle2, FileText, ListChecks, Megaphone, Plus, Timer, UserRoundCog, XCircle } from 'lucide-react'
 import { ApiError, patch, post, useGet } from '../../lib/api'
 import { dt, num } from '../../lib/format'
+import { NUDGE_ENABLED } from '../../lib/releaseStage'
 import { can, canCreate } from '../../lib/permissions'
+import { isAdmRole } from '../../lib/admSkin'
+import { AdmEmpty } from '../../components/admin/AdmEmpty'
+import { AdmKpiRow, type AdmKpi } from '../../components/admin/AdmKpiRow'
 import { confirmDialog, toast } from '../../store/ui'
 import { useAuth } from '../../store/auth'
 import { Field, Modal, MoreMenu, Seg } from '../../components/ui'
@@ -14,6 +18,7 @@ import { ChartSkeleton, EmptyNote } from '../../components/overview/charts'
 import { CeoHead, CeoTile, useBrief } from '../../components/ceo/parts'
 import { AssigneeOptions, useDirectiveDialog, vnDay } from '../../components/ceo/DirectiveDialog'
 import { Assignee, Directive, directivesChanged, DirectiveStatus } from '../../components/ceo/types'
+import PageGoal from '../../components/admin/PageGoal'
 
 type Filter = DirectiveStatus | 'all'
 const FILTERS: { value: Filter; label: string }[] = [{ value: 'all', label: 'Tất cả' }, { value: 'open', label: 'Đang mở' }, { value: 'done', label: 'Đã xong' }, { value: 'cancelled', label: 'Đã hủy' }]
@@ -27,7 +32,7 @@ const order = (a: Directive, b: Directive) => {
 
 /** "Giám đốc Nguyễn A giao" hoặc "Trần B giao · sau sự cố #12": ghi đúng người giao thật */
 const giverText = (d: Directive) => {
-  const who = d.creator ? `${d.creator.is_ceo ? 'Giám đốc ' : ''}${d.creator.name} giao` : ''
+  const who = d.creator ? `${d.creator.is_ceo && !/^giám đốc/i.test(d.creator.name) ? 'Giám đốc ' : ''}${d.creator.name} giao` : ''
   const src = d.source_type === 'incident' && d.source_ref ? `sau sự cố #${d.source_ref}` : ''
   return [who, src].filter(Boolean).join(' · ')
 }
@@ -45,6 +50,7 @@ function Row({ d, showAssignee, showGiver = false, actions }: { d: Directive; sh
           {showAssignee && d.assignee && <span>{d.assignee.name}{!d.assignee.active && <em className="bad"> (ngừng hoạt động)</em>}</span>}
           {showGiver && giverText(d) && <span>{giverText(d)}</span>}
           <span>Hạn {dt(d.due_date, false)}</span>
+          {NUDGE_ENABLED && d.status === 'open' && d.reminded_at && <span>Đã nhắc lúc {dt(d.reminded_at)}</span>}
           {d.done_at && d.status === 'done' && <span>Xong {dt(d.done_at, false)}</span>}
           {d.to && <Link to={d.to} className="ov-link">Xem nguồn</Link>}
           {d.status === 'done' && d.result_item && <Link to={`/items/${d.result_item.id}`} className="ov-link dir-result" title={d.result_item.title}><FileText size={14} aria-hidden />Mở tài liệu kết quả</Link>}
@@ -73,7 +79,7 @@ function EditDialog({ d, mode, onClose, onDone }: { d: Directive; mode: 'due' | 
     } catch (e) { setErr(e instanceof ApiError ? e.full : (e as Error).message); setBusy(false) }
   }
   return (
-    <Modal size="sm" title={mode === 'due' ? 'Đổi hạn' : 'Đổi người nhận'} onClose={onClose} closable={!busy}
+    <Modal size="sm" className="adm-ui adm-ceo" title={mode === 'due' ? 'Đổi hạn' : 'Đổi người nhận'} onClose={onClose} closable={!busy}
       footer={<>
         <button type="button" className="btn outline" disabled={busy} onClick={onClose}>Hủy</button>
         <button type="button" className="btn" disabled={busy || (mode === 'assignee' && people.loading)} onClick={() => void save()}>{busy && <Spin />}Lưu</button>
@@ -97,15 +103,20 @@ function CommandView() {
   const dialog = useDirectiveDialog(reload)
   const s = stats.brief?.directives
   const rows = useMemo(() => [...(list.data ?? [])].sort(order), [list.data])
+  const remind = async (d: Directive) => {
+    try { await post(`/executive/directives/${d.id}/remind`, {}); toast.ok(`Đã nhắc ${d.assignee?.name || 'người nhận'}`); reload() }
+    catch (e) { if (e instanceof ApiError && e.status === 429) { toast.info('Chỉ đạo này đã được nhắc trong 24 giờ qua.'); reload() } else toast.error(e) }
+  }
   const cancel = async (d: Directive) => {
     if (!await confirmDialog('Hủy chỉ đạo', `Hủy "${d.title}"? Người nhận không còn thấy việc này là đang mở.`, { danger: true, okText: 'Hủy chỉ đạo' })) return
     try { await patch(`/executive/directives/${d.id}`, { status: 'cancelled' }); toast.ok('Đã hủy chỉ đạo'); directivesChanged(); reload() } catch (e) { toast.error(e) }
   }
   const busyStats = stats.loading && !s
   return (
-    <div className="hm ov ceo">
+    <div className="hm ov ceo adm-ui adm-ceo">
       <CeoHead title="Chỉ đạo" question="Việc đã giao đang đi tới đâu?" loading={list.loading} onRefresh={reload}
         actions={<button type="button" className="btn sm" onClick={() => dialog.open({})}><Plus size={15} />Tạo chỉ đạo</button>} />
+      <PageGoal id="chi-dao" />
       {/* Điện thoại: 4 ô số gọn thành một dòng tóm tắt */}
       <p className="dir-sum" aria-live="polite">{busyStats ? 'Đang tải…' : s ? <>
         <b>{num(s.open)}</b> đang mở · <b className={clsx(s.overdue > 0 && 'text-red-700')}>{num(s.overdue)}</b> quá hạn · <b>{num(s.done_30d)}</b> xong trong 30 ngày
@@ -124,6 +135,7 @@ function CommandView() {
             {rows.map((d) => (
               <Row key={d.id} d={d} showAssignee actions={d.status === 'open' && (
                 <MoreMenu label="Thao tác" triggerClass="btn outline sm" items={[
+                  ...(NUDGE_ENABLED && d.overdue && !d.reminded_at && d.assignee?.active ? [{ label: 'Nhắc người nhận', icon: <BellRing size={15} />, onClick: () => void remind(d) }] : []),
                   { label: 'Đổi hạn', icon: <CalendarClock size={15} />, onClick: () => setEdit({ d, mode: 'due' }) },
                   { label: 'Đổi người nhận', icon: <UserRoundCog size={15} />, onClick: () => setEdit({ d, mode: 'assignee' }) },
                   { label: 'Hủy chỉ đạo', icon: <XCircle size={15} />, danger: true, onClick: () => void cancel(d) },
@@ -153,7 +165,7 @@ function DoneDialog({ d, onClose, onDone }: { d: Directive; onClose: () => void;
     } catch (e) { setErr(e instanceof ApiError ? e.full : (e as Error).message); setBusy(false) }
   }
   return (
-    <Modal size="sm" title="Báo đã xong" onClose={onClose} closable={!busy}
+    <Modal size="sm" className="adm-ui adm-ceo" title="Báo đã xong" onClose={onClose} closable={!busy}
       footer={<>
         <button type="button" className="btn outline" disabled={busy} onClick={onClose}>Hủy</button>
         <button type="button" className="btn" disabled={busy} onClick={() => void send()}>{busy && <Spin />}Đã xong</button>
@@ -181,18 +193,36 @@ function MineView() {
   const over = open.filter((d) => d.overdue).length
   // Chỉ ghi "Giám đốc giao" khi mọi việc đều do Giám đốc giao (việc theo dõi sau sự cố do người đóng sự cố giao)
   const fromCeoOnly = rows.length > 0 && rows.every((d) => d.creator?.is_ceo)
+  // Admin: số liệu thật từ danh sách việc của mình (tháng này, thời gian xử lý trung bình)
+  const adm = isAdmRole(role)
+  const done = rows.filter((d) => d.status === 'done')
+  const thisMonth = vnDay().slice(0, 7)
+  const doneMonth = done.filter((d) => (d.done_at || '').slice(0, 7) === thisMonth).length
+  const spans = done.filter((d) => d.done_at && d.created_at).map((d) => (new Date(d.done_at!).getTime() - new Date(d.created_at).getTime()) / 864e5).filter((x) => x >= 0).sort((a, b) => a - b)
+  const medianDays = spans.length ? (spans.length % 2 ? spans[(spans.length - 1) / 2] : (spans[spans.length / 2 - 1] + spans[spans.length / 2]) / 2) : null
+  const nextDue = open.filter((d) => !d.overdue).map((d) => d.due_date).sort()[0]
+  const kpis: AdmKpi[] = [
+    { label: 'Đang mở', value: num(open.length), sub: nextDue ? `Hạn gần nhất ${dt(nextDue, false)}` : undefined },
+    { label: 'Quá hạn', value: num(over), tone: over ? 'bad' : undefined },
+    { label: 'Xong tháng này', value: num(doneMonth), sub: `Tất cả: ${num(done.length)}` },
+    { label: 'Xử lý trung bình', value: medianDays == null ? '-' : `${num(medianDays, 1)} ngày`, sub: medianDays == null ? 'Chưa có việc đã xong' : 'từ lúc giao đến lúc xong' },
+  ]
   return (
-    <div className="hm ov ceo">
+    <div className="hm ov ceo adm-ui adm-ceo">
       <CeoHead title="Chỉ đạo" question={fromCeoOnly ? 'Việc Giám đốc giao cho bạn' : 'Việc được giao cho bạn'} loading={loading} onRefresh={() => void reload()} />
-      {data && (
-        <div className="ceo-tiles three">
+      {data && (adm ? <AdmKpiRow items={kpis} /> : (
+        <div className="ceo-tiles three adm-kpi-grid c3">
           <CeoTile icon={<Megaphone size={18} />} label="Đang mở" loading={false} value={num(open.length)} />
           <CeoTile icon={<AlertTriangle size={18} />} label="Quá hạn" loading={false} value={num(over)} tone={over ? 'bad' : undefined} />
           <CeoTile icon={<CheckCircle2 size={18} />} label="Đã xong" loading={false} value={num(rows.filter((d) => d.status === 'done').length)} />
-        </div>)}
+        </div>))}
       <ErrorBox error={error} onRetry={() => void reload()} />
       {loading && !data ? <ChartSkeleton height={200} /> : !error && (
-        !rows.length ? <EmptyNote>Chưa có việc nào giao cho bạn.</EmptyNote> : (
+        !rows.length ? (adm
+          ? <AdmEmpty title="Chưa có chỉ đạo nào giao cho bạn" hint="Khi Giám đốc hoặc người đóng sự cố giao việc, việc hiện ở đây; xong thì bấm Đã xong để báo lại."
+              stats={[{ value: doneMonth, label: 'đã xong tháng này' }, { value: done.length, label: 'đã xong từ trước đến nay' }, ...(medianDays != null ? [{ value: `${num(medianDays, 1)} ngày`, label: 'xử lý trung bình' }] : [])]}
+              action={{ label: 'Xem điểm cần chú ý', to: '/dieu-hanh' }} />
+          : <EmptyNote>Chưa có việc nào giao cho bạn.</EmptyNote>) : (
           <ul className="ceo-dirs">
             {rows.map((d) => (
               <Row

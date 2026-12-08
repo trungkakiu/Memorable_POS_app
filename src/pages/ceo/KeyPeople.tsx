@@ -3,14 +3,16 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { FileText, KeyRound, Layers, NotebookPen, Send, UserX } from 'lucide-react'
+import { FileText, KeyRound, Layers, NotebookPen, Send, UserCog, UserX } from 'lucide-react'
 import { num } from '../../lib/format'
+import { useGet } from '../../lib/api'
+import OrphanDocs, { useOrphanCount } from '../../components/admin/OrphanDocs'
 import { Card, ChartSkeleton, EmptyNote, FailNote } from '../../components/overview/charts'
 import { BriefError, CeoHead, CeoTile, useBrief } from '../../components/ceo/parts'
 import { useDirectiveDialog } from '../../components/ceo/DirectiveDialog'
 import DepartureDialog, { handoverPreset } from '../../components/ceo/DepartureDialog'
 import type { KeyPerson, SpaceRisk } from '../../components/ceo/types'
-import { MoreMenu } from '../../components/ui'
+import { CeoMore } from '../../components/ceo/CeoMore'
 import NewCaptureDialog, { type CapturePreset } from '../../components/capture/NewCaptureDialog'
 import { CAPTURE_CHANGED, captureSummary, type CaptureSummary } from '../../components/capture/api'
 
@@ -43,8 +45,8 @@ function PeopleTable({ rows, onSim, onAssign, onCapture, cap }: { rows: KeyPerso
               <td data-l="Xem 90 ngày" className="n">{num(p.views_90d)}</td>
               <td className="full ceo-t-act">
                 <span className="ceo-acts cap-acts">
-                  {p.active && <button type="button" className="btn outline sm" onClick={() => onCapture(p)}><NotebookPen size={14} />Rút tri thức</button>}
-                  <MoreMenu label="" triggerClass="btn ghost sm icon" items={[
+                  {p.active && <button type="button" className="btn ghost sm" onClick={() => onCapture(p)}><NotebookPen size={14} />Rút tri thức</button>}
+                  <CeoMore items={[
                     { label: 'Nếu người này nghỉ', icon: <UserX size={15} />, onClick: () => onSim(p) },
                     { label: 'Giao việc', icon: <Send size={15} />, onClick: () => onAssign(p) },
                   ]} />
@@ -65,8 +67,8 @@ function RiskList({ rows, onAssign, onCapture, cap }: { rows: SpaceRisk[]; onAss
           <li key={s.space_id ?? s.name}>
             <span className="ceo-grow2"><b title={s.name}>{s.name}</b><small>{s.owner_name} giữ {num(s.share_pct)}% trong {num(s.documents)} tài liệu{c ? ` · ${c}` : ''}</small></span>
             <span className="ceo-acts cap-acts">
-              <button type="button" className="btn outline sm" onClick={() => onCapture(s)}><NotebookPen size={14} />Rút tri thức</button>
-              <MoreMenu label="" triggerClass="btn ghost sm icon" items={[{ label: 'Thêm người thứ hai', icon: <Send size={15} />, onClick: () => onAssign(s) }]} />
+              <button type="button" className="btn ghost sm" onClick={() => onCapture(s)}><NotebookPen size={14} />Rút tri thức</button>
+              <CeoMore items={[{ label: 'Thêm người thứ hai', icon: <Send size={15} />, onClick: () => onAssign(s) }]} />
             </span>
           </li>)
       })}
@@ -86,6 +88,9 @@ export default function KeyPeoplePage() {
     return () => window.removeEventListener(CAPTURE_CHANGED, load)
   }, [])
   const k = brief?.key_people
+  const hygiene = useGet<{ inactive: { days: number; total: number; by_audience: Record<string, number> } | null }>('/people-hygiene/summary')
+  const idle = hygiene.data?.inactive
+  const orphanCount = useOrphanCount().count
   const inactive = k ? k.people.filter((p) => !p.active && p.documents > 0).length : null
   const assignSpace = (s: SpaceRisk) => {
     // Cùng khóa nguồn với luật "việc cần quyết" để việc đã giao không bị gợi ý lại
@@ -102,20 +107,20 @@ export default function KeyPeoplePage() {
   const conc = k?.concentration_pct
   const risk = cap?.risk
   return (
-    <div className="hm ov ceo">
+    <div className="hm ov ceo adm-ui adm-ceo">
       <CeoHead title="Người chủ chốt" question="Kinh nghiệm nào đang nằm ở một người, và đã ghi lại được chưa?" at={brief?.generated_at} loading={loading} onRefresh={() => void reload()} />
       <BriefError error={error} />
       {!brief && loading ? <ChartSkeleton height={320} /> : !k ? (!error && <FailNote />) : (
         <div className={clsx('ov-body', loading && 'stale')} aria-busy={loading}>
-          <div className="ceo-tiles">
+          <div className="ceo-tiles adm-kpi-grid">
             <CeoTile icon={<KeyRound size={18} />} label="Độ tập trung" loading={false} value={conc == null ? null : `${num(conc)}%`} tone={conc != null && conc >= 50 ? 'bad' : conc != null && conc >= 35 ? 'warn' : undefined} note="Tài liệu do 2 người nhiều nhất giữ" />
-            <CeoTile icon={<Layers size={18} />} label="Lĩnh vực phụ thuộc một người" loading={false} value={k.live_documents ? num(k.spaces_at_risk.length) : null} tone={k.spaces_at_risk.length ? 'bad' : undefined} note="Một người giữ từ 70%" />
-            <CeoTile icon={<UserX size={18} />} label="Ngừng hoạt động còn đứng tên" loading={false} value={k.live_documents ? num(inactive) : null} tone={inactive ? 'bad' : undefined} note="Trong danh sách bên dưới" />
-            <CeoTile icon={<FileText size={18} />} label="Tài liệu đã xuất bản" loading={false} value={num(k.live_documents)} note="Mẫu số của độ tập trung" />
+            <CeoTile icon={<Layers size={18} />} label="Phụ thuộc 1 người" tip="Lĩnh vực chỉ một người giữ từ 70% tài liệu" loading={false} value={k.live_documents ? num(k.spaces_at_risk.length) : null} tone={k.spaces_at_risk.length ? 'bad' : undefined} note="Một người giữ từ 70%" />
+            <CeoTile icon={<UserX size={18} />} label="Đã nghỉ còn đứng tên" tip="Người ngừng hoạt động nhưng còn đứng tên tài liệu" loading={false} value={k.live_documents ? num(inactive) : null} tone={inactive ? 'bad' : undefined} note="Trong danh sách bên dưới" />
+            <CeoTile icon={<FileText size={18} />} label="Tài liệu xuất bản" loading={false} value={num(k.live_documents)} note="Mẫu số của độ tập trung" />
           </div>
           {cap && (risk?.spaces || cap.totals.open || cap.totals.done || cap.pending?.total) ? (
             <div className="cap-cover">
-              <NotebookPen size={18} className="text-brand shrink-0" />
+              <NotebookPen size={16} className="text-brand shrink-0" />
               <span>{risk?.spaces
                 ? <>Đã ghi lại kinh nghiệm thành tài liệu cho <b>{num(risk.documented)}/{num(risk.spaces)}</b> lĩnh vực rủi ro ({num(risk.pct ?? 0)}%)</>
                 : <>Đã có <b>{num(cap.totals.done)}</b> tài liệu đã xuất bản từ phiên rút tri thức</>}
@@ -123,6 +128,13 @@ export default function KeyPeoplePage() {
                 {cap.totals.open ? ` · ${num(cap.totals.open)} phiên đang mở` : ''}</span>
               <Link to="/rut-tri-thuc?tab=open" className="btn ghost sm">Xem các phiên</Link>
             </div>) : null}
+          {(orphanCount || idle?.total) ? (
+            <Card title="Người phụ trách và người chưa dùng" aside={<span className="ceo-sub">{idle ? `Chưa dùng quá ${idle.days} ngày: ${num(idle.total)} người` : ''}</span>}>
+              {idle && idle.total > 0 && (
+                <p className="m-0 mb-2 text-sm"><UserCog size={14} className="inline mr-1" aria-hidden />{num(idle.total)} người chưa đăng nhập, xem hay hỏi gì quá {num(idle.days)} ngày
+                  {(idle.by_audience.field || idle.by_audience.office) ? ` (${[idle.by_audience.office ? `${num(idle.by_audience.office)} văn phòng` : '', idle.by_audience.field ? `${num(idle.by_audience.field)} sản xuất` : ''].filter(Boolean).join(', ')})` : ''}.</p>)}
+              {orphanCount ? <><h3 className="text-sm font-bold m-0 mb-1">Tài liệu chưa có người phụ trách: {num(orphanCount)}</h3><OrphanDocs max={3} /></> : null}
+            </Card>) : null}
           <Card title="Lĩnh vực rủi ro" aside={k.spaces_at_risk.length ? <b className="ov-total">{num(k.spaces_at_risk.length)} lĩnh vực</b> : null}>
             {!k.live_documents ? <EmptyNote>Chưa đủ dữ liệu</EmptyNote> : !k.spaces_at_risk.length ? <EmptyNote>Không có lĩnh vực nào phụ thuộc một người.</EmptyNote> : <RiskList rows={k.spaces_at_risk} onAssign={assignSpace} onCapture={captureSpace} cap={cap} />}
           </Card>

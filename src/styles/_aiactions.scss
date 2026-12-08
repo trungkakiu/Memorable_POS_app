@@ -1,19 +1,19 @@
 // Việc AI đề xuất (components/AiActionCard.tsx, pages/AiActions.tsx): thẻ trắng, viền tím nhạt, một nút chính.
 @use "tokens" as *;
 
-.aa-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: #fff; border: 1px solid $line; border-radius: $r-lg; min-width: 0;
+.aa-card { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--card); border: 1px solid $line; border-radius: $r-lg; min-width: 0;
   &.compact { padding: 10px 12px; border-color: $brand-line; background: $brand-tint; }
 }
 .aa-top { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.aa-ico { width: 28px; height: 28px; border-radius: $r-md; background: $brand-soft; color: $brand; display: grid; place-items: center; flex-shrink: 0; }
+.aa-ico { width: 28px; height: 28px; border-radius: $r-md; background: $brand-soft; color: $brand-fg; display: grid; place-items: center; flex-shrink: 0; }
 .aa-sum { font-weight: 700; color: $ink; line-height: 1.4; overflow-wrap: anywhere; }
 .aa-meta { font-size: 12px; color: $muted; margin-top: 1px; }
 .aa-reason { font-size: 13px; color: $ink-2; line-height: 1.5; }
-.aa-err { font-size: 13px; color: #a3221a; background: #fff5f4; border: 1px solid #f7c9c4; border-radius: $r-md; padding: 6px 9px; }
-.aa-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 2px 0; color: $brand-dark; font-weight: 600; font-size: 13px; cursor: pointer;
+.aa-err { font-size: 13px; color: var(--fg-a3221a); background: var(--bg-fff5f4); border: 1px solid var(--bd-f7c9c4); border-radius: $r-md; padding: 6px 9px; }
+.aa-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 2px 0; color: $brand-fg; font-weight: 600; font-size: 13px; cursor: pointer;
   &:hover { text-decoration: underline; }
 }
-.aa-preview { border: 1px solid $line-soft; border-radius: $r-md; background: #fff; padding: 10px 12px; max-height: 360px; overflow: auto;
+.aa-preview { border: 1px solid $line-soft; border-radius: $r-md; background: var(--card); padding: 10px 12px; max-height: 360px; overflow: auto;
   .md-body { font-size: 13.5px; }
 }
 .aa-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 2px; }

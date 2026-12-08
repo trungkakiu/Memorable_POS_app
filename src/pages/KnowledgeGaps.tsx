@@ -1,8 +1,9 @@
 // Câu hỏi chưa có đáp án (/cau-hoi-chua-co-dap-an): câu hỏi trong chat mà tài liệu chưa trả lời được, gộp câu gần giống, xếp theo số lần hỏi.
 // Dành cho quản trị, Giám đốc, kiểm duyệt viên. Mỗi câu có ba việc: Giao việc (tạo chỉ đạo bổ sung tài liệu), Có tài liệu, Bỏ qua.
-import { useEffect, useState } from 'react'
+import { AdmRange } from '../components/admin/AdmRange'
+import { useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { CheckCircle2, FileText, Inbox, Loader2, MessageCircleQuestion, Send, XCircle } from 'lucide-react'
+import { CheckCircle2, FileText, Inbox, Loader2, MessageCircleQuestion, MessageSquareReply, Send, XCircle } from 'lucide-react'
 import { ApiError, get } from '../lib/api'
 import { assignGap, coverGap, dismissGap, Gap, GAP_CHANGED, GAP_STATUS_TEXT, gapAssignees, gapSummary, GapStatus, GapSummary, listGaps } from '../lib/gaps'
 import { dt, num } from '../lib/format'
@@ -10,9 +11,12 @@ import PageHead from '../components/layout/PageHead'
 import { Field, Modal } from '../components/ui'
 import { ErrorBox } from '../components/shared'
 import { toast } from '../store/ui'
+import { CeoMore } from '../components/ceo/CeoMore'
+import GapAnswerSheet from '../components/gaps/GapAnswerSheet'
+import PageGoal from '../components/admin/PageGoal'
 
 const SCOPES = [{ v: '', l: 'Mọi kho' }, { v: 'process', l: 'Quy trình' }, { v: 'business', l: 'Nghiệp vụ' }, { v: 'document', l: 'Tài liệu văn bản' }]
-const STATUSES: { v: GapStatus | ''; l: string }[] = [{ v: 'new', l: 'Mới' }, { v: 'assigned', l: 'Đã giao việc' }, { v: 'covered', l: 'Đã có tài liệu' }, { v: 'dismissed', l: 'Bỏ qua' }, { v: '', l: 'Tất cả' }]
+const STATUSES: { v: GapStatus | ''; l: string }[] = [{ v: 'new', l: 'Mới' }, { v: 'assigned', l: 'Đã giao việc' }, { v: 'covered', l: 'Đã có tài liệu' }, { v: 'answered', l: 'Đã trả lời' }, { v: 'dismissed', l: 'Bỏ qua' }, { v: '', l: 'Tất cả' }]
 const ROLE_TEXT: Record<string, string> = { reader: 'Người đọc', contributor: 'Đóng góp', moderator: 'Kiểm duyệt', admin: 'Quản trị', ceo: 'Giám đốc' }
 
 const inDays = (n: number) => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA')
@@ -25,11 +29,21 @@ export default function KnowledgeGaps() {
   const [rows, setRows] = useState<Gap[] | null>(null)
   const [sum, setSum] = useState<GapSummary | null>(null)
   const [err, setErr] = useState<ApiError | string | null>(null)
-  const [dlg, setDlg] = useState<{ kind: 'assign' | 'cover'; gap: Gap } | null>(null)
+  const [dlg, setDlg] = useState<{ kind: 'assign' | 'cover' | 'answer'; gap: Gap } | null>(null)
 
+  const [leaving, setLeaving] = useState<Set<number>>(new Set())
+  const cur = useRef<Gap[] | null>(null)
+  cur.current = rows
   const load = () => {
     setErr(null)
-    listGaps({ status, scope, from, to }).then((r) => setRows(r.items)).catch((e) => { setRows([]); setErr(e instanceof ApiError ? e : String(e)) })
+    // Thẻ vừa xử lý mờ dần tại chỗ rồi mới rút khỏi danh sách; không đặt lại danh sách về rỗng nên vị trí cuộn được giữ.
+    listGaps({ status, scope, from, to }).then((r) => {
+      const ids = new Set(r.items.map((x) => x.id))
+      const gone = (cur.current || []).filter((x) => !ids.has(x.id)).map((x) => x.id)
+      if (!gone.length) { setRows(r.items); return }
+      setLeaving(new Set(gone))
+      window.setTimeout(() => { setRows(r.items); setLeaving(new Set()) }, 200)
+    }).catch((e) => { setRows([]); setErr(e instanceof ApiError ? e : String(e)) })
     gapSummary().then(setSum).catch(() => undefined)
   }
   useEffect(() => { setRows(null); load() }, [status, scope, from, to]) // eslint-disable-line
@@ -40,12 +54,13 @@ export default function KnowledgeGaps() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 adm-ui adm-ceo">
       <PageHead title="Câu hỏi chưa có đáp án" desc="Câu hỏi trong chat mà tài liệu chưa trả lời được. Câu gần giống được gộp, hỏi nhiều nhất xếp trên." />
+      <PageGoal id="chua-co-dap-an" />
       <div className="gp-sum">
-        <div><b>{sum ? num(sum.new) : '-'}</b><span>Câu mới</span></div>
-        <div><b>{sum ? num(sum.open) : '-'}</b><span>Đang mở</span></div>
-        <div><b>{sum ? num(sum.asks_7d) : '-'}</b><span>Lượt hỏi 7 ngày</span></div>
+        <div><span>Câu mới</span><b>{sum ? num(sum.new) : '-'}</b></div>
+        <div><span>Đang mở</span><b>{sum ? num(sum.open) : '-'}</b></div>
+        <div><span>Lượt hỏi 7 ngày</span><b>{sum ? num(sum.asks_7d) : '-'}</b></div>
       </div>
       <div className="gp-filters">
         <select className="select !w-auto" aria-label="Trạng thái" value={status} onChange={(e) => setStatus(e.target.value as GapStatus | '')}>
@@ -54,16 +69,14 @@ export default function KnowledgeGaps() {
         <select className="select !w-auto" aria-label="Kho" value={scope} onChange={(e) => setScope(e.target.value)}>
           {SCOPES.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
         </select>
-        <label className="gp-date">Từ<input className="input" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} /></label>
-        <label className="gp-date">Đến<input className="input" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} /></label>
-        {(from || to) && <button className="btn ghost sm" onClick={() => { setFrom(''); setTo('') }}>Xóa ngày</button>}
+        <AdmRange from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <ErrorBox error={err} onRetry={load} />
       {!rows && <div className="ls-empty-line"><Loader2 size={16} className="animate-spin" />Đang tải…</div>}
       {rows && rows.length === 0 && !err && <div className="ls-empty-line"><Inbox size={16} />Không có câu hỏi nào trong mục này.</div>}
       <div className="flex flex-col gap-3">
         {rows?.map((g) => (
-          <article key={g.id} className={clsx('ax-q gp-q', g.status)}>
+          <article key={g.id} className={clsx('ax-q gp-q', g.status, leaving.has(g.id) && 'leaving')}>
             <div className="ax-q-head">
               <span className="ax-q-ic" aria-hidden><MessageCircleQuestion size={18} /></span>
               <div className="min-w-0 flex-1">
@@ -79,14 +92,21 @@ export default function KnowledgeGaps() {
             </div>
             {g.status !== 'covered' && g.status !== 'dismissed' && (
               <div className="gp-act">
-                {g.status === 'new' && <button className="btn sm" onClick={() => setDlg({ kind: 'assign', gap: g })}><Send size={14} />Giao việc</button>}
-                <button className="btn outline sm" onClick={() => setDlg({ kind: 'cover', gap: g })}><FileText size={14} />Có tài liệu</button>
-                <button className="btn ghost sm" onClick={() => void dismiss(g)}><XCircle size={14} />Bỏ qua</button>
+                <button className="btn sm" onClick={() => setDlg({ kind: 'answer', gap: g })}><MessageSquareReply size={14} />Trả lời</button>
+                {g.status === 'new'
+                  ? <button className="btn sm outline" onClick={() => setDlg({ kind: 'assign', gap: g })}><Send size={14} />Giao việc</button>
+                  : <button className="btn sm outline" onClick={() => setDlg({ kind: 'cover', gap: g })}><FileText size={14} />Có tài liệu</button>}
+                <CeoMore items={[
+                  { label: 'Có tài liệu', icon: <FileText size={15} />, hidden: g.status !== 'new', onClick: () => setDlg({ kind: 'cover', gap: g }) },
+                  { label: 'Bỏ qua', icon: <XCircle size={15} />, onClick: () => void dismiss(g) },
+                ]} />
               </div>)}
-            {g.status === 'covered' && g.item_id && <a className="btn ghost sm !px-0 w-fit" href={`#/items/${g.item_id}`}><FileText size={14} />Mở tài liệu</a>}
+            {g.status === 'answered' && <p className="m-0 text-sm text-ink-2 line-clamp-3">{g.answer}</p>}
+            {(g.status === 'covered' || g.status === 'answered') && g.item_id && <a className="btn ghost sm !px-0 w-fit" href={`#/items/${g.item_id}`}><FileText size={14} />Mở tài liệu</a>}
           </article>))}
       </div>
       {dlg?.kind === 'assign' && <AssignDialog gap={dlg.gap} onClose={() => setDlg(null)} />}
+      {dlg?.kind === 'answer' && <GapAnswerSheet gapId={dlg.gap.id} onClose={() => setDlg(null)} />}
       {dlg?.kind === 'cover' && <CoverDialog gap={dlg.gap} onClose={() => setDlg(null)} />}
     </div>)
 }
@@ -104,7 +124,7 @@ function AssignDialog({ gap, onClose }: { gap: Gap; onClose: () => void }) {
     try { await assignGap(gap.id, { assignee_id: Number(who), title: title.trim() || undefined, due_date: due }); toast.ok('Đã giao việc'); onClose() } catch (e) { toast.error(e instanceof ApiError ? e.full : String(e)); setBusy(false) }
   }
   return (
-    <Modal title="Giao việc" size="sm" onClose={onClose} closable={!busy}
+    <Modal title="Giao việc" size="sm" className="adm-ui adm-ceo" onClose={onClose} closable={!busy}
       footer={<><button className="btn outline" disabled={busy} onClick={onClose}>Hủy</button><button className="btn" disabled={busy || !who || !due} onClick={() => void save()}>Giao việc</button></>}>
       <div className="flex flex-col gap-3">
         <Field label="Người nhận">
@@ -137,7 +157,7 @@ function CoverDialog({ gap, onClose }: { gap: Gap; onClose: () => void }) {
     try { await coverGap(gap.id, pick); toast.ok('Đã ghi nhận có tài liệu'); onClose() } catch (e) { toast.error(e instanceof ApiError ? e.full : String(e)); setBusy(false) }
   }
   return (
-    <Modal title="Có tài liệu" size="sm" onClose={onClose} closable={!busy}
+    <Modal title="Có tài liệu" size="sm" className="adm-ui adm-ceo" onClose={onClose} closable={!busy}
       footer={<><button className="btn outline" disabled={busy} onClick={onClose}>Hủy</button><button className="btn" disabled={busy || !pick} onClick={() => void save()}><CheckCircle2 size={15} />Lưu</button></>}>
       <div className="flex flex-col gap-3">
         <p className="m-0 text-sm text-ink-2 line-clamp-2">{gap.question}</p>

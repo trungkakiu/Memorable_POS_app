@@ -1,4 +1,4 @@
-// Trang xem một bộ số liệu nghiệp vụ: đầu trang (tên, huy hiệu, ngày số liệu), thẻ tóm tắt, bảng dữ liệu có tìm/sắp xếp/phân trang, Tải về, Cập nhật số liệu.
+// Trang xem một bảng tra cứu: đầu trang (tên, huy hiệu, ngày số liệu), thẻ tóm tắt, bảng dữ liệu có tìm/sắp xếp/phân trang, Tải về, Cập nhật số liệu.
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowLeft, ArrowUp, Download, Loader2, RefreshCw, Search } from 'lucide-react'
@@ -31,7 +31,7 @@ export default function BusinessView({ it, canWrite, onChanged }: { it: ItemDeta
     let live = true
     setLoading(true)
     get<Page>(`/items/${it.id}/business-data`, { sheet, page, q: kw || undefined, sort: sort?.col, dir: sort?.dir }).then((d) => { if (live) { setData(d); setErr('') } })
-      .catch((e) => { if (live) setErr(friendly(e, 'Chưa mở được bảng số liệu')) }).finally(() => live && setLoading(false))
+      .catch((e) => { if (live) setErr(friendly(e, 'Chưa mở được bảng tra cứu')) }).finally(() => live && setLoading(false))
     return () => { live = false }
   }, [it.id, sheet, page, kw, sort, it.data_as_of])
 
@@ -52,10 +52,10 @@ export default function BusinessView({ it, canWrite, onChanged }: { it: ItemDeta
         <span className="bv-badge">Nghiệp vụ</span>
         {it.data_stale && <span className="bv-badge old">Cần cập nhật</span>}
         {it.status !== 'approved' && <span className="bv-badge">{STATUS_LABEL[it.status] || it.status}</span>}
-        <div className="bv-asof">{it.data_as_of ? `Số liệu đến ${showDate(String(it.data_as_of))}` : 'Chưa có ngày số liệu'}</div>
+        <div className="bv-asof">{it.data_as_of ? `Áp dụng từ ${showDate(String(it.data_as_of))}` : 'Chưa có ngày áp dụng'}</div>
         <div className="bv-act">
           <button className="btn outline" disabled={!data} onClick={() => void save()}><Download size={16} />Tải về</button>
-          {canWrite && <button className="btn" onClick={() => setUpd(true)}><RefreshCw size={16} />Cập nhật số liệu</button>}
+          {canWrite && <button className="btn" onClick={() => setUpd(true)}><RefreshCw size={16} />Cập nhật bảng</button>}
         </div>
       </div>
 
@@ -77,7 +77,7 @@ export default function BusinessView({ it, canWrite, onChanged }: { it: ItemDeta
       </div>
       {err && <div className="wiz-err" role="alert">{err}</div>}
       {data && (
-        <div className="bv-grid" tabIndex={0} aria-label="Bảng số liệu">
+        <div className="bv-grid" tabIndex={0} aria-label="Bảng tra cứu">
           <table>
             <thead><tr>{data.columns.map((c, i) => (
               <th key={i} className={c.type === 'number' ? 'n' : undefined} onClick={() => toggle(i)} aria-sort={sort?.col === i ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
@@ -113,21 +113,21 @@ function RefreshDialog({ id, onClose, onDone }: { id: number; onClose: () => voi
     } catch (e) { setErr(friendly(e, 'Không mở được hộp chọn tệp.')) }
   }
   async function go() {
-    if (!file?.bytes || !asOf) return
+    if (!file?.bytes) return
     setBusy(true); setErr('')
-    const r = await deskApi().uploadForm({ path: `/items/${id}/business/refresh`, token: getToken(), files: [{ name: file.name, bytes: file.bytes }], fields: { data_as_of: asOf } })
+    const r = await deskApi().uploadForm({ path: `/items/${id}/business/refresh`, token: getToken(), files: [{ name: file.name, bytes: file.bytes }], fields: asOf ? { data_as_of: asOf } : {} })
     setBusy(false)
-    if (r.ok && r.data?.ok) { toast.ok('Đã cập nhật số liệu'); return onDone() }
+    if (r.ok && r.data?.ok) { toast.ok('Đã cập nhật bảng'); return onDone() }
     const m = r.data?.json?.RM
     setErr(r.data?.status === 409 ? 'Tệp này giống bản hiện có' : /[À-ỹ]/.test(String(m || r.error || '')) ? String(m || r.error) : 'Chưa cập nhật được. Hãy thử lại.')
   }
   return (
-    <Modal title="Cập nhật số liệu" size="sm" className="wiz" closable={!busy} onClose={onClose}
-      footer={<><button className="btn outline" onClick={onClose}>Hủy</button><button className="btn" disabled={busy || !file || !asOf} onClick={() => void go()}>{busy ? <Loader2 size={16} className="animate-spin" /> : null}Cập nhật</button></>}>
+    <Modal title="Cập nhật bảng tra cứu" size="sm" className="wiz" closable={!busy} onClose={onClose}
+      footer={<><button className="btn outline" onClick={onClose}>Hủy</button><button className="btn" disabled={busy || !file} onClick={() => void go()}>{busy ? <Loader2 size={16} className="animate-spin" /> : null}Cập nhật</button></>}>
       {err && <div className="wiz-err" role="alert">{err}</div>}
       <div className="flex flex-col gap-3">
         <button type="button" className="btn outline" style={{ minHeight: 44 }} onClick={() => void pick()}>{file ? file.name : 'Chọn tệp'}</button>
-        <Field label="Số liệu đến ngày *"><input className="input" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></Field>
+        <Field label="Áp dụng từ ngày"><input className="input" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></Field>
       </div>
     </Modal>)
 }

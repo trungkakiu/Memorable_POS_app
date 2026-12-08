@@ -1,5 +1,6 @@
 // Trang chủ Giám đốc: "Đang diễn ra" (chỉ đạo, sự cố, tài liệu mới) và "Báo cáo nghiên cứu gần đây". Chỉ đọc API sẵn có.
 // Không có câu hỏi riêng của nhân viên; chỉ tiêu đề, người nhận, hạn.
+import { INCIDENTS_ENABLED } from '../../lib/releaseStage'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { FlaskConical } from 'lucide-react'
@@ -17,7 +18,7 @@ const RS_LABEL: Record<string, string> = { queued: 'Đang chờ', running: 'Đan
 
 export function Ongoing() {
   const dir = useGet<Dir[]>('/executive/directives', { status: 'open' })
-  const inc = useGet<{ incidents: Inc[] }>('/incidents', { status: 'open', limit: 3 })
+  const inc = useGet<{ incidents: Inc[] }>('/incidents', { status: 'open', limit: 3 }, INCIDENTS_ENABLED)
   const docs = useGet<{ items: Doc[] }>('/items', { status: 'approved', sort: 'updated', limit: 5 })
   return (
     <section className="hm-sec hb-ongoing">
@@ -29,12 +30,12 @@ export function Ongoing() {
               <span className="hb-t">{d.title}</span>
               <span className="hb-m">{d.assignee?.name || 'Chưa giao'}{d.due_date ? ` · hạn ${dm(d.due_date)}` : ''}{d.overdue && <em className="hb-late">Quá hạn</em>}</span>
             </Link>)} />
-        <MiniList title="Sự cố đang mở" to="/incidents" rows={inc.data?.incidents} loading={inc.loading} error={!!inc.error} limit={3} empty="Không có sự cố nào đang mở."
+        {INCIDENTS_ENABLED && <MiniList title="Sự cố đang mở" to="/incidents" rows={inc.data?.incidents} loading={inc.loading} error={!!inc.error} limit={3} empty="Không có sự cố nào đang mở."
           render={(s) => (
             <Link to="/incidents">
               <span className="hb-t">{s.title}</span>
               <span className="hb-m">{s.system}{s.detected_at ? ` · từ ${dm(s.detected_at)}` : ''}</span>
-            </Link>)} />
+            </Link>)} />}
         <MiniList title="Tài liệu mới xuất bản" to="/kho-tri-thuc?kho=all&xem=ds&status=approved" rows={docs.data?.items} loading={docs.loading} error={!!docs.error} limit={5} empty="Tuần này chưa có tài liệu mới."
           render={(d) => (
             <Link to={`/items/${d.id}`}>

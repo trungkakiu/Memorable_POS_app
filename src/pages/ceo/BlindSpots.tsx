@@ -15,19 +15,18 @@ export default function BlindSpotsPage() {
   const chat = useGet<{ new: number }>('/knowledge-gaps/summary')
   const failed = s ? s.gaps.reduce((a, g) => a + g.searches, 0) : null
   return (
-    <div className="hm ov ceo">
+    <div className="hm ov ceo adm-ui adm-ceo">
       <CeoHead title="Điểm mù" question={`Người dùng cần gì mà kho chưa có? Tính theo ${brief?.blind_spots?.window_days ?? 30} ngày gần nhất`} at={brief?.generated_at} loading={loading} onRefresh={() => void reload()} />
       <BriefError error={error} />
-      {chat.data && chat.data.new > 0 && <p className="m-0 text-sm"><Link className="ov-link" to="/cau-hoi-chua-co-dap-an">Còn {num(chat.data.new)} câu hỏi trong chat chưa có đáp án. Xem danh sách</Link></p>}
       {!brief && loading ? <ChartSkeleton height={320} /> : !s ? (!error && <FailNote />) : (
         <div className={clsx('ov-body', loading && 'stale')} aria-busy={loading}>
-          <div className="ceo-tiles three">
+          <div className="ceo-tiles three adm-kpi-grid c3">
             <CeoTile icon={<SearchX size={18} />} label="Câu tìm không ra" loading={false} value={num(s.gaps.length)} tone={s.gaps.length ? 'warn' : undefined} note={`Nhiều nhất, trong ${s.window_days} ngày`} />
             <CeoTile icon={<Search size={18} />} label="Lượt tìm thất bại" loading={false} value={num(failed)} note="Của các câu trong danh sách" />
             <CeoTile icon={<Eye size={18} />} label="Lĩnh vực ít dùng" loading={false} value={num(s.little_used_spaces.length)} tone={s.little_used_spaces.length ? 'warn' : undefined} note="Có tài liệu, ít người mở" />
           </div>
-          <div className="ceo-2col">
-            <Card title="Tìm không ra">
+          <div className="ceo-2col adm-pair-start">
+            <Card title="Tìm không ra" aside={chat.data && chat.data.new > 0 ? <Link className="ov-link" to="/cau-hoi-chua-co-dap-an" title="Câu hỏi trong chat chưa có đáp án">{num(chat.data.new)} câu hỏi chat chưa có đáp án</Link> : null}>
               {!s.gaps.length ? <EmptyNote>Không có lượt tìm nào không ra kết quả trong kỳ này.</EmptyNote> : (
                 <ul className="ceo-rows ceo-gaps">
                   {s.gaps.map((g) => (

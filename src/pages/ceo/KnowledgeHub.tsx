@@ -30,7 +30,7 @@ export default function KnowledgeHub() {
   const want = sp.get('tab')
   const cur = TABS.find((t) => t.key === want) ?? TABS[0]
   return (
-    <div className="flex flex-col gap-4 kn-hub">
+    <div className="flex flex-col gap-4 kn-hub adm-ui adm-ceo">
       <PageHead title="Tri thức công ty" desc="Tri thức của công ty đang được góp và dùng thế nào, có khỏe không, đang nằm ở ai." />
       <PageTabs tabs={TABS.map((t) => ({ to: tabLink(t.key), label: t.label, icon: t.icon, on: t.key === cur.key }))} />
       <CeoEmbedded.Provider value>

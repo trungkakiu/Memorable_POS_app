@@ -16,7 +16,7 @@ export function ClarifyCard({ c, onAnswer, onDismiss, busy }: { c: ClarifyAsk; o
   const toggle = (i: number) => setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]))
   const free = text.trim()
   return (
-    <section className="clr" aria-label="Trợ lý hỏi lại bạn">
+    <section className="clr" aria-label="Trợ lý hỏi lại anh/chị">
       <div className="clr-q">{c.question}</div>
       {c.multi && <div className="clr-hint">Chọn một hay nhiều ý, rồi bấm Gửi</div>}
       <div className="clr-opts" role={c.multi ? 'group' : 'list'}>

@@ -14,6 +14,7 @@ import { CeoFoot } from '../../components/ceo/parts'
 import { useDirectiveDialog } from '../../components/ceo/DirectiveDialog'
 import { DecisionCards, FigureGrid, OnboardingNote, ProposalNote, RiskList } from '../../components/ceo/weekly/parts'
 import type { WeeklyResponse } from '../../components/ceo/weekly/types'
+import PageGoal from '../../components/admin/PageGoal'
 
 const WEEK_RE = /^\d{4}-W\d{2}$/
 const ddmm = (day: string) => day.split('-').reverse().slice(0, 2).join('/')
@@ -45,10 +46,14 @@ export default function WeeklyPage() {
     </select>)
 
   return (
-    <div className="hm ov ceo wk">
-      <PageHead title="Bản tin tuần" desc="Tuần qua có gì, tuần này cần quyết gì."
-        meta={w && b ? <>{w.label}{b.period ? `, số liệu từ ${ddmm(b.period.from)} đến ${ddmm(b.period.to)}` : ''}{!w.current && <span className="wk-old">Bản tin cũ</span>}</> : null}
-        actions={w ? <>{picker}<button type="button" className="btn outline" onClick={() => void copyText(w.chat_text)}><Copy size={15} aria-hidden />Chép bản tin ngắn</button></> : null} />
+    <div className="hm ov ceo wk adm-ui adm-ceo">
+      <PageHead title="Bản tin tuần" desc="Tuần qua có gì, tuần này cần quyết gì." />
+      <PageGoal id="ban-tin" />
+      {w && b && (
+        <div className="ceo-toolbar" role="group" aria-label="Bản tin của tuần">
+          <span className="ceo-bar-q">{w.label}{b.period ? `, số liệu từ ${ddmm(b.period.from)} đến ${ddmm(b.period.to)}` : ''}{!w.current && <span className="wk-old">Bản tin cũ</span>}</span>
+          <div className="ceo-toolbar-c">{picker}<button type="button" className="btn outline sm" onClick={() => void copyText(w.chat_text)}><Copy size={14} aria-hidden />Chép bản tin ngắn</button></div>
+        </div>)}
       {error && (
         <div className="ov-error" role="alert">
           {error.status === 404 ? <>Không có bản tin của tuần này. <Link className="ov-link" to="/ban-tin">Xem tuần hiện tại</Link></>

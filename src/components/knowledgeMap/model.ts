@@ -291,11 +291,11 @@ export const DEFAULT_FILTERS: Filters = { spaceIds: [], types: [], status: 'all'
 
 // Đơn sắc tím theo hệ thống; chỉ tín hiệu cần chú ý mới dùng màu khác (hổ phách: quá hạn, đỏ đất: phụ thuộc một người / thiếu tài liệu)
 export const C = {
-  space: '#7a2ee6', spaceRisk: '#d9825b', gap: '#d9825b',
-  item: '#a87cf0', itemOfficial: '#6a22cc', itemOverdue: '#d97706', itemRestricted: '#3b1a78',
-  person: '#475569', tag: '#c4a8f7', edge: '#cdbcf0', edgeTag: '#e2d6fa', edgeOwner: '#cbd5e1',
+  space: '#2e6b3f', spaceRisk: '#d9825b', gap: '#d9825b',
+  item: '#a0ccad', itemOfficial: '#1f5130', itemOverdue: '#d97706', itemRestricted: '#183721',
+  person: '#475569', tag: '#c1deca', edge: '#cae2d1', edgeTag: '#e1efe5', edgeOwner: '#cbd5e1',
 }
-export const TYPE_COLOR: Record<string, string> = { document: '#9f6cf2', article: '#6a22cc', prompt: '#c9adf8', runbook: '#4c1d95' }
+export const TYPE_COLOR: Record<string, string> = { document: '#97c7a5', article: '#1f5130', prompt: '#c5e0cd', runbook: '#1d4429' }
 
 export const itemColor = (it: GItem, by: Filters['colorBy']) => {
   if (by === 'type') return TYPE_COLOR[it.type] || C.item
@@ -405,7 +405,7 @@ export function buildModel(g: Graph, f: Filters, budget: number, expanded: Set<n
     const k = Math.cbrt(1 / (a * b * c))
     return { ax: a * k, ay: b * k, az: c * k, yaw: r() * Math.PI, pitch: (r() - 0.5) * 1.4, ph: [r() * 6.28, r() * 6.28, r() * 6.28] }
   })
-  const SHADES = ['#8b7bd8', '#a28fe0', '#7f9bd6', '#b49ad0', '#8fb0c9', '#c0a3d8'] // sắc tím xanh dịu, mỗi nhóm một sắc
+  const SHADES = ['#41985b', '#a2cdaf', '#7f9bd6', '#a5c5af', '#8fb0c9', '#aad1b6'] // sắc tím xanh dịu, mỗi nhóm một sắc
 
   const nodes: MapNode[] = []
   const edges: MapEdge[] = []
@@ -419,7 +419,7 @@ export function buildModel(g: Graph, f: Filters, budget: number, expanded: Set<n
     const list = bySpace.get(s.id) || []
     const warn = s.single_owner_risk ? 'owner' : s.ask_fail > 0 && s.items < 3 ? 'gap' : null
     const isCluster = collapsed.has(s.id)
-    add({ key: `s${s.id}`, kind: isCluster ? 'cluster' : 'space', id: s.id, label: s.name, x: cx, y: cy, z: cz, size: isCluster ? 2 + Math.cbrt(list.length) * 0.6 : 1.4, color: warn === 'owner' ? C.spaceRisk : warn === 'gap' ? C.gap : '#5b4aa8', warn, spaceId: s.id })
+    add({ key: `s${s.id}`, kind: isCluster ? 'cluster' : 'space', id: s.id, label: s.name, x: cx, y: cy, z: cz, size: isCluster ? 2 + Math.cbrt(list.length) * 0.6 : 1.4, color: warn === 'owner' ? C.spaceRisk : warn === 'gap' ? C.gap : '#3d6148', warn, spaceId: s.id })
     const shade = warn === 'owner' ? C.spaceRisk : SHADES[si % SHADES.length]
     const members: number[] = []
     const cy_ = Math.cos(sh.yaw); const sy_ = Math.sin(sh.yaw); const cp = Math.cos(sh.pitch); const sp = Math.sin(sh.pitch)

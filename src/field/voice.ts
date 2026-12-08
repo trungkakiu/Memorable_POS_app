@@ -14,6 +14,8 @@ export interface VoiceOpts {
   /** Có thì bản ghi được giao cho hàm này (ví dụ gửi thẳng lên máy chủ) thay vì chép thành chữ ngay. Ném lỗi để giữ bản ghi cho lần gửi lại. */
   onFile?: (file: LocalFile) => Promise<void>
   maxSeconds?: number
+  /** Có thì tự dừng và gửi khi đã nghe thấy tiếng nói rồi im lặng chừng này mili giây (ví dụ 2000) */
+  silenceMs?: number
 }
 
 /** state: off (chưa ghi) · on (đang ghi) · busy (đang gửi / chép thành chữ). toggle(): bấm lần 1 bắt đầu, lần 2 dừng và trả chữ. hold: gắn vào nút để giữ-nói. */
@@ -59,7 +61,15 @@ export function useVoice(onText: (text: string) => void, opts: VoiceOpts = {}) {
     if (rec.current) return
     setErr(''); setKept(null)
     try {
-      rec.current = await startRecorder({ maxSeconds: optsRef.current.maxSeconds ?? 120, onLevel: wave.onLevel, onLimit: () => void stop() })
+      let heard = false; let lastLoud = Date.now()
+      const onLevel = (l: number) => {
+        wave.onLevel(l)
+        const quiet = optsRef.current.silenceMs
+        if (!quiet) return
+        const now = Date.now()
+        if (l > 0.12) { heard = true; lastLoud = now } else if (heard && now - lastLoud >= quiet) { heard = false; void stop() }
+      }
+      rec.current = await startRecorder({ maxSeconds: optsRef.current.maxSeconds ?? 120, onLevel, onLimit: () => void stop() })
       setState('on'); setSecs(0)
       timer.current = setInterval(() => setSecs((s) => s + 1), 1000)
       if (stopWhenReady.current) { stopWhenReady.current = false; void stop() }

@@ -33,7 +33,7 @@ export const ScopeDot = ({ scope }: { scope: Scope }) => <i className={clsx('ks-
 const onEnter = (fn: () => void) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } }
 const ds = (q: string) => `/kho-tri-thuc?kho=all&xem=ds&${q}`
 
-function QuickSearch() {
+export function QuickSearch() {
   const nav = useNavigate()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<ItemRow[] | null>(null)

@@ -1,13 +1,15 @@
 // Mục "Trợ lý của tôi": cá nhân hóa, cấp hiện có, chủ đề hệ thống suy ra và những gì được thống kê. Dùng ở cả 3 giao diện.
 import { ReactNode, useEffect, useState } from 'react'
 import clsx from 'clsx'
-import { BarChart3, Clock, Lock, Sparkles } from 'lucide-react'
+import { BarChart3, Clock, Lock, Palette, Sparkles } from 'lucide-react'
+import ThemeSwitch from './ui/ThemeSwitch'
 import { ApiError } from '../lib/api'
 import { num } from '../lib/format'
 import { AiPrefs, KnowledgeLevel, LEVELS, levelName } from '../lib/knowledgeLevel'
 import { pendingOf, useAiProfile } from '../store/aiProfile'
 import { toast } from '../store/ui'
 import { LevelRequestDialog, UiVariant } from './chat/LevelBlocked'
+import MyChannels from './MyChannels'
 
 const DETAIL: { v: AiPrefs['detail']; l: string }[] = [{ v: 'brief', l: 'Ngắn gọn' }, { v: 'normal', l: 'Vừa đủ' }, { v: 'deep', l: 'Chi tiết' }]
 const FORMAT: { v: AiPrefs['format']; l: string }[] = [{ v: 'auto', l: 'Tự chọn' }, { v: 'steps', l: 'Từng bước' }, { v: 'explain', l: 'Giải thích' }]
@@ -55,6 +57,7 @@ export default function MyAssistant({ variant = 'admin' }: { variant?: UiVariant
   const maxTopic = Math.max(1, ...profile.topics.map((t) => t.count))
   return (
     <div className={clsx('ma', variant)}>
+      <Block icon={<Palette size={15} />} title="Giao diện"><ThemeSwitch /></Block>
       <Block icon={<Lock size={15} />} title="Cấp kiến thức">
         <div className="ma-level">
           <div className="ma-steps" role="img" aria-label={`Cấp hiện có: ${levelName(profile.level)}`}>
@@ -100,6 +103,7 @@ export default function MyAssistant({ variant = 'admin' }: { variant?: UiVariant
             ? <button type="button" className="ov-link ma-more" aria-expanded={allTracked} onClick={() => setAllTracked(!allTracked)}>{allTracked ? 'Thu gọn' : 'Xem thêm'}</button> : null}
         </> : <p className="ma-note">Chưa đủ dữ liệu</p>}
       </Block>
+      <MyChannels />
       {asking && <LevelRequestDialog level={asking} onClose={() => setAsking(null)} />}
     </div>)
 }

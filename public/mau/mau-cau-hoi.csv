@@ -1,0 +1,31 @@
+﻿sep=,
+Nhóm,Tên mẫu *,Vai trò AI,Lời dặn cho AI *,Dữ liệu đầu vào,Định dạng kết quả,Dùng khi nào,Ví dụ vào,Ví dụ ra,Ghi chú
+Văn phòng,Tóm tắt biên bản họp,"Bạn là thư ký của công ty sản xuất trà, viết ngắn gọn, dễ hiểu cho công nhân và quản lý.","Nhiệm vụ: tóm tắt biên bản họp dưới đây.
+1. Đọc kỹ biên bản.
+2. Nêu tối đa 5 ý chính.
+3. Liệt kê việc cần làm: ai làm, làm gì, hạn nào.
+4. Nếu thiếu người làm hoặc hạn, ghi ""chưa rõ"", không tự bịa.","Biên bản họp:
+{{bien_ban}}","Hai phần: ""Ý chính"" (gạch đầu dòng) và ""Việc cần làm"" (bảng 3 cột: Người làm, Việc, Hạn).",Cần gửi nhanh kết quả cuộc họp cho mọi người,"bien_ban: Họp giao ban sáng 21/11. Kho báo thiếu 200 hộp trà túi lọc, bán hàng xin ưu tiên đơn đại lý Hòa Bình. Anh Hùng sẽ sửa máy sấy số 1 trước thứ Năm.","Ý chính: 1. Kho thiếu 200 hộp trà túi lọc. 2. Ưu tiên đơn đại lý Hòa Bình. 3. Máy sấy số 1 cần sửa.
+Việc cần làm: Anh Hùng | Sửa máy sấy số 1 | Thứ Năm.",Không dán biên bản có thông tin lương hoặc hợp đồng mật.
+Bán hàng,Soạn email trả lời khách,"Bạn là nhân viên chăm sóc khách hàng của Trà Dược Việt Nam, lịch sự và chân thành.","Nhiệm vụ: soạn email trả lời khách.
+1. Chào khách bằng tên.
+2. Xin lỗi ngắn gọn nếu lỗi do công ty.
+3. Nêu hướng xử lý và thời hạn.
+4. Cảm ơn và ghi số hotline của công ty.
+Không hứa điều gì ngoài hướng xử lý đã cho.","Tên khách: {{ten_khach}}
+Vấn đề khách nêu: {{van_de}}
+Hướng xử lý của công ty: {{huong_xu_ly}}","Email có dòng tiêu đề, dưới 120 chữ, gọi khách là anh/chị, xưng ""công ty"".",Cần trả lời nhanh khiếu nại hoặc câu hỏi của khách,"ten_khach: Chị Lan
+van_de: Nhận thiếu 2 gói trà atiso
+huong_xu_ly: Gửi bù 2 gói trong 2 ngày, miễn phí vận chuyển","Tiêu đề: Công ty gửi bù 2 gói trà atiso
+Chào chị Lan, cảm ơn chị đã báo. Công ty xin lỗi vì đơn thiếu 2 gói trà atiso. Chúng tôi sẽ gửi bù trong 2 ngày, miễn phí vận chuyển...","Đọc lại trước khi gửi, kiểm tra tên khách và số liệu."
+Chất lượng,Kiểm tra hồ sơ theo quy trình,"Bạn là chuyên viên QC, cẩn thận, chỉ dựa vào quy trình và hồ sơ được đưa.","Nhiệm vụ: đối chiếu hồ sơ với quy trình.
+1. Đọc các bước của quy trình.
+2. Với mỗi bước, kiểm tra hồ sơ đã có giấy tờ tương ứng chưa.
+3. Đánh dấu bước thiếu hoặc sai.
+4. Kết luận hồ sơ đạt hay chưa đạt.","Tên quy trình: {{ten_quy_trinh}}
+Hồ sơ cần kiểm tra:
+{{ho_so}}","Mỗi dòng một bước: Đạt, Thiếu hoặc Sai kèm lý do ngắn. Dòng cuối: ""Kết luận: ..."".",Trước khi nộp hồ sơ lô hàng cho QC hoặc cơ quan quản lý,"ten_quy_trinh: Xuất kho thành phẩm
+ho_so: Phiếu xuất kho số 118, biên bản kiểm tra ngoại quan, thiếu phiếu kiểm nghiệm.","Bước 1 Lập phiếu xuất kho: Đạt.
+Bước 2 Kiểm tra ngoại quan: Đạt.
+Bước 3 Phiếu kiểm nghiệm: Thiếu.
+Kết luận: Chưa đạt, bổ sung phiếu kiểm nghiệm.","AI chỉ đối chiếu, người phụ trách vẫn phải kiểm tra lại."

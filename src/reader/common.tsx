@@ -6,7 +6,7 @@ import type { ItemType } from '../lib/types'
 /** Tên gọi dễ hiểu cho từng loại nội dung (thay cho document / article / prompt / runbook). */
 export const TYPE_PLAIN: Record<ItemType, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh mẫu cho AI', runbook: 'Hướng dẫn xử lý sự cố', sop: 'Quy trình' }
 export const typePlain = (type: ItemType, kind?: string | null) => (kind === 'business' ? 'Nghiệp vụ' : TYPE_PLAIN[type])
-export const TYPE_SHORT: Record<ItemType, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Xử lý sự cố', sop: 'Quy trình' }
+export const TYPE_SHORT: Record<ItemType, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Mẫu câu hỏi', runbook: 'Xử lý sự cố', sop: 'Quy trình' }
 export const TYPE_DESC: Record<ItemType, string> = {
   document: 'Quy định, biểu mẫu, tài liệu tham khảo',
   article: 'Bài viết kiến thức, kinh nghiệm làm việc',
@@ -29,7 +29,7 @@ export function friendlyDate(s?: string | null) {
 
 // ---- Cỡ chữ (người dùng chỉnh to nhỏ tùy ý, nhớ lại cho lần sau) ----
 const KEY = 'memorable.reader.scale'
-const initial = () => { try { const v = Number(localStorage.getItem(KEY)); return v >= 0.9 && v <= 1.5 ? v : 1.08 } catch { return 1.08 } }
+const initial = () => { try { const v = Number(localStorage.getItem(KEY)); return v >= 0.9 && v <= 1.5 ? v : 1 } catch { return 1 } }
 interface ReaderUi { scale: number; setScale: (n: number) => void }
 export const useReaderUi = create<ReaderUi>((set) => ({
   scale: initial(),
@@ -49,4 +49,4 @@ export const useUiMode = create<Mode>((set) => ({
   setSimple: (v) => { try { localStorage.setItem(SKEY, v ? '1' : '0') } catch { /* bỏ qua */ } set({ simple: v }) },
 }))
 
-export const TOPIC_COLORS = ['#7a2ee6', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#4f46e5', '#0d9488', '#c026d3']
+export const TOPIC_COLORS = ['#2e6b3f', '#db2777', '#0891b2', '#16a34a', '#ea580c', '#2563eb', '#0d9488', '#38824e']

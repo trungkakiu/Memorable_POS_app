@@ -3,102 +3,115 @@
 // =====================================================================
 //  Khung hỏi trợ lý kiểu ChatGPT: biểu tượng AI · ô gõ · nút + · micro · gửi
 // =====================================================================
-.rd .rd-composer { position: relative; background: #fff; border: 1.5px solid $line; border-radius: $r-lg; box-shadow: 0 12px 32px -20px rgba(98, 40, 200, .45); transition: border-color .15s, box-shadow .15s;
-  &:focus-within { border-color: #b794f6; box-shadow: 0 0 0 4px rgba(122, 46, 230, .12), 0 12px 32px -20px rgba(98, 40, 200, .45); }
+.rd .rd-composer { position: relative; background: var(--card); border: 1.5px solid $line; border-radius: $r-lg; box-shadow: 0 12px 32px -20px rgba(39, 91, 55, .45); transition: border-color .15s, box-shadow .15s;
+  &:focus-within { border-color: #b4d6be; box-shadow: 0 0 0 4px rgba(46, 107, 63, .12), 0 12px 32px -20px rgba(39, 91, 55, .45); }
   &.rec { border-color: #f0a3c4; box-shadow: 0 0 0 4px rgba(227, 96, 159, .12); }
 
   .cmp-top { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 6px; }
-  .ai-badge { width: 38px; height: 38px; border-radius: $r-md; flex-shrink: 0; display: grid; place-items: center; color: #fff; background: $gradient; box-shadow: 0 8px 16px -8px rgba(98, 40, 200, .8); margin-top: 2px; }
+  .ai-badge { width: 38px; height: 38px; border-radius: $r-md; flex-shrink: 0; display: grid; place-items: center; color: #fff; background: $gradient; box-shadow: 0 8px 16px -8px rgba(39, 91, 55, .8); margin-top: 2px; }
   textarea { flex: 1; min-width: 0; border: 0; resize: none; background: transparent; font: inherit; font-size: 1.05em; line-height: 1.55; color: $ink; padding: 8px 0; min-height: 60px; max-height: 220px;
     &:focus { outline: none; } &::placeholder { color: #9298ab; } &[readonly] { color: $ink-2; } }
 
   .cmp-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px 10px 10px; flex-wrap: wrap; }
-  .cmp-ico { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid $line; border-radius: $r-md; background: #fff; color: $ink-2; cursor: pointer; flex-shrink: 0; transition: all .12s;
-    &:hover:not(:disabled) { background: $brand-soft; border-color: $brand-line; color: $brand-dark; }
-    &.on { background: $brand-soft; border-color: $brand-line; color: $brand-dark; }
-    &.ok { background: $ink; border-color: $ink; color: #fff; &:hover:not(:disabled) { background: #2d3348; color: #fff; } }
+  .cmp-ico { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid $line; border-radius: $r-md; background: var(--card); color: $ink-2; cursor: pointer; flex-shrink: 0; transition: all .12s;
+    &:hover:not(:disabled) { background: $brand-soft; border-color: $brand-line; color: $brand-fg; }
+    &.on { background: $brand-soft; border-color: $brand-line; color: $brand-fg; }
+    &.ok { background: $ink-solid; border-color: $ink-solid; color: #fff; &:hover:not(:disabled) { background: #2d3348; color: #fff; } }
     &:disabled { opacity: .55; cursor: not-allowed; } }
-  .cmp-chip { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 13px; border: 1px solid $line; border-radius: $r-md; background: #fff; color: $ink-2; font: inherit; font-weight: 700; font-size: .85em; cursor: pointer;
-    svg { color: $brand; } &:hover { background: $brand-soft; border-color: $brand-line; }
-    &.on { background: $brand-soft; border-color: $brand; color: $brand-deep; } }
+  .cmp-chip { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 13px; border: 1px solid $line; border-radius: $r-md; background: var(--card); color: $ink-2; font: inherit; font-weight: 700; font-size: .85em; cursor: pointer;
+    svg { color: $brand-fg; } &:hover { background: $brand-soft; border-color: $brand-line; }
+    &.on { background: $brand-soft; border-color: $brand; color: $brand-fg-strong; } }
   .cmp-pol { width: 200px; select { height: 40px !important; } }
   .cmp-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .cmp-send { width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: $r-md; background: $gradient; color: #fff; cursor: pointer; box-shadow: 0 8px 16px -8px rgba(98, 40, 200, .9);
-    &:hover:not(:disabled) { filter: brightness(1.08); } &:disabled { background: #e6e0f2; color: #a29bb8; box-shadow: none; cursor: not-allowed; } }
+  .cmp-send { width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: $r-md; background: $gradient; color: #fff; cursor: pointer; box-shadow: 0 8px 16px -8px rgba(39, 91, 55, .9);
+    &:hover:not(:disabled) { filter: brightness(1.08); } &:disabled { background: var(--bg-dfe6e1); color: var(--fg-8fa395); box-shadow: none; cursor: not-allowed; } }
 
   // Menu của nút +
-  .cmp-menu { position: absolute; left: 0; top: 48px; z-index: 30; width: 330px; background: #fff; border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-pop; padding: 6px; animation: pop .14s ease both;
+  .cmp-menu { position: absolute; left: 0; top: 48px; z-index: 30; width: 330px; background: var(--card); border: 1px solid $line; border-radius: $r-lg; box-shadow: $shadow-pop; padding: 6px; animation: pop .14s ease both;
     button { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: $r-md; background: none; text-align: left; cursor: pointer; font: inherit; color: $ink;
-      svg { color: $brand; flex-shrink: 0; margin-top: 2px; } b { display: block; font-size: .92em; } small { display: block; color: $muted; font-size: .78em; margin-top: 1px; }
+      svg { color: $brand-fg; flex-shrink: 0; margin-top: 2px; } b { display: block; font-size: .92em; } small { display: block; color: $muted; font-size: .78em; margin-top: 1px; }
       &:hover { background: $brand-soft; } }
     .sep { height: 1px; background: $line-soft; margin: 4px 8px; } }
 
   // Đang ghi âm: sóng âm thay cho các nút phụ
-  .cmp-wave { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: $r-md; background: #fff5f9; border: 1px solid #f7cfe2; color: #a3245f;
+  .cmp-wave { flex: 1; min-width: 200px; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: $r-md; background: var(--bg-fff5f9); border: 1px solid var(--bd-f7cfe2); color: var(--fg-a3245f);
     .dot { width: 9px; height: 9px; border-radius: 50%; background: #e0457f; animation: rd-blink 1s ease-in-out infinite; flex-shrink: 0; }
     .tm { font-weight: 800; font-variant-numeric: tabular-nums; font-size: .85em; }
     .bars { flex: 1; height: 26px; display: flex; align-items: center; gap: 3px; min-width: 60px;
-      i { flex: 1; max-width: 4px; min-height: 3px; border-radius: 3px; background: linear-gradient(180deg, #b04ad8, #e3609f); transition: height .08s linear; } }
+      i { flex: 1; max-width: 4px; min-height: 3px; border-radius: 3px; background: linear-gradient(180deg, #3a8851, #e3609f); transition: height .08s linear; } }
     .hint { font-size: .78em; font-weight: 700; white-space: nowrap; } }
 
-  .cmp-drop { position: absolute; inset: 0; border-radius: $r-lg; border: 2px dashed $brand; background: rgba(244, 239, 254, .94); display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; color: $brand-deep; pointer-events: none; }
+  .cmp-drop { position: absolute; inset: 0; border-radius: $r-lg; border: 2px dashed $brand; background: rgba(234, 242, 236, .94); display: flex; align-items: center; justify-content: center; gap: 10px; font-weight: 800; color: $brand-fg-strong; pointer-events: none; }
 }
 @keyframes rd-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
 
 // ---- Sóng âm khi đang thu micro (components/ui/VoiceWave.tsx) ----
 .vwave { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; height: 40px; padding: 0 12px; border-radius: 999px; background: $brand-soft; }
 .vwave-dot { width: 9px; height: 9px; border-radius: 50%; background: #e5484d; flex-shrink: 0; animation: vwave-pulse 1.1s ease-in-out infinite; }
-.vwave-bars { flex: 1; min-width: 0; height: 26px; display: flex; align-items: center; justify-content: space-between; gap: 3px; overflow: hidden;
-  i { flex: 1; max-width: 5px; min-width: 2px; height: 100%; border-radius: 3px; background: $brand; transform: scaleY(.12); transform-origin: center; transition: transform 90ms linear; } }
+.vwave-bars { flex: 1; min-width: 0; height: 28px; display: block; color: $brand-fg; }
 @keyframes vwave-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.8); } }
-@media (prefers-reduced-motion: reduce) { .vwave-dot { animation: none; } .vwave-bars i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .vwave-dot { animation: none; }  }
 // Ô chat chung (Chat.tsx): sóng thế chỗ ô gõ khi đang nghe
 .chat-foot .vwave { align-self: center; height: 44px; }
 // Khối Sản xuất: sóng to, nằm dưới nút micro
-.vwave.fd-wave { flex: none; width: min(100%, 230px); height: 40px; margin: 0 auto; padding: 0; background: none; .vwave-dot { display: none; } .vwave-bars { height: 36px; gap: 4px; } .vwave-bars i { background: #d92d20; max-width: 4px; opacity: .85; } }
+.vwave.fd-wave { flex: none; width: min(100%, 230px); height: 40px; margin: 0 auto; padding: 0; background: none; .vwave-dot { display: none; } .vwave-bars { height: 36px; color: #d92d20; } }
 .fd-say .vwave.fd-wave { flex: 1; width: auto; margin: 0; }
 .fd-ask .vwave.fd-wave { margin-top: 8px; }
 
 // ---- Khung chờ trợ lý (components/chat/Thinking.tsx) ----
-.think { display: flex; flex-direction: column; gap: 10px; max-width: 560px; padding: 14px 16px; border-radius: 14px; background: #fff; border: 1px solid $line; animation: think-in .25s ease-out; }
-.think-who { display: flex; align-items: center; gap: 8px; font-size: .92em; b { font-weight: 800; } }
-.think-av { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: $brand; color: #fff; animation: think-breathe 1.6s ease-in-out infinite; }
-.think-sec { margin-left: auto; font-size: .82em; color: $muted; font-variant-numeric: tabular-nums; }
-.think-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: .92em;
-  li { display: flex; align-items: center; gap: 8px; color: $muted; animation: think-in .3s ease-out; }
-  li.now { color: $ink; font-weight: 600; } }
-.think-ic { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; flex: none; background: $brand-soft; color: $brand; }
-li.done .think-ic { background: #e7f6ec; color: #1f9254; }
-.think-dot { width: 7px; height: 7px; border-radius: 50%; background: $brand; animation: think-breathe 1s ease-in-out infinite; }
-.think-ell { display: inline-flex; gap: 3px; margin-left: 2px; i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .3; animation: think-ell 1.2s infinite; } i:nth-child(2) { animation-delay: .2s; } i:nth-child(3) { animation-delay: .4s; } }
-.think-note { font-size: .85em; color: $muted; }
-.think-sk { display: flex; flex-direction: column; gap: 7px; margin-top: 2px;
-  i { display: block; height: 9px; border-radius: 6px; background: linear-gradient(90deg, #f1edfb 0%, #e4dcf7 40%, #f1edfb 80%); background-size: 200% 100%; animation: think-shimmer 1.4s linear infinite; }
-  i:nth-child(1) { width: 92%; } i:nth-child(2) { width: 78%; } i:nth-child(3) { width: 55%; } }
+.think { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 44px; color: $muted; font-size: 14px; animation: think-in .25s ease-out; }
+.think-line { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.think-mark { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; color: $brand-fg; animation: think-breathe2 1.8s ease-in-out infinite;
+  svg { display: block; animation: think-spin 6s linear infinite; } }
+.think-text { background: linear-gradient(90deg, $muted 0%, $muted 38%, $ink 50%, $muted 62%, $muted 100%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
+  animation: think-fade .35s ease-out, think-sweep 2s linear infinite; }
+@keyframes think-spin { to { transform: rotate(360deg); } }
+@keyframes think-breathe2 { 0%, 100% { transform: scale(.85); } 50% { transform: scale(1); } }
+@keyframes think-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes think-sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+.think-ell { display: inline-flex; gap: 3px; margin-left: 3px; i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .3; animation: think-ell 1.2s infinite; } i:nth-child(2) { animation-delay: .2s; } i:nth-child(3) { animation-delay: .4s; } }
+.think-note { font-size: 12.5px; }
+.think-stop { margin-left: auto; min-height: 44px; min-width: 44px; padding: 0 10px; border: 0; background: transparent; color: $muted; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; &:hover { color: $ink; } }
 @keyframes think-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 @keyframes think-breathe { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.88); opacity: .7; } }
 @keyframes think-ell { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @keyframes think-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
-@media (prefers-reduced-motion: reduce) { .think, .think-av, .think-dot, .think-ell i, .think-sk i, .think-steps li { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .think, .think-ell i, .think-mark, .think-mark svg { animation: none; } .think-text { animation: none; background: none; color: $muted; -webkit-text-fill-color: currentColor; } }
 
 // ---- Nguồn Internet gọn trong khung chat (components/WebAnswer.tsx: WebSourcesCompact) ----
-.wsrc { display: flex; flex-direction: column; border: 1px solid $line; border-radius: 10px; background: #fff; overflow: hidden; font-size: .9em; }
+.wsrc { display: flex; flex-direction: column; border: 1px solid $line; border-radius: 10px; background: var(--card); overflow: hidden; font-size: .9em; }
 .wsrc-head { border-bottom: 1px solid $line-soft;
   summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; list-style: none; flex-wrap: wrap; &::-webkit-details-marker { display: none; } &.no-more { cursor: default; } }
   &[open] summary { background: $brand-tint; } }
 .wsrc-score { color: $muted; font-size: .88em; }
-.wsrc-bar { display: inline-block; width: 64px; height: 5px; border-radius: 3px; background: #eef0f3; overflow: hidden; i { display: block; height: 100%; border-radius: 3px; } }
+.wsrc-bar { display: inline-block; width: 64px; height: 5px; border-radius: 3px; background: var(--bg-eef0f3); overflow: hidden; i { display: block; height: 100%; border-radius: 3px; } }
 .wsrc-sum { color: $muted; margin-left: auto; font-size: .92em; }
 .wsrc-more { padding: 4px 12px 10px 35px; display: flex; flex-direction: column; gap: 3px; color: $ink; line-height: 1.45; }
 .wsrc-tech { font-size: .8em; color: $muted; font-family: ui-monospace, monospace; }
 .wsrc-list { list-style: none; margin: 0; padding: 0;
   li + li { border-top: 1px solid $line-soft; }
-  a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; color: $ink; text-decoration: none; min-width: 0; &:hover { background: $brand-tint; .wsrc-go { color: $brand; } } } }
-.wsrc-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: $brand-soft; color: $brand-dark; font-size: .78em; font-weight: 800; }
+  a { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; color: $ink; text-decoration: none; min-width: 0; &:hover { background: $brand-tint; .wsrc-go { color: $brand-fg; } } } }
+.wsrc-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; background: $brand-soft; color: $brand-fg; font-size: .78em; font-weight: 800; }
 .wsrc-t { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wsrc-h { flex: none; color: $muted; font-size: .86em; max-width: 30%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wsrc-tier { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: .78em; font-weight: 700; color: $muted;
-  &.t-official { color: #15803d; } &.t-trusted { color: #0369a1; } &.t-blocked { color: #b91c1c; } }
-.wsrc-bad { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: .78em; font-weight: 700; color: #b91c1c; }
+  &.t-official { color: var(--fg-15803d); } &.t-trusted { color: var(--fg-0369a1); } &.t-blocked { color: var(--fg-b91c1c); } }
+.wsrc-bad { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: .78em; font-weight: 700; color: var(--fg-b91c1c); }
 .wsrc-go { flex: none; color: $muted; }
 @media (max-width: 640px) { .wsrc-h, .wsrc-tier span { display: none; } .wsrc-sum { margin-left: 0; width: 100%; } }
+
+/* Chữ chạy ra dần (components/chat/Thinking: LiveBubble) */
+.live-wrap { position: relative; max-width: 100%; min-width: 0; }
+.rd .rd-bubble.bot.live { max-width: 100%; border: 0; background: transparent; box-shadow: none; padding: 2px 0 0; }
+/* con trỏ nhấp nháy nối ngay sau ký tự cuối: gắn vào khối cuối cùng (đoạn văn, tiêu đề, hoặc mục cuối của danh sách, kể cả lồng nhau) */
+.rd-bubble.live .md-body > :is(p, h1, h2, h3, h4):last-child::after,
+.rd-bubble.live .md-body > :is(ul, ol):last-child > li:last-child:not(:has(ul, ol, p))::after,
+.rd-bubble.live .md-body > :is(ul, ol):last-child > li:last-child > p:last-child::after,
+.rd-bubble.live .md-body > :is(ul, ol):last-child > li:last-child > :is(ul, ol):last-child > li:last-child:not(:has(ul, ol, p))::after { content: ''; display: inline-block; width: 2px; height: 1.05em; margin-left: 3px; vertical-align: -.18em; background: $brand-fg; animation: live-blink 1s steps(1) infinite; }
+/* đang chạy chữ: bỏ lề dưới khối cuối để dòng trạng thái sát chữ */
+.rd-bubble.live .md-body > :last-child, .rd-bubble.live .md-body > :last-child > :last-child { margin-bottom: 0; padding-bottom: 0; }
+.live-wrap + .think-live { margin-top: -6px; }
+@keyframes live-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+.live-new { position: sticky; display: block; margin: 6px auto 0; bottom: calc(var(--hc-foot-h, 80px) + 10px); z-index: 6; min-height: 36px; padding: 0 14px; border: 1px solid $line; border-radius: 18px; background: $card; color: $brand-fg-strong; font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px -4px rgba(var(--shadow-rgb), .35); }
+.think.think-live { min-height: 36px; }
+@media (prefers-reduced-motion: reduce) { .rd-bubble.live :last-child::after { animation: none; } }

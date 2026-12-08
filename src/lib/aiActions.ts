@@ -8,6 +8,7 @@ export interface AiAction {
   summary: string; reason: string | null; payload: Record<string, unknown>; preview_markdown: string | null
   requester: { id: number; name: string } | null; requested_by: number | null
   result: Record<string, unknown> | null; error: string | null; link: string | null
+  approve_label?: string | null; reject_label?: string | null // chữ riêng trên hai nút (ví dụ "Đã nắm, tôi xử lý")
   created_at: string; expires_at: string; decided_at: string | null; can_approve?: boolean
 }
 /** Thẻ gọn trong khung chat (kết quả lượt Agent: actions) */

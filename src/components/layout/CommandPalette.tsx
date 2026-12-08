@@ -5,13 +5,17 @@ import { KeyboardEvent, ReactNode, useEffect, useId, useMemo, useRef, useState }
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { ArrowRight, Bell, CornerDownLeft, FileSearch, Link2, Search } from 'lucide-react'
-import { ADMIN_HUB, navFor } from '../../lib/nav'
+import { ArrowRight, Bell, CornerDownLeft, FileSearch, FileText, Link2, Loader2, Search } from 'lucide-react'
+import { get } from '../../lib/api'
+import { friendlyError } from '../../lib/friendlyError'
+import { ADMIN_HUB, FLOW_HUB, navFor } from '../../lib/nav'
 import { can } from '../../lib/permissions'
 import { isPathReleased, useReleaseStage } from '../../lib/releaseStage'
 import { useAuth } from '../../store/auth'
 
 /** `kw`: từ khóa phụ chỉ dùng để tìm, không hiện (ví dụ tên nhóm "Danh mục" của trang Công cụ khác). */
+interface DocHit { id: number; title: string; status?: string; space?: { name: string } | null }
+const DOC_LIMIT = 6
 interface Entry { key: string; to: string; label: string; hint: string; icon: ReactNode; kw?: string }
 
 /** Bỏ dấu tiếng Việt và viết thường để "cai dat" khớp "Cài đặt". */
@@ -30,6 +34,8 @@ function useEntries(): Entry[] {
     const add = (e: Entry) => { if (!seen.has(e.to)) { seen.add(e.to); out.push(e) } }
     for (const g of navFor(role)) for (const i of g.items) add({ key: `nav-${i.id}`, to: i.to, label: i.label, hint: g.label || 'Trang chính', icon: i.icon, kw: KEYWORDS[i.to] })
     for (const s of ADMIN_HUB) for (const l of s.links) if (can(role, l.cap) && isPathReleased(l.to, role, stage, adminPreview)) add({ key: `hub-${l.to}`, to: l.to, label: l.label, hint: l.hint, icon: <Link2 size={18} />, kw: `${s.title} ${KEYWORDS[l.to] || ''}` })
+    // Trang Công cụ khác theo chặng của Admin và Giám đốc: tìm được bằng Ctrl+K dù không có trên thanh bên
+    if (role === 'admin' || role === 'ceo') for (const sec of FLOW_HUB[role]) for (const l of sec.links) if (can(role, l.cap) && isPathReleased(l.to.split('?')[0], role, stage, adminPreview)) add({ key: `flow-${l.to}`, to: l.to, label: l.label, hint: l.hint, icon: <Link2 size={18} />, kw: `${sec.title} ${KEYWORDS[l.to] || ''}` })
     add({ key: 'notifications', to: '/notifications', label: 'Thông báo', hint: 'Mọi thông báo gửi cho bạn', icon: <Bell size={18} /> })
     return out
   }, [role, stage, adminPreview])
@@ -65,10 +71,27 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
 
   const text = q.trim()
   const pages = useMemo(() => rank(entries, text), [entries, text])
-  // Dòng tìm tài liệu luôn ở cuối khi đã gõ chữ, để Enter ngay khi không có trang nào khớp vẫn có kết quả
+  // Tài liệu: gọi đúng API và cách xếp hạng của trang Tìm kiếm (bản rút gọn, 6 bài đầu) để hai nơi cho cùng kết quả
+  const [docs, setDocs] = useState<DocHit[]>([])
+  const [docState, setDocState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
+  const [docErr, setDocErr] = useState('')
+  const [retry, setRetry] = useState(0)
+  useEffect(() => {
+    if (!open || text.length < 2) { setDocs([]); setDocState('idle'); return }
+    let live = true
+    setDocState('loading')
+    const t = window.setTimeout(() => {
+      get<{ results: DocHit[] }>('/search', { q: text, limit: DOC_LIMIT })
+        .then((r) => { if (live) { setDocs((r.results || []).slice(0, DOC_LIMIT)); setDocState('ok') } })
+        .catch((e) => { if (live) { setDocs([]); setDocErr(friendlyError(e)); setDocState('error') } })
+    }, 280)
+    return () => { live = false; window.clearTimeout(t) }
+  }, [text, open, retry])
+  // Dòng "Tìm tài liệu" luôn ở cuối khi đã gõ chữ, để Enter ngay khi chưa có kết quả vẫn mở trang Tìm kiếm
   const rows: Entry[] = useMemo(() => (text
-    ? [...pages, { key: 'search', to: `/search?q=${encodeURIComponent(text)}`, label: `Tìm tài liệu: ${text}`, hint: 'Tìm theo từ khóa trong toàn bộ kho', icon: <FileSearch size={18} /> }]
-    : pages), [pages, text])
+    ? [...pages, ...docs.map((d): Entry => ({ key: `doc-${d.id}`, to: `/items/${d.id}`, label: d.title, hint: [d.space?.name, d.status === 'pending' ? 'Đang chờ duyệt' : ''].filter(Boolean).join(' · ') || 'Tài liệu', icon: <FileText size={18} /> })),
+      { key: 'search', to: `/search?q=${encodeURIComponent(text)}`, label: `Xem tất cả kết quả cho: ${text}`, hint: 'Mở trang Tìm kiếm với đầy đủ bộ lọc', icon: <FileSearch size={18} /> }]
+    : pages), [pages, docs, text])
 
   useEffect(() => {
     if (!open) return
@@ -107,7 +130,9 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
         </div>
         <ul ref={list} id={`${id}-list`} className="cmdk-list" role="listbox" aria-label={text ? 'Kết quả' : 'Các trang'}>
           {!text && <li className="cmdk-sec" role="presentation">Các trang</li>}
-          {text && !pages.length && <li className="cmdk-none" role="presentation">Không có trang nào tên như vậy.</li>}
+          {text && !pages.length && docState !== 'ok' && docState !== 'error' && <li className="cmdk-none" role="presentation">{docState === 'loading' ? <><Loader2 size={14} className="animate-spin inline mr-1.5" aria-hidden />Đang tìm tài liệu…</> : 'Không có trang nào tên như vậy.'}</li>}
+          {text && docState === 'ok' && !docs.length && <li className="cmdk-none" role="presentation">{pages.length ? 'Không thấy tài liệu nào khớp.' : 'Không thấy trang hay tài liệu nào khớp. Thử bớt từ khóa.'}</li>}
+          {text && docState === 'error' && <li className="cmdk-none" role="alert">{docErr} <button type="button" className="underline font-semibold" onMouseDown={(e) => e.preventDefault()} onClick={() => setRetry((n) => n + 1)}>Thử lại</button></li>}
           {rows.map((r, i) => (
             <li key={r.key} id={optId(i)} data-i={i} role="option" aria-selected={i === active} className={clsx('cmdk-opt', i === active && 'on', r.key === 'search' && 'cmdk-search')}
               onMouseMove={() => { if (i !== active) setActive(i) }} onMouseDown={(e) => e.preventDefault()} onClick={() => go(r)}>

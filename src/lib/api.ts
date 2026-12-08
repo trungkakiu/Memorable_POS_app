@@ -15,7 +15,7 @@ interface Desk {
   scanId?: (a: { files: { name: string; bytes: Uint8Array | null }[]; fields: { key: string; label: string; hint?: string }[] }) => Promise<Reply<{ fallback?: string; values?: Record<string, string>; document_type?: string | null; unclear?: string[]; warnings?: string[] }>>
   request: (a: { method?: string; path: string; query?: object; body?: unknown; token?: string | null }) => Promise<Reply<{ status: number; ok: boolean; json: { RD: unknown; RC: number; RM: string } | null; text?: string; retryAfter?: number }>>
   download: (a: { method?: string; body?: unknown; path: string; query?: object; token?: string | null; filename?: string; filters?: { name: string; extensions: string[] }[] }) => Promise<Reply<{ ok: boolean; canceled?: boolean; filePath?: string; error?: string }>>
-  uploadForm: (a: { path: string; query?: object; token?: string | null; files: { name: string; bytes: Uint8Array }[]; confirmMasked?: boolean; fields?: Record<string, string | number | boolean | undefined> }) => Promise<Reply<{ status: number; ok: boolean; json: { RD: unknown; RM: string } | null }>>
+  uploadForm: (a: { path: string; query?: object; token?: string | null; files: { name: string; bytes: Uint8Array }[]; confirmMasked?: boolean; fields?: Record<string, string | number | boolean | undefined>; onProgress?: (pct: number) => void }) => Promise<Reply<{ status: number; ok: boolean; json: { RD: unknown; RM: string } | null }>>
   pickFiles: (a: { imagesOnly?: boolean; audioOnly?: boolean; camera?: boolean }) => Promise<Reply<{ name: string; size: number; bytes: Uint8Array | null }[]>>
   openExternal: (a: { name: string; base64: string }) => Promise<Reply<boolean>>
   blob: (a: { path: string; token?: string | null }) => Promise<Reply<{ ok: boolean; status?: number; error?: string; mime?: string; name?: string; base64?: string; size?: number }>>
@@ -39,6 +39,8 @@ export class ApiError extends Error {
   /** Các mục gần giống khi máy chủ báo trùng (RD.similar) */
   similar?: { id: number; title: string }[]
   constructor(message: string, status: number, errors?: unknown, code?: string) { super(message); this.status = status; this.errors = errors; this.code = code }
+  /** Lỗi tạm thời (mất mạng, máy chủ bận/khởi động lại, quá nhiều lượt gọi): thử lại sau ít giây thường là được. */
+  get retryable() { return this.status === 0 || this.status === 408 || this.status === 429 || this.status >= 500 }
   /** Gộp RM + danh sách lỗi từng trường thành một câu dễ đọc. */
   get full() {
     const e = this.errors
@@ -72,10 +74,30 @@ const RM_VI: Record<string, string> = {
   'validation error': 'Thông tin chưa hợp lệ, bạn kiểm tra lại các ô đã nhập.',
   'file content is missing': 'Tệp bị hỏng hoặc không còn nội dung.',
 }
+/** Việc vẫn làm được khi AI không dùng được (đều không gọi AI) */
+const NO_AI_OK = 'Trong lúc chờ, anh/chị vẫn tìm tài liệu, xin biểu mẫu, tính lương và xem số liệu hệ thống được, không cần AI.'
+/** AI tạm ngừng (hết hạn mức tài khoản / khóa sai): chuyện gì, khi nào dùng lại, việc nào vẫn làm được */
+export const AI_PAUSED_TEXT = `Trợ lý AI đang tạm ngừng, hệ thống đã báo Quản trị viên. Thường dùng lại được sau ít phút (hệ thống tự thử lại). ${NO_AI_OK}`
+/** Hết lượt AI trong ngày của riêng người này */
+export const AI_DAILY_TEXT = `Anh/chị đã dùng hết lượt hỏi AI trong hôm nay. Từ 0 giờ đêm nay sẽ có lượt mới. ${NO_AI_OK}`
+/** Hết ngân sách AI của tháng (chung cả công ty) */
+export const AI_BUDGET_TEXT = `Ngân sách AI của tháng này đã dùng hết. Cần Quản trị viên tăng ngân sách thì AI mới dùng lại được. ${NO_AI_OK}`
 const RC_VI: Record<string, string> = {
+  ai_credit_exhausted: AI_PAUSED_TEXT,
+  ai_credentials_invalid: AI_PAUSED_TEXT,
+  ai_daily_limit: AI_DAILY_TEXT,
+  ai_budget_reached: AI_BUDGET_TEXT,
   duplicate_value: RM_VI['duplicate value'],
-  login_locked: 'Đăng nhập sai nhiều lần, tài khoản tạm khóa. Bạn thử lại sau ít phút.',
+  login_locked: 'Đăng nhập sai nhiều lần, tài khoản tạm khóa. Anh/chị thử lại sau ít phút.',
 }
+/** Câu tiếng Việt cho lỗi tạm thời (mạng/5xx): không lộ mã HTTP hay câu tiếng Anh của máy chủ. */
+export const NETWORK_TEXT = 'Chưa kết nối được tới máy chủ. Anh/chị kiểm tra mạng rồi thử lại nhé.'
+export const BUSY_TEXT = 'Máy chủ đang bận, anh/chị thử lại sau ít giây nhé.'
+/** Hết giờ chờ (504, 408, ai_timeout): máy chủ vẫn chạy nhưng trả lời chậm, khác với "đang bận" */
+export const SLOW_TEXT = 'Máy chủ đang trả lời chậm, anh/chị thử lại sau ít giây nhé.'
+export const SERVER_TEXT = 'Máy chủ đang gặp sự cố tạm thời, anh/chị thử lại sau ít giây nhé.'
+/** Thay cho "Lỗi HTTP 502": mã lỗi thô không bao giờ tới người dùng. */
+export const httpFallback = (status: number): string => (status === 0 ? NETWORK_TEXT : status === 408 || status === 504 ? SLOW_TEXT : status === 429 || status === 502 || status === 503 ? BUSY_TEXT : status >= 500 ? SERVER_TEXT : 'Chưa thực hiện được. Anh/chị thử lại sau nhé.')
 /** Dịch câu báo lỗi của máy chủ sang tiếng Việt; không biết thì giữ nguyên. */
 export const viMessage = (rm: string | undefined | null, code?: string): string => {
   const raw = String(rm ?? '').trim()
@@ -96,7 +118,7 @@ const desk = () => {
 export const deskApi = desk
 
 function unwrap<T>(r: Reply<{ status: number; ok: boolean; json: { RD: unknown; RC: number; RM: string } | null; text?: string; retryAfter?: number }>, auth: boolean, get = false): T {
-  if (!r.ok || !r.data) throw new ApiError(r.error || 'Lỗi kết nối', 0)
+  if (!r.ok || !r.data) throw new ApiError(NETWORK_TEXT, 0)
   const { status, ok, json, text } = r.data
   if (status === 401 && auth) onUnauthorized?.()
   if (!ok) {
@@ -104,7 +126,7 @@ function unwrap<T>(r: Reply<{ status: number; ok: boolean; json: { RD: unknown; 
     const code = typeof rd?.code === 'string' ? rd.code : undefined
     // 429 do giới hạn lượt gọi (không phải hạn mức AI có mã riêng): nói bằng tiếng Việt, không lộ câu tiếng Anh của máy chủ
     // rate_limited = giới hạn lượt gọi chung (máy chủ nay luôn gắn mã): dịch và tự thử lại như khi không có mã
-    const msg = status === 429 && isPlainRateLimit(code) ? (get ? RATE_LIMIT_TEXT : RATE_LIMIT_TEXT_WRITE) : viMessage(json?.RM, code) || text || `Lỗi HTTP ${status}`
+    const msg = status === 429 && isPlainRateLimit(code) ? (get ? RATE_LIMIT_TEXT : RATE_LIMIT_TEXT_WRITE) : (status >= 500 && !(code && RC_VI[code]) ? httpFallback(status) : viMessage(json?.RM, code) || httpFallback(status))
     const err = new ApiError(msg, status, rd?.errors, code)
     if (status === 429) err.retryAfter = r.data.retryAfter
     if (Array.isArray(rd?.similar)) err.similar = rd.similar
@@ -272,11 +294,11 @@ export function checkFile(f: { name: string; size: number }): string | null {
   const ext = f.name.split('.').pop()?.toLowerCase() || ''
   if (!ALLOWED_EXT.includes(ext)) return `Loại .${ext} không được phép`
   if (f.size === 0) return 'Tệp rỗng'
-  if (f.size > maxBytesFor(f.name)) return isAudioName(f.name) ? `File ghi âm vượt quá ${AUDIO_MB} MB` : `Vượt quá ${UPLOAD_MB} MB`
+  if (f.size > maxBytesFor(f.name)) return isAudioName(f.name) ? `File ghi âm vượt quá ${AUDIO_MB} MB` : `Tệp quá lớn, tối đa ${UPLOAD_MB} MB. Hãy nén hoặc chia nhỏ rồi tải lại.`
   return null
 }
 
-/** Mở hộp chọn tệp. `true`/'image': chỉ ảnh; 'audio': chỉ file ghi âm. */
+/** Mở hộp chọn tệp. `true`/'image': chỉ ảnh; 'audio': chỉ tệp âm thanh. */
 /** `camera`: trên điện thoại mở thẳng máy ảnh; trên máy tính giống 'image'. */
 export async function pickLocalFiles(only: boolean | 'image' | 'audio' | 'camera' = false): Promise<LocalFile[]> {
   const r = await desk().pickFiles({ imagesOnly: only === true || only === 'image' || only === 'camera', audioOnly: only === 'audio', camera: only === 'camera' })
@@ -317,7 +339,7 @@ export async function uploadAttachments(itemId: number, files: LocalFile[], conf
       const rej = rejected.find((x) => x.filename === f.name)
       if (ok) out.push({ file: f, ok: true, att: ok })
       else if (rej) out.push({ file: f, ok: false, status: rej.status, message: rej.message, findings: rej.findings })
-      else out.push({ file: f, ok: false, status: d.status, message: d.json?.RM || `Lỗi HTTP ${d.status}` })
+      else out.push({ file: f, ok: false, status: d.status, message: (d.status >= 500 ? httpFallback(d.status) : d.json?.RM) || httpFallback(d.status) })
     }
   }
   return out
@@ -337,7 +359,7 @@ async function loadBlob(id: number, kind: 'view' | 'download'): Promise<BlobFile
   const r = await desk().blob({ path: `/attachments/${id}/${kind}`, token })
   if (!r.ok || !r.data) throw new ApiError(r.error || 'Lỗi tải tệp', 0)
   const d = r.data
-  if (!d.ok) { if (d.status === 401) onUnauthorized?.(); throw new ApiError(d.error || `Lỗi HTTP ${d.status}`, d.status || 0) }
+  if (!d.ok) { if (d.status === 401) onUnauthorized?.(); throw new ApiError((d.status || 0) >= 500 || !d.status ? httpFallback(d.status || 0) : d.error || httpFallback(d.status), d.status || 0) }
   return { mime: d.mime || 'application/octet-stream', name: d.name || '', base64: d.base64 || '', dataUrl: `data:${d.mime};base64,${d.base64}` }
 }
 /** Tải nội dung tệp đính kèm (có cache) để xem trước. Đường xem ảnh lỗi (trừ hết phiên đăng nhập) thì thử đường tải về. */
@@ -349,6 +371,14 @@ export function fetchAttachment(id: number, view = false): Promise<BlobFile> {
     blobCache.set(id, p)
   }
   return p
+}
+/** Tải một tệp (ảnh) bất kỳ theo đường dẫn API có đăng nhập, trả về data URL để hiện thẳng trong <img>. */
+export async function fetchBlobPath(path: string): Promise<string> {
+  const r = await desk().blob({ path, token })
+  if (!r.ok || !r.data) throw new ApiError(r.error || 'Lỗi tải ảnh', 0)
+  const d = r.data
+  if (!d.ok) { if (d.status === 401) onUnauthorized?.(); throw new ApiError((d.status || 0) >= 500 || !d.status ? httpFallback(d.status || 0) : d.error || httpFallback(d.status), d.status || 0) }
+  return `data:${d.mime};base64,${d.base64}`
 }
 export const forgetAttachment = (id: number) => { blobCache.delete(id) }
 export const decodeBase64Text = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
@@ -391,7 +421,7 @@ export async function askWithFiles<T>(files: LocalFile[], fields: { question?: s
   const d = r.data
   if (d.status === 401) onUnauthorized?.()
   const body = d.json as { RD: unknown; RM: string } | null
-  if (!d.ok) { const rd = (body?.RD || null) as { errors?: unknown; skipped?: unknown } | null; throw new ApiError(body?.RM || `Lỗi HTTP ${d.status}`, d.status, rd?.errors ?? rd?.skipped) }
+  if (!d.ok) { const rd = (body?.RD || null) as { errors?: unknown; skipped?: unknown; code?: string } | null; const code = typeof rd?.code === 'string' ? rd.code : undefined; throw new ApiError((code && RC_VI[code]) || (d.status >= 500 ? '' : body?.RM) || httpFallback(d.status), d.status, rd?.errors ?? rd?.skipped, code) }
   return body?.RD as T
 }
 
@@ -404,6 +434,6 @@ export async function postFiles<T>(path: string, files: LocalFile[], fields: Rec
   const d = r.data
   if (d.status === 401) onUnauthorized?.()
   const body = d.json as { RD: unknown; RM: string } | null
-  if (!d.ok) { const rd = (body?.RD || null) as { errors?: unknown; skipped?: unknown } | null; throw new ApiError(body?.RM || `Lỗi HTTP ${d.status}`, d.status, rd?.errors ?? rd?.skipped) }
+  if (!d.ok) { const rd = (body?.RD || null) as { errors?: unknown; skipped?: unknown; code?: string } | null; const code = typeof rd?.code === 'string' ? rd.code : undefined; throw new ApiError((code && RC_VI[code]) || (d.status >= 500 ? '' : body?.RM) || httpFallback(d.status), d.status, rd?.errors ?? rd?.skipped, code) }
   return body?.RD as T
 }

@@ -5,7 +5,7 @@
 const { getSecret } = require('./appConfig.cjs')
 
 const MODEL = 'claude-sonnet-5-5'
-const TIMEOUT_MS = 90000
+const TIMEOUT_MS = (() => { try { return require('./appConfig.cjs').loadConfig().askTimeoutMs } catch { return 0 } })() // 0 = không giới hạn (MEMORABLE_ASK_TIMEOUT_SEC)
 const MAX_BYTES = 5 * 1024 * 1024 // giới hạn mỗi ảnh của API
 const IMG = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', jpe: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
 
@@ -50,7 +50,7 @@ async function scanId({ files, fields }) {
   content.push({ type: 'text', text: buildPrompt(fields) })
 
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  const timer = TIMEOUT_MS > 0 ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null
   let res
   try {
     res = await pickFetch()('https://api.anthropic.com/v1/messages', {
@@ -61,7 +61,7 @@ async function scanId({ files, fields }) {
     })
   } catch (e) {
     throw new Error(e && e.name === 'AbortError' ? 'Claude không phản hồi (hết thời gian chờ)' : 'Không kết nối được Claude: ' + (e && e.message ? e.message : e))
-  } finally { clearTimeout(timer) }
+  } finally { if (timer) clearTimeout(timer) }
 
   const json = await res.json().catch(() => null)
   if (!res.ok) {

@@ -7,9 +7,9 @@ body {
   font-size: 14px; -webkit-font-smoothing: antialiased; user-select: none;
 }
 input, textarea, [contenteditable] { user-select: text; }
-* { scrollbar-width: thin; scrollbar-color: #c9b6f2 transparent; }
+* { scrollbar-width: thin; scrollbar-color: var(--bg-c7e1cf) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: #c9b6f2; border-radius: 7px; }
+::-webkit-scrollbar-thumb { background: var(--bg-c7e1cf); border-radius: 7px; }
 ::-webkit-scrollbar-thumb:hover { background: $brand; }
 button { font-family: inherit; }
 :focus-visible { outline: 2px solid $brand; outline-offset: 2px; }
@@ -17,3 +17,10 @@ button { font-family: inherit; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 .page-enter { animation: fadeUp .25s ease both; }
+
+/* Giao diện tối: ô nhập mặc định (chưa có kiểu riêng) theo màu thẻ, không để nền trắng của trình duyệt. :where giữ độ ưu tiên bằng 0 nên mọi lớp kiểu riêng vẫn thắng */
+:where(:root[data-theme="dark"]) :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea) { background-color: var(--card); color: var(--ink); }
+
+/* Thang tầng (z-index) chung: thanh trên và ô nhập ghim < ngăn kéo/thanh bên (90) < tấm trượt, lịch sử, cửa sổ phủ (overlay) < hộp thoại Modal/xác nhận < thông báo.
+   Hộp xác nhận phải luôn nằm trên mọi tấm trượt và lớp mờ của ô nhập. */
+:root { --z-sticky: 40; --z-drawer: 90; --z-overlay: 1000; --z-viewer: 1500; --z-modal: 1600; --z-toast: 1800; }

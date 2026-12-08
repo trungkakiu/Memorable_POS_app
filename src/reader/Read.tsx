@@ -1,20 +1,27 @@
+import RunbookCrumb from '../components/runbook/RunbookCrumb'
+import { bookPath, useBookTree } from '../lib/runbookBooks'
 import { ResubmitDialog, ReturnedBanner } from '../components/Submissions'
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   AlertTriangle, ArrowLeft, Check, CheckCircle2, ClipboardCopy, Clock, Download, Eye, FileText, FolderOpen, Frown, Info, ListChecks, Loader2, Lock, MessageCircleQuestion, Phone, Play, Printer,
-  RotateCcw, GitCompare, MoreHorizontal, ShieldAlert, ShieldCheck, BookOpenText, SkipForward, Sparkles, Trash2, Undo2, User as UserIcon, Volume2, VolumeX, XCircle,
+  RotateCcw, GitCompare, MoreHorizontal, ShieldAlert, X, ShieldCheck, BookOpenText, SkipForward, Sparkles, Trash2, Undo2, User as UserIcon, Volume2, VolumeX, XCircle,
 } from 'lucide-react'
+import { LIBRARY_BROWSE } from '../lib/account'
+import { hintFor } from '../lib/promptDraft'
 import { ApiError, del, download, forgetAttachment, get, isAudioName, patch, post } from '../lib/api'
-import { bytes as fmtBytes, FILE_ICON, niceFileName, SEVERITY_LABEL } from '../lib/format'
+import { bytes as fmtBytes, cleanPreview, FILE_ICON, niceFileName, SEVERITY_LABEL } from '../lib/format'
 import { KIND_LABEL, extOf, kindOf } from '../lib/preview'
 import { can } from '../lib/permissions'
 import type { Attachment, ItemDetail, ItemRow, ItemType, PromptVar, RelatedItem, RunbookStep } from '../lib/types'
 import { AttachImage } from '../components/Attachments'
 import { AnalyzeModal, useAiFeature } from '../components/AttachAi'
 import { PreviewModal } from '../components/FileViewer'
+import OriginalView, { hasOriginalView } from '../components/viewer/OriginalView'
 import { Md } from '../components/shared'
+import { ItemFeedbackBar, ReviewNote } from '../components/ItemFeedback'
 import { MarkdownModal, useIsOfficial } from '../components/Knowledge'
 import { INGEST_LABEL } from '../lib/format'
 import { useAuth } from '../store/auth'
@@ -27,10 +34,12 @@ import { DOC_ACTIONS, runDocAction } from './aiAgent'
 import { RunState, useReaderCtx, useWorkspace } from './workspace'
 import { speak, stopSpeak, useCanSpeak } from '../field/speak'
 import { useIsField } from '../lib/persona'
-import { AckBanner, AckFooter } from '../components/AckBanner'
+import { itemWords, useAutoRead } from '../lib/autoRead'
 import { PendingVersionBand, RequiredBadge } from '../components/DocBands'
 import SopReader from '../components/sop/SopReader'
+import { friendlyName, plainLogins } from '../lib/friendlyName'
 import { isPathReleased, useReleaseStage } from '../lib/releaseStage'
+import { useFieldWords } from '../lib/fieldWords'
 
 // bài đã tự gỡ khỏi danh sách cá nhân trong phiên này (để câu báo không mất khi hiệu ứng chạy lại)
 const forgotten = new Set<number>()
@@ -92,8 +101,20 @@ function ReaderFiles({ atts, onRemoved }: { atts: Attachment[]; onRemoved: (id: 
 //  Làm theo từng bước (có nhớ tiến độ để làm tiếp)
 // ====================================================================
 interface RunData { run_id: number; steps: RunState['steps']; verification?: string; rollback?: string }
-function RunWizard({ itemId, title, verification, rollback, contact, resume, incidentId, onExit }: { itemId: number; title: string; verification: string; rollback: string; contact: string; resume?: RunState; incidentId?: number | null; onExit: () => void }) {
+function useNarrow() {
+  const q = '(max-width: 767px)'
+  const [m, setM] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => { const mq = window.matchMedia(q); const f = () => setM(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f) }, [])
+  return m
+}
+function RunWizard({ itemId, title, prerequisites, verification, rollback, contact, resume, incidentId, onExit }: { itemId: number; title: string; prerequisites?: string; verification: string; rollback: string; contact: string; resume?: RunState; incidentId?: number | null; onExit: () => void }) {
   const navTo = useNavigate()
+  const fw = useFieldWords()
+  const narrow = useNarrow()
+  const [started, setStarted] = useState(!!resume && (resume.idx > 0 || Object.keys(resume.results || {}).length > 0))
+  const [menu, setMenu] = useState(false)
+  const [noteOpen, setNoteOpen] = useState(false)
+  const [cured, setCured] = useState<null | boolean>(null)
   // Đang xử lý một sự cố đã báo: hỏi kết quả sau khi làm xong để đóng sự cố hoặc báo cần hỗ trợ
   const [outcome, setOutcome] = useState<null | 'fixed' | 'help' | 'saving'>(null)
   async function report(fixed: boolean) {
@@ -144,8 +165,30 @@ function RunWizard({ itemId, title, verification, rollback, contact, resume, inc
   function restart() { ws.clearRun(itemId); setRun(null); setEnd(null); setRes({}); setIdx(0); setFailed(false); setOutcome(null); post<RunData>(`/items/${itemId}/runs`, incidentId ? { incident_id: incidentId } : {}).then((r) => { setRun({ run_id: r.run_id, steps: r.steps }); persist({ run_id: r.run_id, steps: r.steps }, 0, {}) }) }
 
   if (err && !run) return <div className="rd-callout bad"><Frown size={22} /><div><b className="block">Chưa bắt đầu được</b>{err}<div className="mt-3"><button className="rd-btn secondary sm" onClick={onExit}>Quay lại</button></div></div></div>
-  if (!run) return <div className="rd-card p-10 flex flex-col items-center gap-3 text-muted"><Loader2 size={30} className="animate-spin text-brand-500" />Đang chuẩn bị các bước…</div>
+  if (!run) return <div className="rd-card p-10 flex flex-col items-center gap-3 text-muted"><Loader2 size={30} className="animate-spin text-brand-fg" />Đang chuẩn bị các bước…</div>
 
+  if (end && narrow) {
+    const vs = Object.values(res); const done = vs.filter((x) => x === 'done').length; const skipped = vs.filter((x) => x === 'skipped').length; const bad = vs.filter((x) => x === 'failed').length
+    const answered = incidentId ? outcome === 'fixed' || outcome === 'help' : cured !== null
+    return createPortal(
+      <div className="rdm" role="dialog" aria-label="Kết thúc">
+        <div className="rdm-top"><button className="rdm-x" onClick={onExit} aria-label="Đóng"><X size={22} /></button><b>Đã đi hết các bước</b></div>
+        <div className="rdm-body">
+          <div className="rdm-sum">Đã làm {done} · Bỏ qua {skipped} · Không được {bad}{end.duration_minutes != null && <> · Mất khoảng {end.duration_minutes} phút</>}</div>
+          {verification && <div className="rdm-box"><b>Cách kiểm tra</b><div>{verification}</div></div>}
+          <h2 className="rdm-q">Đã hoàn thành công việc?</h2>
+          {!answered && (
+            <div className="rdm-yn">
+              <button className="rdm-btn ghost" disabled={outcome === 'saving'} onClick={() => (incidentId ? void report(false) : setCured(false))}>Chưa</button>
+              <button className="rdm-btn main" disabled={outcome === 'saving'} onClick={() => (incidentId ? void report(true) : setCured(true))}>Hoàn thành</button>
+            </div>)}
+          {(outcome === 'fixed' || cured === true) && <div className="rdm-box ok"><b>Tốt rồi</b><div>{incidentId ? 'Sự cố đã được đóng.' : 'Cảm ơn bạn đã làm theo hướng dẫn.'}</div></div>}
+          {(outcome === 'help' || cured === false) && (
+            <div className="rdm-box warn"><b>Cần hỗ trợ thêm</b>{contact && <div>Hãy liên hệ: {plainLogins(contact)}</div>}{rollback && <div className="rdm-gap"><b>Nếu lỡ làm sai</b><div>{rollback}</div></div>}</div>)}
+        </div>
+        <div className="rdm-bar"><button className="rdm-btn ghost" onClick={restart}>Làm lại</button><button className="rdm-btn main" onClick={incidentId ? () => navTo('/su-co') : onExit}>Hoàn tất</button></div>
+      </div>, document.body)
+  }
   if (end) {
     const vs = Object.values(res); const done = vs.filter((x) => x === 'done').length; const skipped = vs.filter((x) => x === 'skipped').length; const bad = vs.filter((x) => x === 'failed').length
     return (
@@ -156,26 +199,73 @@ function RunWizard({ itemId, title, verification, rollback, contact, resume, inc
             <div className="mt-1">Đã làm: <b>{done}</b> · Bỏ qua: <b>{skipped}</b> · Không làm được: <b>{bad}</b>{end.duration_minutes != null && <> · Mất khoảng <b>{end.duration_minutes}</b> phút</>}</div></div>
         </div>
         {verification && <div className="rd-callout info"><CheckCircle2 size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Kiểm tra xem đã xử lý xong chưa</b><div className="whitespace-pre-wrap">{verification}</div></div></div>}
-        {(bad > 0 && contact) && <div className="rd-callout warn"><Phone size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Cần hỗ trợ thêm? Hãy liên hệ</b>{contact}</div></div>}
+        {(bad > 0 && contact) && <div className="rd-callout warn"><Phone size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Cần hỗ trợ thêm? Hãy liên hệ</b>{plainLogins(contact)}</div></div>}
         {rollback && <div className="rd-callout warn"><Undo2 size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Nếu bạn lỡ làm sai — cách quay lại như cũ</b><div className="whitespace-pre-wrap">{rollback}</div></div></div>}
         {incidentId && (
-          <div className="rd-card p-5 flex flex-col gap-3 border-2 !border-[#7a2ee6]">
-            {outcome === 'fixed' ? <div className="flex gap-3 items-start"><CheckCircle2 size={24} className="text-emerald-600 shrink-0" /><div><b className="block text-[1.1em]">Tuyệt vời! Sự cố đã được đóng.</b>Cảm ơn bạn đã tự xử lý. Kết quả đã được ghi lại cho bộ phận kỹ thuật.</div></div>
-              : outcome === 'help' ? <div className="flex gap-3 items-start"><Phone size={24} className="text-amber-600 shrink-0" /><div><b className="block text-[1.1em]">Đã báo bộ phận kỹ thuật</b>Sự cố vẫn mở, người phụ trách sẽ tiếp tục xử lý. Bạn theo dõi ở mục <b>Lỗi tôi đã báo</b>.</div></div>
+          <div className="rd-card p-5 flex flex-col gap-3 border-2 !border-[#2e6b3f]">
+            {outcome === 'fixed' ? <div className="flex gap-3 items-start"><CheckCircle2 size={24} className="text-emerald-600 shrink-0" /><div><b className="block text-[1.1em]">{fw('Tuyệt vời! Sự cố đã được đóng.')}</b>Cảm ơn bạn đã tự xử lý. Kết quả đã được ghi lại cho bộ phận kỹ thuật.</div></div>
+              : outcome === 'help' ? <div className="flex gap-3 items-start"><Phone size={24} className="text-amber-600 shrink-0" /><div><b className="block text-[1.1em]">Đã báo bộ phận kỹ thuật</b>{fw('Sự cố vẫn mở')}, người phụ trách sẽ tiếp tục xử lý. Bạn theo dõi ở mục <b>{fw('Lỗi tôi đã báo')}</b>.</div></div>
                 : (<>
                   <b className="text-[1.15em]">Lỗi đã hết chưa?</b>
-                  <div className="text-muted text-[0.92em]">Câu trả lời của bạn giúp đóng sự cố #{incidentId} hoặc báo bộ phận kỹ thuật vào hỗ trợ.</div>
+                  <div className="text-muted text-[0.92em]">Câu trả lời của bạn giúp đóng {fw('sự cố #')}{incidentId} hoặc báo bộ phận kỹ thuật vào hỗ trợ.</div>
                   <div className="flex gap-3 flex-wrap">
                     <button className="rd-btn good" disabled={outcome === 'saving'} onClick={() => void report(true)}>{outcome === 'saving' ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={20} />}Đã hết lỗi</button>
                     <button className="rd-btn secondary" disabled={outcome === 'saving'} onClick={() => void report(false)}><Phone size={18} />Vẫn còn lỗi, cần hỗ trợ</button>
                   </div>
                 </>)}
           </div>)}
-        <div className="flex gap-3 flex-wrap"><button className="rd-btn" onClick={incidentId ? () => navTo('/su-co') : onExit}>{incidentId ? 'Về trang xử lý sự cố' : 'Hoàn tất'}</button><button className="rd-btn secondary" onClick={restart}><RotateCcw size={18} />Làm lại từ đầu</button></div>
+        <div className="flex gap-3 flex-wrap"><button className="rd-btn" onClick={incidentId ? () => navTo('/su-co') : onExit}>{incidentId ? fw('Về trang xử lý sự cố') : 'Hoàn tất'}</button><button className="rd-btn secondary" onClick={restart}><RotateCcw size={18} />Làm lại từ đầu</button></div>
       </div>)
   }
 
   const step = run.steps[idx]
+  if (narrow) {
+    const total = run.steps.length
+    const ok = async () => {
+      if (step.dangerous && !(await confirmDialog('Làm bước nguy hiểm?', 'Đây là bước liên quan đến an toàn. Chỉ bấm Được khi bạn đã hiểu rõ và chắc chắn.', { okText: 'Chắc chắn' }))) return
+      await mark('done')
+    }
+    return createPortal(
+      <div className="rdm" role="dialog" aria-label="Làm theo từng bước">
+        <div className="rdm-top">
+          <button className="rdm-x" onClick={onExit} aria-label="Đóng, tiến độ được lưu"><X size={22} /></button>
+          <b>{started ? `Bước ${idx + 1}/${total}` : 'Chuẩn bị'}</b>
+          {started && <div className="rdm-more"><button className="rdm-x" onClick={() => setMenu((m) => !m)} aria-label="Thêm" aria-expanded={menu}><MoreHorizontal size={22} /></button>
+            {menu && <div className="rdm-menu"><button onClick={onExit}>Tạm dừng, làm tiếp sau</button><button disabled={busy || failed} onClick={() => { setMenu(false); void skipStep() }}>Bỏ qua bước này</button></div>}</div>}
+          <div className="rdm-prog" aria-hidden><span style={{ width: `${started ? ((idx + (res[idx] ? 1 : 0)) / total) * 100 : 0}%` }} /></div>
+        </div>
+        {!started ? (
+          <>
+            <div className="rdm-body">
+              <h1 className="rdm-title">{title}</h1>
+              {prerequisites ? <div className="rdm-box warn"><b>Cần chuẩn bị trước</b><div>{prerequisites}</div></div> : <div className="rdm-sum">Có {total} bước. Bấm Bắt đầu khi đã sẵn sàng.</div>}
+            </div>
+            <div className="rdm-bar"><button className="rdm-btn main" onClick={() => setStarted(true)}>Bắt đầu</button></div>
+          </>
+        ) : failed ? (
+          <>
+            <div className="rdm-body">
+              <div className="rdm-box warn"><b>Hãy dừng lại ở đây</b><div>Đừng cố làm tiếp nếu chưa chắc chắn.{contact && <> Hãy liên hệ: {plainLogins(contact)}.</>}</div></div>
+            </div>
+            <div className="rdm-bar"><button className="rdm-btn ghost" onClick={next}>Vẫn tiếp tục</button><button className="rdm-btn main" onClick={() => void finish()}>Dừng và kết thúc</button></div>
+          </>
+        ) : (
+          <>
+            <div className="rdm-body">
+              {step.dangerous && <div className="rdm-dg"><ShieldAlert size={16} />Bước nguy hiểm, làm thật cẩn thận</div>}
+              <div className="rdm-act">{step.action}</div>
+              {step.expected && <div className="rdm-box"><b>Làm đúng thì thấy</b><div>{step.expected}</div></div>}
+              {noteOpen ? <input className="rdm-note" autoFocus placeholder="Ghi chú cho bước này" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+                : <button className="rdm-link" onClick={() => setNoteOpen(true)}>Thêm ghi chú</button>}
+              {err && <div className="rdm-err">{err}</div>}
+            </div>
+            <div className="rdm-bar">
+              <button className="rdm-btn ghost" disabled={busy} onClick={() => void mark('failed')}>Không được</button>
+              <button className="rdm-btn main" disabled={busy} onClick={() => void ok()}>{busy ? <Loader2 size={20} className="animate-spin" /> : <Check size={22} />}Được</button>
+            </div>
+          </>)}
+      </div>, document.body)
+  }
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -184,22 +274,21 @@ function RunWizard({ itemId, title, verification, rollback, contact, resume, inc
       </div>
       <div className="rd-stepper" aria-hidden>{run.steps.map((_, i) => <span key={i} className={clsx('dot', res[i] === 'done' && 'done', res[i] === 'skipped' && 'skip', res[i] === 'failed' && 'fail', i === idx && !res[i] && 'now')} />)}</div>
       <div className={clsx('rd-step-card', step.dangerous && 'danger')}>
-        <div className="flex gap-5 items-start"><span className="num">{idx + 1}</span>
-          <div className="flex-1 min-w-0">
-            {step.dangerous && <div className="rd-chip bad mb-3"><ShieldAlert size={16} />Bước nguy hiểm — hãy làm thật cẩn thận</div>}
-            <div className="act">{step.action}</div>
-            {step.expected && <div className="exp"><b>Làm đúng thì bạn sẽ thấy:</b> {step.expected}</div>}
-          </div></div>
+        <div className="flex flex-col gap-3 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap"><span className="rd-badge">Bước {idx + 1}/{run.steps.length}</span>{step.dangerous && <div className="rd-chip bad"><ShieldAlert size={16} />Bước nguy hiểm — hãy làm thật cẩn thận</div>}</div>
+          <div className="act">{step.action}</div>
+          {step.expected && <div className="exp"><b>Làm đúng thì bạn sẽ thấy:</b> {step.expected}</div>}
+        </div>
       </div>
       {failed ? (
         <div className="flex flex-col gap-4">
-          <div className="rd-callout warn"><AlertTriangle size={24} className="shrink-0" /><div><b className="block mb-1">Không sao — hãy dừng lại ở đây</b>Đừng cố làm tiếp nếu bạn chưa chắc chắn.{contact && <> Hãy liên hệ: <b>{contact}</b>.</>}</div></div>
+          <div className="rd-callout warn"><AlertTriangle size={24} className="shrink-0" /><div><b className="block mb-1">Không sao — hãy dừng lại ở đây</b>Đừng cố làm tiếp nếu bạn chưa chắc chắn.{contact && <> Hãy liên hệ: <b>{plainLogins(contact)}</b>.</>}</div></div>
           <div className="flex gap-3 flex-wrap"><button className="rd-btn secondary" onClick={next}>Vẫn muốn tiếp tục</button><button className="rd-btn" onClick={() => void finish()}>Dừng và kết thúc</button></div>
         </div>
       ) : (
         <>
           {step.dangerous && <label className="flex items-start gap-3 cursor-pointer rd-callout bad !py-4 font-semibold select-none"><input type="checkbox" className="w-6 h-6 accent-[#d92d20] mt-0.5" checked={sure} onChange={(e) => setSure(e.target.checked)} />Tôi hiểu đây là bước nguy hiểm và chắc chắn muốn thực hiện.</label>}
-          <input className="w-full border-2 border-line rounded-md px-4 h-[52px] text-[1em] font-[inherit] focus:outline-none focus:border-[#7a2ee6]" placeholder="Ghi chú cho bước này (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
+          <input className="w-full border-2 border-line rounded-md px-4 h-[52px] text-[1em] font-[inherit] focus:outline-none focus:border-[#2e6b3f]" placeholder="Ghi chú cho bước này (không bắt buộc)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
           {err && <div className="text-red-700 font-semibold">{err}</div>}
           <div className="flex gap-3 flex-wrap">
             <button className="rd-btn good lg" disabled={busy || (step.dangerous && !sure)} onClick={() => void mark('done')}>{busy ? <Loader2 size={20} className="animate-spin" /> : <Check size={22} />}Xong, sang bước tiếp theo</button>
@@ -213,6 +302,16 @@ function RunWizard({ itemId, title, verification, rollback, contact, resume, inc
 // ====================================================================
 //  Câu lệnh mẫu cho AI: điền thông tin rồi sao chép
 // ====================================================================
+// Hai đoạn chữ gần giống nhau (≥ 80% từ chung) thì coi là lặp
+const wordsOf = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean)
+function similar(a?: string | null, b?: string | null) {
+  if (!a || !b) return false
+  const A = wordsOf(a), B = new Set(wordsOf(b))
+  if (!A.length || !B.size) return false
+  const common = A.filter((w) => B.has(w)).length
+  return common / Math.max(A.length, B.size) >= 0.8 || (common / A.length >= 0.95 && A.length >= 3)
+}
+
 function PromptTool({ id, vars, guide, exIn, exOut, limits }: { id: number; vars: PromptVar[]; guide: string; exIn: string; exOut: string; limits: string }) {
   const [vals, setVals] = useState<Record<string, string | boolean>>({})
   const [out, setOut] = useState<{ text: string; missing_variables: string[] } | null>(null)
@@ -225,31 +324,31 @@ function PromptTool({ id, vars, guide, exIn, exOut, limits }: { id: number; vars
     try { setOut(await post<NonNullable<typeof out>>(`/items/${id}/prompt/render`, { values })); setCopied(false) } catch (e) { toast.error(e) } finally { setBusy(false) }
   }
   async function copy() { if (!out) return; await navigator.clipboard.writeText(out.text); setCopied(true); toast.ok('Đã sao chép — bạn có thể dán vào trợ lý AI'); void post('/usage-events', { event_type: 'copy_prompt', item_id: id }).catch(() => undefined) }
-  const inp = 'w-full border-2 border-line rounded-md px-4 text-[1em] font-[inherit] focus:outline-none focus:border-[#7a2ee6] bg-white'
+  const inp = 'w-full border-2 border-line rounded-md px-4 text-[1em] font-[inherit] focus:outline-none focus:border-[#2e6b3f] bg-card'
   return (
     <div className="flex flex-col gap-5">
-      {guide && <div className="rd-callout info"><Info size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Cách dùng</b><div className="whitespace-pre-wrap">{guide}</div></div></div>}
-      <div className="rd-card p-6 flex flex-col gap-5" style={{ boxShadow: 'none' }}>
-        <div className="text-[1.15em] font-black">{vars.length ? 'Điền thông tin của bạn' : 'Câu lệnh này không cần điền gì thêm'}</div>
+      {guide && <p className="m-0 text-ink-2 whitespace-pre-wrap">{guide}</p>}
+      <div className="flex flex-col gap-4">
+        <div className="text-[1.05em] font-extrabold">{vars.length ? 'Điền thông tin của bạn' : 'Câu lệnh này không cần điền gì thêm'}</div>
         {vars.map((v) => (
           <label key={v.name} className="flex flex-col gap-1.5">
-            <span className="font-bold">{v.description || v.name}</span>
-            {v.type === 'boolean' ? <span className="flex items-center gap-3"><input type="checkbox" className="w-6 h-6 accent-[#7a2ee6]" checked={!!vals[v.name]} onChange={(e) => setVals({ ...vals, [v.name]: e.target.checked })} />Có</span>
+            <span className="font-bold">{v.description || hintFor(v.name).label}</span>
+            {v.type === 'boolean' ? <span className="flex items-center gap-3"><input type="checkbox" className="w-6 h-6 accent-[#2e6b3f]" checked={!!vals[v.name]} onChange={(e) => setVals({ ...vals, [v.name]: e.target.checked })} />Có</span>
               : v.type === 'text' ? <textarea className={clsx(inp, 'py-3 min-h-[110px]')} placeholder={v.example ? `Ví dụ: ${v.example}` : ''} value={String(vals[v.name] ?? '')} onChange={(e) => setVals({ ...vals, [v.name]: e.target.value })} />
                 : <input className={clsx(inp, 'h-[52px]')} type={v.type === 'number' ? 'number' : 'text'} placeholder={v.example ? `Ví dụ: ${v.example}` : ''} value={String(vals[v.name] ?? '')} onChange={(e) => setVals({ ...vals, [v.name]: e.target.value })} />}
           </label>))}
         <div><button className="rd-btn lg" disabled={busy} onClick={make}>{busy ? <Loader2 size={20} className="animate-spin" /> : <Sparkles size={20} />}Tạo câu lệnh cho tôi</button></div>
       </div>
       {out && (
-        <div className="rd-card p-6 flex flex-col gap-4" style={{ borderColor: '#7a2ee6', borderWidth: 2 }}>
+        <div className="rd-card p-4 flex flex-col gap-3">
           {out.missing_variables.length > 0 && <div className="rd-callout warn !p-3"><AlertTriangle size={20} className="shrink-0" />Bạn chưa điền: <b>{out.missing_variables.join(', ')}</b></div>}
           <div className="text-[1.1em] font-black">Câu lệnh của bạn đã sẵn sàng</div>
           <pre className="m-0 whitespace-pre-wrap font-[inherit] bg-brand-50 border border-line rounded-md p-5 leading-relaxed max-h-[360px] overflow-auto">{out.text}</pre>
           <div><button className={clsx('rd-btn lg', copied && 'good')} onClick={() => void copy()}>{copied ? <Check size={22} /> : <ClipboardCopy size={22} />}{copied ? 'Đã sao chép!' : 'Sao chép câu lệnh'}</button></div>
         </div>)}
-      {(exIn || exOut) && <div className="grid md:grid-cols-2 gap-4">{exIn && <div className="rd-card p-4" style={{ boxShadow: 'none' }}><b className="block mb-1.5">Ví dụ đầu vào tốt</b><div className="whitespace-pre-wrap text-ink-2 leading-relaxed">{exIn}</div></div>}
-        {exOut && <div className="rd-card p-4" style={{ boxShadow: 'none' }}><b className="block mb-1.5">Kết quả mong đợi</b><div className="whitespace-pre-wrap text-ink-2 leading-relaxed">{exOut}</div></div>}</div>}
-      {limits && <div className="rd-callout warn !p-4"><AlertTriangle size={20} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Lưu ý</b>{limits}</div></div>}
+      {(exIn || exOut) && <details className="rd-fold"><summary>Xem ví dụ</summary><div className="flex flex-col gap-3 pt-2">{exIn && <div><b className="block mb-1">Ví dụ đầu vào tốt</b><div className="whitespace-pre-wrap text-ink-2">{exIn}</div></div>}
+        {exOut && <div><b className="block mb-1">Kết quả mong đợi</b><div className="whitespace-pre-wrap text-ink-2">{exOut}</div></div>}</div></details>}
+      {limits && <p className="m-0 text-muted"><b className="text-ink">Lưu ý: </b>{limits}</p>}
     </div>)
 }
 
@@ -257,6 +356,8 @@ function PromptTool({ id, vars, guide, exIn, exOut, limits }: { id: number; vars
 //  Trang đọc
 // ====================================================================
 export default function ReaderRead() {
+  const fw = useFieldWords()
+  const { books } = useBookTree()
   const { id } = useParams()
   const uid = useAuth((s) => s.user?.id)
   const role = useAuth((s) => s.user?.role)
@@ -275,6 +376,11 @@ export default function ReaderRead() {
   const saved = ws.runs[Number(id)]
   const official = useIsOfficial(Number(id))
   const [whole, setWhole] = useState<{ markdown: string } | 'loading' | null>(null)
+  // Bản gốc (đúng bố cục tệp tải lên) hay dạng chữ: nhớ theo từng người
+  const modeKey = `mem.readMode.${uid ?? 0}`
+  const [mode, setModeState] = useState<'orig' | 'text'>(() => { try { return localStorage.getItem(modeKey) === 'text' ? 'text' : 'orig' } catch { return 'orig' } })
+  const setMode = (m: 'orig' | 'text') => { setModeState(m); try { localStorage.setItem(modeKey, m) } catch { /* không lưu được thì thôi */ } }
+  const [origId, setOrigId] = useState<number | null>(null)
   const [more, setMore] = useState(false)
   const [resub, setResub] = useState(false)
   // Khối Sản xuất: bớt nút phụ, thẻ chủ đề, mục lục; thêm Nghe đọc
@@ -310,9 +416,10 @@ export default function ReaderRead() {
 
   const x = useMemo(() => (it?.detail || {}) as Record<string, unknown>, [it])
   const content = it?.content?.trim() || ''
+  useAutoRead(it?.status === 'draft' ? null : it?.id, it?.version?.id, itemWords(it)) // tự ghi nhận đã đọc khi mở đủ lâu (cả chế độ làm theo từng bước)
   const headings = useMemo(() => Array.from(content.matchAll(/^#{2,3}\s+(.+)$/gm)).map((m) => m[1].replace(/[*_`]/g, '').trim()).slice(0, 12), [content])
   if (err) return <div className="flex flex-col gap-4"><button className="rd-btn secondary sm w-fit" onClick={() => nav(-1)}><ArrowLeft size={16} />Quay lại</button><div className="rd-callout bad"><Frown size={24} /><div><b className="block">Không mở được bài</b>{err}</div></div></div>
-  if (!it) return <div className="rd-card p-12 flex flex-col items-center gap-3 text-muted"><Loader2 size={34} className="animate-spin text-brand-500" />Đang mở bài…</div>
+  if (!it) return <div className="rd-card p-12 flex flex-col items-center gap-3 text-muted"><Loader2 size={34} className="animate-spin text-brand-fg" />Đang mở bài…</div>
 
   const Ico = TYPE_ICON[it.type]
   const old = it.freshness === 'overdue' || it.status === 'overdue'
@@ -320,6 +427,13 @@ export default function ReaderRead() {
   const steps = arr<RunbookStep>(x.steps)
   const vars = arr<PromptVar>(x.variables)
   const atts = it.attachments || []
+  const cs = it.content_state
+  const origAtts = it.type === 'runbook' || it.type === 'prompt' || it.type === 'sop' ? [] : atts.filter((a) => !a.download_locked && hasOriginalView(a.filename))
+  const origAtt = origAtts.find((a) => a.id === origId) || origAtts[0]
+  const showOrig = !!origAtt && mode === 'orig' && !whole
+  const emptyDoc = cs?.state === 'empty' && it.type !== 'runbook' && it.type !== 'prompt' && it.type !== 'sop'
+  const textOnly = cs?.state === 'in_files' && atts.length === 0 // tệp gốc không mở được nhưng còn chữ đã đọc
+  const ownerPending = it.status === 'pending' && !!uid && it.owner?.id === uid
   const copyAll = async () => { await navigator.clipboard.writeText(`${it.title}\n\n${it.summary ? it.summary + '\n\n' : ''}${content}`); toast.ok('Đã sao chép nội dung bài') }
   const jump = (h: string) => { const el = Array.from(document.querySelectorAll('.md-body h2, .md-body h3')).find((e) => (e.textContent || '').trim() === h); el?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }
   const ctx = { id: it.id, title: it.title, type: it.type }
@@ -341,8 +455,9 @@ export default function ReaderRead() {
   // Khối Sản xuất đang làm theo từng bước: chỉ hiện các bước, không hiện phần mô tả dài phía trên
   if (field && guided && startable) return (
     <div className="flex flex-col gap-4 w-full">
+      {it.type === 'runbook' && <RunbookCrumb bookId={x.book_id} />}
       <h1 className="doc !mb-0">{it.title}</h1>
-      <RunWizard itemId={it.id} title={it.title} verification={str(x.verification)} rollback={str(x.rollback)} contact={str(x.contact_info)} resume={sp.get('incident') ? undefined : saved} incidentId={Number(sp.get('incident')) || null} onExit={() => setGuided(false)} />
+      <RunWizard itemId={it.id} title={it.title} prerequisites={str(x.prerequisites)} verification={str(x.verification)} rollback={str(x.rollback)} contact={str(x.contact_info)} resume={sp.get('incident') ? undefined : saved} incidentId={Number(sp.get('incident')) || null} onExit={() => setGuided(false)} />
     </div>)
 
   return (
@@ -352,23 +467,23 @@ export default function ReaderRead() {
         {sp.get('from') === 'lo-trinh'
           ? <button type="button" onClick={() => nav('/lo-trinh')}><ArrowLeft size={16} />Quay lại lộ trình</button>
           : <button type="button" onClick={() => nav(-1)}><ArrowLeft size={16} />Quay lại</button>}
-        {it.space?.name && !field && <button type="button" className="sp" title={it.space.name} onClick={() => nav(`/browse/space/${it.space!.id}`)}><FolderOpen size={16} /><span>{it.space.name}</span></button>}
+        {it.space?.name && !field && (it.business ? <button type="button" className="sp" title={it.business.name} onClick={() => nav(`/nghiep-vu/${it.business!.id}`)}><span>{it.space.name} › {it.business.name}</span></button> : LIBRARY_BROWSE ? <button type="button" className="sp" title={it.space.name} onClick={() => nav(`/browse/space/${it.space!.id}`)}><span>{it.space.name}</span></button> : <span className="sp" title={it.space.name}><span>{it.space.name}</span></span>)}
       </div>
-      <AckBanner key={it.id} itemId={it.id} ack={it.ack} version={it.version?.number} variant={field ? 'field' : 'reader'} isOwner={!!uid && it.owner?.id === uid}
-        onAcked={() => setIt((p) => (p && p.ack ? { ...p, ack: { ...p.ack, mine_acked: true, mine_acked_at: new Date().toISOString() } } : p))} />
       {it.status === 'draft' && it.last_rejection && !!uid && it.owner?.id === uid && <ReturnedBanner reader rej={it.last_rejection} onResubmit={() => setResub(true)} />}
-      {it.status === 'pending' && !!uid && it.owner?.id === uid && <div className="rd-callout info" role="status"><b>Đang chờ kiểm duyệt.</b> Bài của bạn đã gửi, người kiểm duyệt sẽ xem sớm.</div>}
+      {it.status === 'pending' && !!uid && it.owner?.id === uid && <div className="rd-callout info" role="status"><div className="min-w-0"><b className="block">Đang chờ duyệt</b>Bài của bạn đã gửi, người kiểm duyệt sẽ xem sớm.</div></div>}
       {resub && <ResubmitDialog itemId={it.id} title={it.title} summary={it.summary} onClose={() => setResub(false)} onDone={() => { setResub(false); void get<ItemDetail>(`/items/${it.id}`).then(setIt) }} />}
       <PendingVersionBand it={it} />
       <article className="rd-paper rd-read flex flex-col gap-6">
         <header className="flex flex-col gap-3">
-          <div className="flex gap-2.5 flex-wrap items-center"><span className="rd-chip"><Ico size={16} />{typePlain(it.type, it.data_kind)}</span>
+          {field && (<>
+          <div className="flex gap-2.5 flex-wrap items-center"><span className="rd-chip"><Ico size={16} />{fw(typePlain(it.type, it.data_kind))}</span>
             {(it.require_ack || it.ack?.required) && <RequiredBadge />}
-            {official && !old && <span className="rd-chip ok" title="Người kiểm duyệt đã xác nhận đây là bản công ty dùng chính thức"><ShieldCheck size={15} />Bản chính thức</span>}
-            {!official && !old && !unofficial && (it.trust_label === 'unreviewed'
-              ? <span className="rd-chip warn" title="Người đăng tự xuất bản, chưa qua người kiểm duyệt"><Info size={15} />Chưa được kiểm duyệt</span>
-              : <span className="rd-chip ok"><CheckCircle2 size={15} />Đã kiểm duyệt</span>)}</div>
-          <div className="flex items-start gap-4"><h1 className="doc flex-1 !mb-0">{it.title}</h1>{!field && <FavStar it={ctx} />}</div>
+            {official && !old && !emptyDoc && <span className="rd-chip ok" title="Người kiểm duyệt đã xác nhận đây là bản công ty dùng chính thức"><ShieldCheck size={15} />Bản chính thức</span>}
+            {emptyDoc && !old && <span className="rd-chip warn" title="Bài này không có chữ nào để đọc và không có tệp đọc được"><Info size={15} />Chưa có nội dung</span>}
+            {!emptyDoc && !official && !old && !unofficial && it.trust_label === 'unreviewed' && <span className="rd-chip warn" title="Người đăng tự xuất bản, chưa qua người kiểm duyệt"><Info size={15} />Chưa được kiểm duyệt</span>}</div>
+          {it.type === 'runbook' && <RunbookCrumb bookId={x.book_id} />}
+          </>)}
+          <div className="flex items-start gap-2"><h1 className="doc flex-1 min-w-0 !mb-0">{it.title}</h1>{!field && <FavStar it={ctx} />}</div>
           {field ? (
             <div className="flex flex-col gap-3">
               {startable && <button className="fd-btn primary lg" onClick={() => setGuided(true)}><Play size={26} />{saved ? 'Làm tiếp từng bước' : 'Bắt đầu làm theo từng bước'}</button>}
@@ -378,25 +493,25 @@ export default function ReaderRead() {
               </div>
             </div>
           ) : (<>
-          {(it.tags?.length ?? 0) > 0 && (
-            // Chủ đề là liên kết chữ (không phải huy hiệu): đầu bài tối đa 2 huy hiệu (loại + trạng thái)
-            <div className="rd-topics"><span>Thuộc:</span>
-              {[...(it.tags || [])].sort((a, b) => (a.kind === 'category' ? 0 : 1) - (b.kind === 'category' ? 0 : 1)).map((tg, i) => (
-                <button key={tg.id} type="button" title={tg.kind === 'category' ? 'Nhóm kiến thức — bấm để xem các bài cùng nhóm' : 'Chủ đề — bấm để xem các bài cùng chủ đề'} onClick={() => nav(`/browse/tag/${tg.id}`)}>{tg.name}{i < (it.tags?.length ?? 0) - 1 ? ',' : ''}</button>))}
-            </div>)}
-          <div className="flex gap-x-5 gap-y-1 flex-wrap text-muted text-[0.88em]">
-            {it.owner?.name && <span className="flex items-center gap-1.5"><UserIcon size={15} />Phụ trách: <b className="text-ink">{it.owner.name}</b></span>}
-            {it.updated_at && <span className="flex items-center gap-1.5"><Clock size={15} />Cập nhật {friendlyDate(it.updated_at)}</span>}
+          <div className="rd-meta">
+            <span>{it.type === 'runbook' ? 'Xử lý lỗi' : typePlain(it.type, it.data_kind)}</span>
+            {it.type === 'runbook' && bookPath(books, Number(x.book_id) || null).book && <Link to={`/so-tay?sach=${bookPath(books, Number(x.book_id) || null).book!.id}`}>{bookPath(books, Number(x.book_id) || null).book!.title}</Link>}
+            {str(x.affected_system) && <span>{str(x.affected_system)}</span>}
+            {str(x.severity_level) && (x.severity_level === 'critical' || x.severity_level === 'high' ? <span className="hot"><i aria-hidden />Mức độ {SEVERITY_LABEL[str(x.severity_level)] || str(x.severity_level)}</span> : <span>Mức độ {(SEVERITY_LABEL[str(x.severity_level)] || str(x.severity_level)).toLowerCase()}</span>)}
+            {emptyDoc && !old && <span className="warn">Chưa có nội dung</span>}
+            {!emptyDoc && !official && !old && !unofficial && it.trust_label === 'unreviewed' && <span className="warn">Chưa được kiểm duyệt</span>}
+            {it.updated_at && <span>Cập nhật {friendlyDate(it.updated_at)}</span>}
+            {(it.require_ack || it.ack?.required) && <RequiredBadge />}
           </div>
-          <div className="flex gap-2.5 flex-wrap">
+          <div className="rd-actions">
             {aiAllowed && <button className="rd-btn secondary sm" onClick={() => chat.setOpen(true)}><MessageCircleQuestion size={17} />Hỏi về bài này</button>}
             <div className="relative">
-              <button className="rd-btn secondary sm" onClick={() => setMore(!more)} aria-haspopup="menu" aria-expanded={more}><MoreHorizontal size={17} />Thêm</button>
+              <button className="rd-btn secondary sm" onClick={() => setMore(!more)} aria-haspopup="menu" aria-expanded={more} aria-label="Thêm thao tác" title="Thêm"><MoreHorizontal size={20} /></button>
               {more && (<>
                 <div className="fixed inset-0 z-40" onClick={() => setMore(false)} aria-hidden />
-                <div className="absolute left-0 top-[calc(100%+6px)] z-50 w-[260px] bg-white border border-line rounded-lg shadow-[0_24px_50px_-18px_rgba(60,20,120,.5)] p-2 flex flex-col gap-1.5" role="menu">
+                <div className="absolute max-sm:right-0 sm:left-0 top-[calc(100%+6px)] z-50 w-[260px] max-w-[calc(100vw-32px)] bg-card border border-line rounded-lg shadow-[0_24px_50px_-18px_rgba(22, 52, 31,.5)] p-2 flex flex-col gap-1.5" role="menu">
                   {aiAllowed && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); chat.setOpen(true); void runDocAction(ctx, DOC_ACTIONS[0]) }}><Sparkles size={18} />Tóm tắt bài này</button>}
-                  {atts.length > 0 && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); void toggleWhole() }}><BookOpenText size={18} />{whole ? 'Trở về cách xem thường' : 'Xem cả nội dung tệp đính kèm'}</button>}
+                  {(atts.length > 0 || textOnly) && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); void toggleWhole() }}><BookOpenText size={18} />{whole ? 'Trở về cách xem thường' : 'Xem cả nội dung tệp đính kèm'}</button>}
                   {aiAllowed && <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); nav(`/compare?ids=${it.id}`) }}><GitCompare size={18} />So sánh với bài khác</button>}
                   <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); void copyAll() }}><ClipboardCopy size={18} />Sao chép nội dung</button>
                   <button className="rd-tool" role="menuitem" onClick={() => { setMore(false); window.print() }}><Printer size={18} />In bài</button>
@@ -406,11 +521,24 @@ export default function ReaderRead() {
           </>)}
         </header>
 
-        {old && <div className="rd-callout warn"><AlertTriangle size={24} className="shrink-0" /><div><b className="block mb-1">Bài này đã lâu chưa được kiểm tra lại</b>Nội dung có thể không còn đúng. Hãy hỏi {it.owner?.name ? <b>{it.owner.name}</b> : 'người phụ trách'} trước khi làm theo.</div></div>}
-        {unofficial && <div className="rd-callout info"><Info size={24} className="shrink-0" /><div><b className="block mb-1">Bài này chưa được duyệt chính thức</b>Hãy xem đây là bản tham khảo.</div></div>}
-        {it.summary && <div className="rd-callout info"><FileText size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Tóm tắt nhanh</b>{it.summary}</div></div>}
+        {old && <ReviewNote it={it} className="rd" />}
+        {unofficial && !ownerPending && <div className="rd-callout info"><div className="min-w-0"><b className="block">{it.status === 'draft' ? 'Bản nháp' : it.status === 'pending' ? 'Đang chờ duyệt' : 'Chưa duyệt chính thức'}</b>{it.status === 'draft' ? 'Bài chưa được gửi duyệt.' : 'Hãy xem đây là bản tham khảo.'}</div></div>}
+        {it.summary && !similar(it.summary, it.title) && !similar(it.summary, str(x.purpose)) && <p className="m-0 text-ink-2">{it.summary}</p>}
         {headings.length >= 3 && it.type !== 'runbook' && it.type !== 'sop' && !field && <div className="flex flex-col gap-2"><div className="text-[0.8em] font-bold tracking-wide text-muted flex items-center gap-1.5"><ListChecks size={14} />Trong bài này</div><div className="rd-toc">{headings.map((h) => <button key={h} onClick={() => jump(h)}>{h}</button>)}</div></div>}
 
+        {origAtt && !whole && (
+          <section className="flex flex-col gap-3" data-testid="orig-section">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="inline-flex rounded-xl border border-line overflow-hidden" role="group" aria-label="Cách xem tài liệu">
+                <button type="button" className={clsx('px-4 min-h-[44px] font-semibold', mode === 'orig' ? 'bg-brand-600 text-white' : 'bg-card')} aria-pressed={mode === 'orig'} onClick={() => setMode('orig')}>Bản gốc</button>
+                <button type="button" className={clsx('px-4 min-h-[44px] font-semibold border-l border-line', mode === 'text' ? 'bg-brand-600 text-white' : 'bg-card')} aria-pressed={mode === 'text'} onClick={() => setMode('text')}>Dạng chữ</button>
+              </div>
+            </div>
+            {mode === 'orig' && (<>
+              {origAtts.length > 1 && <div className="flex gap-2 flex-wrap">{origAtts.map((a) => <button key={a.id} type="button" className={clsx('rd-btn sm', a.id === origAtt.id ? '' : 'secondary')} onClick={() => setOrigId(a.id)}>{niceFileName(a.filename)}</button>)}</div>}
+              <OriginalView key={origAtt.id} src={{ type: 'att', id: origAtt.id, name: origAtt.filename, size: origAtt.filesize }} />
+            </>)}
+          </section>)}
         {whole && (
           <section className="flex flex-col gap-3">
             <div className="rd-callout info !py-3 text-[0.92em]"><BookOpenText size={20} className="shrink-0 mt-0.5" />Đây là toàn bộ bài và chữ trong các tệp đính kèm gộp thành một văn bản; mỗi nguồn được tách riêng và ghi rõ.</div>
@@ -420,7 +548,13 @@ export default function ReaderRead() {
 
         {it.type === 'runbook' && (
           <>
-            {(str(x.symptom) || str(x.affected_system) || str(x.severity_level)) && (
+            {!field && ((str(x.symptom) && !similar(str(x.symptom), it.title) && !similar(str(x.symptom), it.summary)) || str(x.prerequisites)) && (
+              <details className="rd-fold"><summary>Trước khi làm: dấu hiệu và việc cần chuẩn bị</summary>
+                <div className="flex flex-col gap-2 pt-2">
+                  {str(x.symptom) && !similar(str(x.symptom), it.title) && !similar(str(x.symptom), it.summary) && <p className="m-0"><b>Dấu hiệu: </b><span className="whitespace-pre-wrap">{str(x.symptom)}</span></p>}
+                  {str(x.prerequisites) && <p className="m-0"><b>Cần chuẩn bị: </b><span className="whitespace-pre-wrap">{str(x.prerequisites)}</span></p>}
+                </div></details>)}
+            {field && (str(x.symptom) || str(x.affected_system) || str(x.severity_level)) && (
               <section className="flex flex-col gap-3">
                 <h2 className="rd-h2">Khi nào dùng hướng dẫn này?</h2>
                 {str(x.symptom) && <div className="rd-callout info"><Eye size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Dấu hiệu nhận biết</b><div className="whitespace-pre-wrap">{str(x.symptom)}</div></div></div>}
@@ -430,7 +564,7 @@ export default function ReaderRead() {
               </section>)}
             {steps.length > 0 && (
               <section className="flex flex-col gap-4">
-                {guided ? <RunWizard itemId={it.id} title={it.title} verification={str(x.verification)} rollback={str(x.rollback)} contact={str(x.contact_info)} resume={sp.get('incident') ? undefined : saved} incidentId={Number(sp.get('incident')) || null} onExit={() => setGuided(false)} /> : (<>
+                {guided ? <RunWizard itemId={it.id} title={it.title} prerequisites={str(x.prerequisites)} verification={str(x.verification)} rollback={str(x.rollback)} contact={str(x.contact_info)} resume={sp.get('incident') ? undefined : saved} incidentId={Number(sp.get('incident')) || null} onExit={() => setGuided(false)} /> : (<>
                   {saved && (
                     <div className="rd-card rd-resume p-5 flex items-center gap-5 flex-wrap"><span className="rd-ico md g"><Play size={24} /></span>
                       <div className="flex-1 min-w-[220px]"><div className="font-black">Bạn đang làm dở hướng dẫn này</div><div className="text-[0.9em] text-muted mt-1">Đã làm {Object.keys(saved.results).length}/{saved.total} bước · {friendlyDate(new Date(saved.at).toISOString())}</div></div>
@@ -447,19 +581,30 @@ export default function ReaderRead() {
               </section>)}
           </>)}
 
-        {it.type === 'prompt' && <section><h2 className="rd-h2 mb-3">Dùng câu lệnh này</h2>
-          <PromptTool id={it.id} vars={vars} guide={str(x.usage_guide)} exIn={str(x.example_input)} exOut={str(x.example_output)} limits={str(x.limitations)} /></section>}
+        {it.type === 'prompt' && <section>
+          <PromptTool id={it.id} vars={vars} guide={similar(str(x.usage_guide), it.summary) || similar(str(x.usage_guide), it.title) ? '' : str(x.usage_guide)} exIn={str(x.example_input)} exOut={str(x.example_output)} limits={str(x.limitations)} /></section>}
 
         {it.type === 'sop' && !whole && <SopReader item={{ id: it.id, title: it.title, detail: it.detail, version: it.version, effective_date: it.effective_date, owner: it.owner, is_official: official, require_ack: !!it.require_ack }} field={field} autoRun={(field && sp.get('run') === '1') || sp.get('lam-theo') === '1'} startAt={Number(sp.get('buoc')) || undefined} openFlow={sp.get('so-do') === '1'} />}
-        {content && !whole && it.type !== 'sop' && <section>{(it.type === 'runbook' || it.type === 'prompt') && <h2 className="rd-h2 mb-3">{it.type === 'prompt' ? 'Nội dung câu lệnh gốc' : 'Chi tiết thêm'}</h2>}<Md checklist={{ docId: it.id, version: it.version?.number }}>{content}</Md></section>}
-        {!content && !whole && it.type !== 'runbook' && it.type !== 'prompt' && it.type !== 'sop' && (atts.length
-          ? <div className="rd-callout info items-center flex-wrap"><Info size={22} className="shrink-0" /><span className="flex-1 min-w-[200px]">Nội dung bài này nằm trong tệp đính kèm.</span><button className="rd-btn sm" onClick={() => void toggleWhole()}><BookOpenText size={17} />Đọc nội dung từ tệp</button></div>
-          : <div className="rd-callout info"><Info size={22} />Bài này chưa có nội dung chi tiết.</div>)}
+        {content && !whole && !showOrig && it.type !== 'sop' && !(it.type !== 'article' && (similar(content, it.title) || similar(content, it.summary))) && <section>{(it.type === 'runbook' || it.type === 'prompt') && <h2 className="rd-h2 mb-3">{it.type === 'prompt' ? 'Nội dung câu lệnh gốc' : 'Chi tiết thêm'}</h2>}<Md checklist={{ docId: it.id, version: it.version?.number }}>{content}</Md></section>}
+        {!content && !whole && !showOrig && it.type !== 'runbook' && it.type !== 'prompt' && it.type !== 'sop' && (atts.length || textOnly
+          ? (<section className="flex flex-col gap-3">
+            <div className="rd-callout info items-center flex-wrap"><Info size={22} className="shrink-0" /><span className="flex-1 min-w-[200px]">{textOnly ? 'Nội dung bài này nằm trong tệp đính kèm. Tệp gốc hiện chưa mở được, nhưng chữ đã đọc từ tệp vẫn còn ở dưới đây.' : 'Nội dung bài này nằm trong tệp đính kèm.'}</span><button className="rd-btn sm" onClick={() => void toggleWhole()}><BookOpenText size={17} />Đọc toàn bộ nội dung từ tệp</button></div>
+            {cs?.preview && <div className="rd-card p-4 flex flex-col gap-2"><div className="text-[0.8em] font-bold tracking-wide text-muted">XEM TRƯỚC{cs.preview_from ? ` · ${niceFileName(cs.preview_from)}` : ''}</div><div className="whitespace-pre-wrap text-[0.95em] line-clamp-[10]">{cleanPreview(cs.preview)}</div></div>}
+          </section>)
+          : <div className="rd-callout warn"><Info size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-1">Bài này chưa có nội dung</b>Bài không có chữ nào và không có tệp đọc được, nên chưa có gì để đọc hay đối chiếu.{friendlyName(it.owner?.name) ? <> Hãy nhờ <b>{friendlyName(it.owner?.name)}</b> bổ sung.</> : null}</div></div>)}
 
-        {it.owner?.name && <div className="rd-callout info"><UserIcon size={22} className="shrink-0 mt-0.5" /><div><b className="block mb-0.5">Cần hỏi thêm?</b>Hãy liên hệ <b>{it.owner.name}</b> — người phụ trách bài này.</div></div>}
+        {!field && <details className="rd-fold rd-info"><summary>Thông tin</summary>
+          <dl>
+            {friendlyName(it.owner?.name) && <><dt>Phụ trách</dt><dd>{friendlyName(it.owner?.name)}</dd></>}
+            {it.updated_at && <><dt>Cập nhật</dt><dd>{friendlyDate(it.updated_at)}</dd></>}
+            {it.version?.number != null && <><dt>Phiên bản</dt><dd>{it.version.number}</dd></>}
+            {official && <><dt>Mức tin cậy</dt><dd>Bản chính thức</dd></>}
+            {(it.tags?.length ?? 0) > 0 && <><dt>Chủ đề</dt><dd>{[...(it.tags || [])].sort((a, b) => (a.kind === 'category' ? 0 : 1) - (b.kind === 'category' ? 0 : 1)).map((tg, i) => (
+              LIBRARY_BROWSE ? <button key={tg.id} type="button" onClick={() => nav(`/browse/tag/${tg.id}`)}>{tg.name}{i < (it.tags?.length ?? 0) - 1 ? ',' : ''}</button> : <span key={tg.id}>{tg.name}{i < (it.tags?.length ?? 0) - 1 ? ', ' : ''}</span>))}</dd></>}
+          </dl></details>}
       </article>
-      <AckFooter key={`f${it.id}`} itemId={it.id} ack={it.ack} version={it.version?.number} variant={field ? 'field' : 'reader'} isOwner={!!uid && it.owner?.id === uid}
-        onAcked={() => setIt((p) => (p && p.ack ? { ...p, ack: { ...p.ack, mine_acked: true, mine_acked_at: new Date().toISOString() } } : p))} />
+
+      {!field && <ItemFeedbackBar itemId={it.id} status={it.status} className="rd" />}
 
       {related.length > 0 && !field && (
         <section className="flex flex-col gap-2">

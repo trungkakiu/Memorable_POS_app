@@ -2,11 +2,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { Inbox, Loader2 } from 'lucide-react'
+import { BookOpenCheck } from 'lucide-react'
 import { ApiError, get } from '../lib/api'
 import { fmtMinutes, LessonRow, ROOT_CAUSE_TEXT, RootCause } from '../lib/incident'
 import { num } from '../lib/format'
 import { ErrorBox } from '../components/shared'
+import { AdmEmpty } from '../components/admin/AdmEmpty'
+import { AdmKpiRow } from '../components/admin/AdmKpiRow'
 
 interface LessonsResp { days?: number; totals?: LessonRow; by_root_cause?: LessonRow[]; by_error_group?: LessonRow[] }
 const n = (v?: number | null) => v ?? 0
@@ -35,24 +37,53 @@ export default function IncidentLessons() {
   const stillOpen = n(t?.open)
   const openNote = stillOpen ? <> Còn <b>{num(stillOpen)}</b> sự cố đang xử lý chưa tính vào đây.</> : null
 
+  const med = t ? median(t) : null
   return (
-    <div className="flex flex-col gap-4">
-      <div className="il-head">
-        <p className="m-0 text-sm text-ink-2">{data && !err ? (total ? <><b>{num(total)}</b> sự cố đã đóng, <b className={clsx(rep > 0 && 'text-red-700')}>{num(rep)}</b> lần lặp lại, <b>{num(open)}</b> việc sửa quy trình còn mở.{openNote}</> : <>{openNote}</>) : ' '}</p>
+    <div className="flex flex-col gap-3">
+      <div className="p1-bar">
+        <span className="p1-bar-t">Gom theo nguyên nhân gốc, chỉ tính sự cố đã đóng{stillOpen ? ` (còn ${num(stillOpen)} đang xử lý chưa tính)` : ''}</span>
         <select className="select !w-auto" aria-label="Khoảng thời gian" value={days} onChange={(e) => setDays(Number(e.target.value))}>{DAYS.map((d) => <option key={d} value={d}>{d} ngày qua</option>)}</select>
       </div>
+      <AdmKpiRow loading={!data} items={data && !err ? [
+        { label: 'Sự cố đã đóng', value: num(total), sub: `${days} ngày qua` },
+        { label: 'Lần lặp lại', value: num(rep), tone: rep > 0 ? 'warn' : undefined, sub: rep > 0 ? 'lỗi cũ quay lại' : 'chưa có' },
+        { label: 'Việc sửa quy trình', value: num(open), tone: open > 0 ? 'warn' : undefined, sub: open > 0 ? 'còn mở' : 'không còn mở', to: open > 0 ? '/chi-dao' : undefined },
+        { label: 'Khắc phục (trung vị)', value: med == null ? '-' : fmtMinutes(med), sub: med == null ? 'chưa đủ dữ liệu' : undefined },
+      ] : []} />
       <ErrorBox error={err} onRetry={load} />
-      {!data && <div className="ls-empty-line"><Loader2 size={16} className="animate-spin" />Đang tải…</div>}
-      {data && !err && !causes.length && !groups.length && <div className="ls-empty-line"><Inbox size={16} />{total ? 'Các sự cố đã đóng chưa ghi nguyên nhân gốc. Khi đóng sự cố, chọn nguyên nhân gốc để thấy lỗi nào hay lặp lại.' : `Chưa có sự cố nào được đóng trong ${days} ngày qua.`}</div>}
-      {causes.length > 0 && <LessonTable title="Theo nguyên nhân gốc" name={causeName} rows={causes} />}
-      {groups.length > 0 && <LessonTable title="Theo nhóm lỗi" name={(r) => r.error_group || r.label || r.key || 'Chưa phân loại'} rows={groups} />}
+      {data && !err && !causes.length && !groups.length && (
+        <AdmEmpty icon={<BookOpenCheck />} title={total ? 'Chưa có nguyên nhân gốc để gom' : `Chưa đóng sự cố nào trong ${days} ngày qua`}
+          hint={total ? 'Các sự cố đã đóng chưa ghi nguyên nhân gốc. Khi đóng sự cố, chọn nguyên nhân gốc để thấy lỗi nào hay lặp lại.' : 'Bài học hiện ở đây sau khi có sự cố đóng kèm nguyên nhân gốc.'}
+          stats={[{ value: total, label: 'sự cố đã đóng' }, { value: stillOpen, label: 'đang xử lý' }]} />)}
+      <div className="p1-pair">
+        {causes.length > 0 && <LessonTable title="Theo nguyên nhân gốc" name={causeName} rows={causes} />}
+        {groups.length > 0 && <LessonTable title="Theo nhóm lỗi" name={(r) => r.error_group || r.label || r.key || 'Chưa phân loại'} rows={groups} />}
+      </div>
       {open > 0 && <button className="btn outline sm w-fit" onClick={() => nav('/chi-dao')}>Xem việc sửa quy trình còn mở</button>}
     </div>)
 }
 
+/** Khối "Bài học gần đây" cạnh danh sách sự cố: nhóm lỗi hay lặp lại trong 90 ngày (cùng nguồn với tab Bài học) */
+export function LessonsAside({ onMore }: { onMore: () => void }) {
+  const [data, setData] = useState<LessonsResp | null>(null)
+  useEffect(() => { get<LessonsResp>('/incidents/lessons', { days: 90 }).then(setData).catch(() => setData({})) }, [])
+  const rows = [...(data?.by_root_cause ?? [])].sort((a, b) => repeats(b) - repeats(a) || incidents(b) - incidents(a)).slice(0, 5)
+  const t = data?.totals
+  return (
+    <section className="adm-sec p1-aside" aria-label="Bài học gần đây">
+      <h2 className="hm-h">Bài học 90 ngày qua</h2>
+      {!data && <p className="p1-aside-n">Đang tải…</p>}
+      {data && !rows.length && <p className="p1-aside-n">Chưa có sự cố đã đóng kèm nguyên nhân gốc trong 90 ngày qua.</p>}
+      {rows.length > 0 && <ul className="p1-rows">{rows.map((r, i) => (
+        <li key={i}><span className="p1-rows-l">{causeName(r)}</span><span className="p1-rows-v">{num(incidents(r))} sự cố{repeats(r) > 0 && <b className="il-rep"> · lặp {repeats(r)}</b>}</span></li>))}</ul>}
+      {t && <p className="p1-aside-n">{num(incidents(t))} sự cố đã đóng, {num(repeats(t))} lần lặp lại, {num(fOpen(t))} việc sửa quy trình còn mở.</p>}
+      <button type="button" className="btn outline sm p1-aside-a" onClick={onMore}>Xem tất cả bài học</button>
+    </section>)
+}
+
 function LessonTable({ title, name, rows }: { title: string; name: (r: LessonRow) => string; rows: LessonRow[] }) {
   return (
-    <section className="flex flex-col gap-2">
+    <section className="adm-sec p1-sec">
       <h2 className="hm-h">{title}</h2>
       <div className="tbl-wrap ls-table">
         <table className="tbl ls-tbl">

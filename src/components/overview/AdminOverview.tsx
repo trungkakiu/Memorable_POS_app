@@ -1,25 +1,32 @@
 // Trang Tổng quan của Admin trả lời "hôm nay hệ thống cần tôi làm gì": việc cần xử lý ở trên, bốn số của kỳ, một biểu đồ,
 // phần số liệu khác gập lại. Mỗi thông tin chỉ hiện một lần. Số liệu lấy từ GET /admin/stats và GET /admin/overview;
 // một nguồn lỗi thì chỉ khối đó báo, phần còn lại vẫn dùng được.
-import { FormEvent, ReactNode, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { ReactNode, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, BookCheck, CalendarClock, ChevronDown, ClipboardCheck, Clock, FileEdit, FileWarning, MessageCircleQuestion, MessagesSquare, NotebookPen, RefreshCw, Repeat, Search, Send, Siren, UserPlus } from 'lucide-react'
+import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BookCheck, CalendarClock, ChevronDown, ClipboardCheck, Clock, FileEdit, FileWarning, MessagesSquare, NotebookPen, RefreshCw, Repeat, ShieldAlert, Siren, UserPlus, ChevronRight, UserCheck, CircleHelp } from 'lucide-react'
 import { ApiError, get, useGet } from '../../lib/api'
 import { num, STATUS_LABEL } from '../../lib/format'
+import { trend } from '../../lib/trend'
 import { isPathReleased, useReleaseStage } from '../../lib/releaseStage'
-import { useAuth } from '../../store/auth'
-import { useChat } from '../../store/chat'
 import { SystemStatusLine, useSystemOverview, type Overview } from '../SystemHealth'
+import { systemProblems } from '../SystemHealth'
 import PageHead from '../layout/PageHead'
-import UploadButtons from '../drive/UploadButtons'
 import MyPendingFiles from '../drive/MyPendingFiles'
 import TodoList, { type Todo } from './TodoList'
 import { ACK_CHANGED, myPendingAcks } from '../../lib/docControl'
 import { CAPTURE_CHANGED, myCaptureInvites } from '../capture/api'
 import { AgentLine, AiPauseBanner, KnowledgeStoreCard } from './HomeBlocks'
+import { ADMIN_FOCUS } from '../../lib/nav'
+import { INCIDENTS_ENABLED } from '../../lib/releaseStage'
 import { NewUsersCard, QueueCard } from './AdminQueue'
+import { AskHero } from './AskHero'
+import FlowOverview from './FlowOverview'
+import UploadButtons from '../drive/UploadButtons'
 import ReleaseStageBar from './ReleaseStageBar'
+import AdminFixes, { AdminAlertsBlock } from '../admin/AdminFixes'
+import type { BackupStatus } from '../admin/BackupCard'
+import { RELEASE_STAGES } from '../../lib/releaseStage'
 import { Card, ChartSkeleton, DayRow, DayTable, EmptyNote, FailNote, Legend, MiniBar, SegmentBar, SERIES_COLOR, TimeChart } from './charts'
 
 interface Stats {
@@ -65,9 +72,9 @@ function Delta({ cur, prev, upGood }: { cur: number | null | undefined; prev: nu
   if (!prev) return <span className="ov-delta">Kỳ trước chưa có</span>
   const change = (cur - prev) / prev
   const up = change > 0
-  const good = !change || upGood == null ? '' : up === upGood ? 'good' : 'bad'
+  const t = upGood == null ? null : trend(change, { goodWhen: upGood ? 'up' : 'down' })
   return (
-    <span className={clsx('ov-delta', good)}>
+    <span className={clsx('ov-delta', t?.tone === 'flat' ? '' : t?.cls)}>
       {up ? <ArrowUpRight size={14} aria-hidden /> : change < 0 ? <ArrowDownRight size={14} aria-hidden /> : null}
       {`${up ? 'Tăng' : change < 0 ? 'Giảm' : 'Bằng'}${change ? ` ${Math.round(Math.abs(change) * 100)}%` : ''} so với kỳ trước`}
     </span>)
@@ -94,44 +101,49 @@ function Tiles({ s, loading }: { s: Stats | null; loading: boolean }) {
     </div>)
 }
 
-// ------------------------------------------------------------------- Thanh hỏi và tải lên
-/** Ô hỏi (hoặc tìm kiếm tài liệu khi ở Cấp độ 1) và một hàng nút tải lên thấp. Dùng chung với trang chủ Giám đốc và Quản lý. */
-export function QuickBar() {
-  const nav = useNavigate()
-  const chat = useChat()
-  const role = useAuth((s) => s.user?.role)
-  const stage = useReleaseStage((s) => s.stage)
-  const adminPreview = useReleaseStage((s) => s.adminPreview)
-  const aiAllowed = isPathReleased('/ai', role, stage, adminPreview)
-  const [q, setQ] = useState('')
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    const text = q.trim()
-    if (!aiAllowed) {
-      nav(text ? `/search?q=${encodeURIComponent(text)}` : '/kho-tri-thuc?kho=all&xem=ds')
-      setQ('')
-      return
-    }
-    nav('/ai')
-    if (text) void chat.ask(text) // trang Hỏi đáp dùng chung hội thoại với ô này; câu quá ngắn thì chỉ mở trang
-    setQ('')
-  }
+// ------------------------------------------------------------------- Hàng số đầu trang
+interface Safety { backup: BackupStatus; logins: { ok_24h: number; failed_24h: number; suspicious: number } }
+
+/** Bốn việc đã có ở hàng số đầu trang: khối "Việc khác cần xử lý" bên dưới không lặp lại. */
+const KPI_TODO_KEYS = ['inc', 'ingest', 'queue', 'gaps']
+
+/** Sáu số cần nhìn đầu tiên; mỗi ô bấm tới đúng chỗ xử lý. Số lấy từ cùng nguồn với danh sách việc bên dưới, không tính lại. */
+function KpiRow({ s, loading, todos, safety, safetyLoading, backlog }: { s: Stats | null; loading: boolean; todos: Todo[]; safety: Safety | null; safetyLoading: boolean; backlog: Overview['backlog'] | null }) {
+  const val = (k: string) => todos.find((t) => t.key === k)?.value ?? null
+  const n = (v: number | null) => (v == null ? null : num(v))
+  const gapNote = todos.find((t) => t.key === 'gaps')?.note
+  const spent = s?.ai_month_spent_usd; const budget = s?.ai_budget_usd
+  const pct = spent != null && budget ? Math.round((spent / budget) * 100) : null
+  const costTone = pct == null ? undefined : pct >= 100 ? 'bad' : pct >= 80 ? 'warn' : undefined
+  const l = safety?.logins
   return (
-    <div className="ov-quick">
-      <form className="ov-ask" onSubmit={submit} role="search">
-        {aiAllowed ? <MessageCircleQuestion size={18} aria-hidden /> : <Search size={18} aria-hidden />}
-        <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={aiAllowed ? 'Hỏi về tài liệu của công ty' : 'Tìm tài liệu trong kho (tiêu đề, nội dung, thẻ…)'}
-          aria-label={aiAllowed ? 'Đặt câu hỏi' : 'Tìm kiếm tài liệu'}
-          autoComplete="off"
-        />
-        <button type="submit" aria-label={aiAllowed ? 'Gửi câu hỏi' : 'Tìm kiếm'}><Send size={16} /></button>
-      </form>
-      <div className="ov-upload"><UploadButtons compact /></div>
+    <div className="ov-tiles ov-kpis">
+      {INCIDENTS_ENABLED && <Tile to="/incidents" label="Sự cố đang mở" value={n(val('inc'))} loading={false} tone={backlog?.incidents_unclaimed ? 'bad' : undefined} note={backlog?.incidents_unclaimed ? `${num(backlog.incidents_unclaimed)} chưa nhận` : null} />}
+      <Tile to="/knowledge" label="Tệp đọc lỗi" value={n(val('ingest'))} loading={false} tone={val('ingest') ? 'bad' : undefined} />
+      <Tile to="/reviews" label="Bài chờ duyệt" value={n(val('queue'))} loading={false} tone={backlog?.review_overdue ? 'warn' : undefined} note={backlog?.review_overdue ? `${num(backlog.review_overdue)} quá hạn` : null} />
+      <Tile to="/cau-hoi-chua-co-dap-an" label="Câu chưa có đáp án" value={n(val('gaps'))} loading={false} note={gapNote?.replace(' hỏi 7 ngày', '/7 ngày')} />
+      <Tile to="/reports" label="Chi phí AI tháng" value={spent == null ? null : usd(spent)} loading={loading} tone={costTone} note={pct != null ? `${pct}% ngân sách` : budget === 0 ? 'Chưa đặt ngân sách' : null} />
+      <Tile to="/an-toan-he-thong" label="Đăng nhập sai 24h" value={l ? num(l.failed_24h) : null} loading={safetyLoading} tone={l && l.suspicious > 0 ? 'bad' : undefined} note={l && l.suspicious > 0 ? `${num(l.suspicious)} nơi sai nhiều` : null} />
     </div>)
 }
+
+/** Một dòng cảnh báo sao lưu (thay cho khối An toàn hệ thống riêng); sao lưu ổn thì không hiện. */
+function SecurityLine({ safety }: { safety: Safety | null }) {
+  const b = safety?.backup
+  if (!b) return null
+  const bad = b.stale || b.last?.status === 'error'
+  const text = b.stale ? `Quá ${b.stale_hours} giờ chưa sao lưu` : b.last?.status === 'error' ? 'Lần sao lưu gần nhất bị lỗi' : !b.enabled ? 'Chưa bật sao lưu tự động' : ''
+  if (!text) return null
+  return (
+    <section className={`fa-line ${bad ? 'bad' : 'warn'}`} aria-label="An toàn hệ thống">
+      <ShieldAlert size={18} aria-hidden />
+      <span className="fa-line-t"><b>An toàn hệ thống:</b> {text}</span>
+      <Link to="/an-toan-he-thong" className="fa-line-act">{!b.stale && !b.enabled && b.last?.status !== 'error' ? 'Bật sao lưu' : 'Xem chi tiết'}<ArrowRight size={13} aria-hidden /></Link>
+    </section>)
+}
+
+// Ô hỏi và lối tắt tải lên nằm ở AskHero (dùng chung với trang chủ Giám đốc); giữ tên QuickBar cho các trang cũ.
+export { AskHero as QuickBar } from './AskHero'
 
 // ------------------------------------------------------------------- Biểu đồ
 function ActivityCard({ s, loading }: { s: Stats | null; loading: boolean }) {
@@ -305,7 +317,7 @@ function useTodos(sys: Overview | null, sysDone: boolean, reloadKey: number) {
     total({ type: 'runbook', status: 'draft' }).then(setRbDrafts).catch(fail)
     get<unknown[]>('/reviews/tasks').then((r) => setTasks(r.length)).catch(fail)
   }, [reloadKey])
-  // Tài liệu kiểm soát mình chưa xác nhận đọc (admin là đối tượng chính của tài liệu Hạn chế); xác nhận xong thì tự cập nhật
+  // Tài liệu kiểm soát mình chưa đọc (admin là đối tượng chính của tài liệu Hạn chế); xác nhận xong thì tự cập nhật
   const [acks, setAcks] = useState<number | null>(null)
   useEffect(() => {
     const load = () => myPendingAcks().then((r) => setAcks(r.length)).catch(() => setAcks(0))
@@ -337,7 +349,7 @@ function useTodos(sys: Overview | null, sysDone: boolean, reloadKey: number) {
     { key: 'rb', icon: <FileEdit size={18} />, label: 'Quy trình chưa gửi duyệt', value: rbDrafts, urgent: false, to: '/kho-tri-thuc?kho=all&xem=ds&type=runbook&status=draft' },
     { key: 'soon', icon: <Clock size={18} />, label: 'Sắp đến hạn kiểm tra lại', value: dueSoon, urgent: false, to: '/kho-tri-thuc?kho=all&xem=ds&freshness=due_soon' },
   ]
-  return { todos, failed }
+  return { todos: INCIDENTS_ENABLED ? todos : todos.filter((t) => t.key !== 'inc' && t.key !== 'repeat'), failed }
 }
 
 const MORE_KEY = 'memorable.overview.more'
@@ -345,19 +357,131 @@ const MORE_KEY = 'memorable.overview.more'
 const readMore = () => { try { return localStorage.getItem(MORE_KEY) !== '0' } catch { return true } }
 const saveMore = (v: boolean) => { try { localStorage.setItem(MORE_KEY, v ? '1' : '0') } catch { /* bỏ qua */ } }
 
+/** Phiên bản phát hành: thu gọn, chỉ hiện dòng tóm tắt; mở ra mới thấy cả thanh chọn cấp độ. Việc cần xử lý đứng trên cùng. */
+function ReleaseFold() {
+  const stage = useReleaseStage((st) => st.stage)
+  const preview = useReleaseStage((st) => st.adminPreview)
+  const [open, setOpen] = useState(false)
+  const info = RELEASE_STAGES.find((x) => x.stage === stage)
+  return (
+    <section className="fx-rel">
+      <button type="button" className="fx-rel-b" aria-expanded={open} aria-controls="fx-rel-body" onClick={() => setOpen(!open)}>
+        <ChevronDown size={18} className={clsx('ov-extra-c', open && 'on')} aria-hidden />
+        <span><b>Phiên bản phát hành</b><small>{info?.shortLabel || `Cấp độ ${stage}`}{preview ? `, đang xem thử như cấp độ ${preview}` : ''}</small></span>
+      </button>
+      {open && <div id="fx-rel-body"><ReleaseStageBar /></div>}
+    </section>)
+}
+
+// ---- Tổng quan thu gọn của Admin (20/11/2026, ADMIN_FOCUS ở lib/nav.tsx): chỉ tài liệu, duyệt bài, tài khoản, câu hỏi chưa có đáp án.
+/** Sáu số của kho và việc duyệt; chi phí AI, sự cố, đăng nhập sai, Agent không hiện ở chế độ này. */
+type FocusItem = { key: string; to: string; label: string; value: number | null; tone: 'warn' | 'bad'; note?: string | null; Icon: typeof RefreshCw }
+
+function FocusTile({ to, label, value, tone, note, Icon }: Omit<FocusItem, 'key'>) {
+  const level = value ? 'is-' + tone : 'is-zero'
+  return (
+    <Link to={to} className={clsx('fo-tile', level)}>
+      <i className="fo-ic" aria-hidden><Icon size={18} /></i>
+      <span className="fo-t"><span className="fo-l">{label}</span><span className="fo-n">{note}</span></span>
+      <span className="fo-v">{value == null ? '-' : num(value)}</span>
+      <ChevronRight size={18} className="fo-go" aria-hidden />
+    </Link>)
+}
+
+function FocusKpis({ stats, loading, todos, backlog, pendingFiles }: { stats: Stats | null; loading: boolean; todos: Todo[]; backlog: Overview['backlog'] | null; pendingFiles: number | null }) {
+  const val = (k: string) => todos.find((t) => t.key === k)?.value ?? null
+  const docs = stats?.kpis.documents_live
+  const items: FocusItem[] = [
+    { key: 'queue', to: '/reviews', label: 'Bài chờ duyệt', value: val('queue'), tone: 'warn', note: backlog?.review_overdue ? `${num(backlog.review_overdue)} quá hạn` : null, Icon: ClipboardCheck },
+    { key: 'ingest', to: '/knowledge', label: 'Tệp đọc lỗi', value: val('ingest'), tone: 'bad', note: pendingFiles ? `${num(pendingFiles)} tệp chờ đọc` : null, Icon: FileWarning },
+    { key: 'users', to: '/users', label: 'Tài khoản chờ duyệt', value: val('users'), tone: 'warn', Icon: UserCheck },
+    { key: 'gaps', to: '/cau-hoi-chua-co-dap-an', label: 'Câu chưa có đáp án', value: val('gaps'), tone: 'warn', note: todos.find((t) => t.key === 'gaps')?.note?.replace(' hỏi 7 ngày', '/7 ngày'), Icon: CircleHelp },
+    { key: 'overdue', to: '/kho-tri-thuc?kho=all&xem=ds&freshness=overdue', label: 'Quá hạn kiểm tra lại', value: val('overdue'), tone: 'warn', Icon: Clock },
+  ]
+  // Việc có số > 0 lên trên, giữ thứ tự ưu tiên ban đầu
+  const sorted = [...items.filter((i) => i.value), ...items.filter((i) => !i.value)]
+  return (
+    <section className="fo" aria-label="Việc cần xử lý">
+      <div className="fo-h">
+        <h2>Việc cần xử lý</h2>
+        <Link to="/kho-tri-thuc?kho=all&xem=ds" className="fo-sum"><b>{docs == null ? (loading ? '...' : '-') : num(docs)}</b> tài liệu trong kho</Link>
+      </div>
+      <div className="fo-grid">{sorted.map(({ key, ...it }) => <FocusTile key={key} {...it} />)}</div>
+    </section>)
+}
+
+/** Chỉ hiện khi hệ thống có sự cố (AI ngừng, đọc tệp lỗi...), bình thường không chiếm chỗ. */
+function ProblemLine({ data }: { data: Overview | null }) {
+  const probs = data ? systemProblems(data).filter((p) => p.key === 'server' || p.key === 'ingest' || p.key === 'activity') : []
+  if (!probs.length) return null
+  return (
+    <section className="sys-line warn" aria-label="Cảnh báo hệ thống">
+      <i className="sys-dot" aria-hidden /><b>Cần xem</b>
+      <ul className="sys-probs">{probs.map((p) => <li key={p.key}><Link to={p.to} className={p.level}>{p.text}</Link></li>)}</ul>
+    </section>)
+}
+
+function FocusOverview() {
+  const [reloadKey, setReloadKey] = useState(0)
+  const { data, loading, error, reload } = useGet<Stats>('/admin/stats', { days: 30 })
+  const sys = useSystemOverview(true, reloadKey)
+  const { todos, failed } = useTodos(sys.data, !sys.loading, reloadKey)
+  const stats = error ? null : data ?? null
+  const refresh = () => { void reload(); setReloadKey((k) => k + 1) }
+  const keep = ['soon', 'rb', 'tasks']
+  return (
+    <div className="hm ov adm-ui">
+      <PageHead className="ph-inline" title="Tổng quan" desc="Tài liệu, duyệt bài và tài khoản cần bạn xử lý"
+        actions={<button type="button" className="ov-refresh icon-sm" onClick={refresh} disabled={loading} title="Làm mới" aria-label="Làm mới"><RefreshCw size={15} className={clsx(loading && 'spin')} aria-hidden /><span className="lbl">Làm mới</span></button>} />
+      <AskHero big />
+      {error && <div className="ov-error" role="alert">Chưa tải được số liệu thống kê. Bấm Làm mới để thử lại.</div>}
+      <AiPauseBanner />
+      <FocusKpis stats={stats} loading={loading} todos={todos} backlog={sys.data?.backlog ?? null} pendingFiles={sys.data?.ingest?.pending ?? null} />
+      <ProblemLine data={sys.data} />
+      <div className="ov-act">
+        <div className="ov-col">
+          <TodoList title="Việc khác cần xử lý" todos={todos.filter((t) => keep.includes(t.key))} failed={failed} />
+        </div>
+        <div className="ov-mine"><MyPendingFiles /></div>
+      </div>
+      <div className="ov-body">
+        <div className="hb-pair">
+          <KnowledgeStoreCard role="admin" />
+          <StatusCard s={stats} loading={loading} />
+        </div>
+        <NewUsersCard />
+        {gapsOf(stats)?.length ? <GapsCard s={stats} loading={loading} /> : null}
+      </div>
+    </div>)
+}
+
+/** Tổng quan của Admin khi ADMIN_FOCUS: "Bức tranh chung" theo bốn chặng. FocusOverview giữ lại để quay về bản cũ khi cần. */
+function FlowAdminOverview() {
+  return (
+    <div className="hm ov adm-ui adm-flow">
+      <AiPauseBanner />
+      <FlowOverview top={<section className="bt-up" aria-label="Đóng góp tài liệu nhanh"><h2 className="bt-sec">Đóng góp tài liệu nhanh</h2><UploadButtons big="mini" /></section>} after={<AskHero />} />
+    </div>)
+}
+
 export default function AdminOverview() {
+  return ADMIN_FOCUS ? <FlowAdminOverview /> : <FullAdminOverview />
+}
+
+function FullAdminOverview() {
   const [days, setDays] = useState(30)
   const [reloadKey, setReloadKey] = useState(0)
   const [more, setMore] = useState(readMore)
   const { data, loading, error, reload } = useGet<Stats>('/admin/stats', { days })
   const sys = useSystemOverview(true, reloadKey)
+  const safety = useGet<Safety>('/admin/safety/summary')
   const { todos, failed } = useTodos(sys.data, !sys.loading, reloadKey)
   const refresh = () => { void reload(); setReloadKey((k) => k + 1) }
   // Lần tải lại lỗi thì không giữ số cũ như thể còn đúng
   const stats = error ? null : data ?? null
   const toggleMore = () => { setMore(!more); saveMore(!more) }
   return (
-    <div className="hm ov">
+    <div className="hm ov adm-ui">
       <PageHead
         title="Tổng quan"
         desc={`Việc cần xử lý hôm nay và số liệu ${days} ngày qua`}
@@ -370,14 +494,19 @@ export default function AdminOverview() {
           </button>
         </>}
       />
-      <AiPauseBanner />
-      <ReleaseStageBar />
-      <QuickBar />
+      <AskHero big />
       {error && <div className="ov-error" role="alert">{(error as ApiError).status === 403 ? 'Tài khoản này không xem được số liệu tổng quan.' : 'Chưa tải được số liệu thống kê. Các phần khác vẫn dùng được, bấm Làm mới để thử lại.'}</div>}
+      <AiPauseBanner />
+      <KpiRow s={stats} loading={loading} todos={todos} safety={safety.data ?? null} safetyLoading={safety.loading} backlog={sys.data?.backlog ?? null} />
+      <AdminAlertsBlock reloadKey={reloadKey} />
+      <SecurityLine safety={safety.data ?? null} />
       <div className="ov-act">
-        <TodoList todos={todos} failed={failed || (!sys.loading && !sys.data)}>
-          <SystemStatusLine data={sys.data} loading={sys.loading} failed={sys.failed} />
-        </TodoList>
+        <div className="ov-col">
+          <TodoList title="Việc khác cần xử lý" todos={todos.filter((t) => !KPI_TODO_KEYS.includes(t.key))} failed={failed || (!sys.loading && !sys.data)}>
+            <SystemStatusLine data={sys.data} loading={sys.loading} failed={sys.failed} />
+          </TodoList>
+          <AdminFixes reloadKey={reloadKey} bump={() => setReloadKey((k) => k + 1)} />
+        </div>
         <div className="ov-mine"><MyPendingFiles /></div>
       </div>
       <div className={clsx('ov-body', loading && stats && 'stale')} aria-busy={loading}>
@@ -395,7 +524,7 @@ export default function AdminOverview() {
         <section className="ov-extra">
           <button type="button" className="ov-extra-t" aria-expanded={more} aria-controls="ov-extra-body" onClick={toggleMore}>
             <ChevronDown size={18} className={clsx('ov-extra-c', more && 'on')} aria-hidden />
-            <span><b>Số liệu khác</b><small>Hoạt động gần đây, tài liệu theo trạng thái, chi phí AI theo ngày, tài liệu theo lĩnh vực</small></span>
+            <span><b>Số liệu khác</b><small>Hoạt động, trạng thái, chi phí, lĩnh vực</small></span>
           </button>
           {more && (
             <div id="ov-extra-body" className="ov-extra-b">
@@ -406,6 +535,7 @@ export default function AdminOverview() {
             </div>)}
         </section>
         <AgentLine />
+        <ReleaseFold />
       </div>
     </div>)
 }

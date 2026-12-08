@@ -1,3 +1,4 @@
+@use "theme";
 @use "base";
 @use "components";
 @use "reader";
@@ -7,20 +8,27 @@
 @use "filechat";
 @use "autofill";
 @use "autofill-profile";
+@use "fill-original";
 @use "incident";
 @use "notify";
 @use "field";
 @use "drive";
 @use "upload";
+@use "viewer";
+@use "ruleflow";
 @use "polish";
 @use "responsive";
 @use "admin-scale";
 @use "home";
 @use "overview";
+@use "admin-ops";
 @use "ceo";
 @use "flow";
 @use "settings";
 @use "lists";
+@use "bulk";
+@use "kho";
+@use "kho-mobile";
 @use "control";
 @use "weekly";
 @use "capture";
@@ -30,6 +38,8 @@
 @use "field-voice";
 @use "knowledge-map";
 @use "agents-center";
+@use "phong-room";
+@use "phieu-thang";
 @use "assistants";
 
 @use "blocks";
@@ -39,3 +49,19 @@
 @use "docs";
 
 @use "sop";
+@use "runbook";
+@use "prompt";
+@use "nghiepvu";
+@use "adm-ui";
+@use "adm-skin";
+@use "adm-admin-pages";
+@use "adm-settings";
+@use "adm-ceo-pages";
+@use "adm-mod";
+@use "adm-p2";
+@use "adm-p1";
+@use "four-stages";
+@use "login";
+
+
+@use "article";

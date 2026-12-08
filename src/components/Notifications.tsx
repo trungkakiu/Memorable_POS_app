@@ -1,13 +1,15 @@
 import { ReactNode, useEffect, useRef, useState } from 'react'
+import { INCIDENTS_ENABLED } from '../lib/releaseStage'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, Bell, BellOff, BookCheck, Volume2, VolumeX, X, CalendarClock, CheckCheck, CheckCircle2, ClipboardCheck, FileText, GitCompare, GraduationCap, Lock, Megaphone, MessagesSquare, Newspaper, NotebookPen, Route as RouteIcon, ShieldCheck, Siren, Sparkles, Undo2, UserCheck, Wallet } from 'lucide-react'
+import { AlertTriangle, Search, Bell, BellOff, BookCheck, Volume2, VolumeX, X, CalendarClock, CheckCheck, CheckCircle2, ClipboardCheck, FileText, GitCompare, GraduationCap, Lock, Megaphone, MessagesSquare, Newspaper, NotebookPen, Route as RouteIcon, ShieldCheck, Siren, Sparkles, Undo2, UserCheck, Wallet } from 'lucide-react'
 import { post, useGet } from '../lib/api'
-import { dt, noticeText, noticeType } from '../lib/format'
+import { dt, noticeLink, noticeText, noticeType } from '../lib/format'
 import { ago } from '../lib/incident'
 import type { Notice } from '../lib/types'
 import { itemIdOf, useNotices } from '../store/notices'
 import { useIsField } from '../lib/persona'
+import { useFieldWords } from '../lib/fieldWords'
 import { captureIdOf } from './capture/api'
 import { ACK_CHANGED, myPendingAcks } from '../lib/docControl'
 import { toast } from '../store/ui'
@@ -16,6 +18,7 @@ import { isoWeekOf } from './ceo/weekly/types'
 import { startRealtime, useLive } from '../lib/realtime'
 import { chime, setSoundOn, soundOn } from '../lib/chime'
 import { useAuth } from '../store/auth'
+import { useChat } from '../store/chat'
 import { Empty, PageHeader } from './ui'
 
 // Biểu tượng và màu theo loại thông báo: nhìn là biết việc gì cần làm, không phải đọc hết
@@ -38,6 +41,20 @@ const META: Record<string, { icon: ReactNode; tone: Tone }> = {
   exec_review_overdue: { icon: <ClipboardCheck size={17} />, tone: 'warn' },
   exec_incident_unclaimed: { icon: <Siren size={17} />, tone: 'warn' },
   exec_read_errors: { icon: <FileText size={17} />, tone: 'warn' },
+  admin_ai_budget: { icon: <Wallet size={17} />, tone: 'warn' },
+  admin_ai_errors: { icon: <AlertTriangle size={17} />, tone: 'bad' },
+  admin_queue_stuck: { icon: <FileText size={17} />, tone: 'bad' },
+  admin_keys: { icon: <ShieldCheck size={17} />, tone: 'warn' },
+  access_review_open: { icon: <ClipboardCheck size={17} />, tone: 'warn' },
+  access_review_overdue: { icon: <ClipboardCheck size={17} />, tone: 'bad' },
+  stale_doc_ask: { icon: <FileText size={17} />, tone: 'warn' },
+  stale_doc_archived: { icon: <FileText size={17} />, tone: 'info' },
+  stale_doc_suggest: { icon: <FileText size={17} />, tone: 'info' },
+  admin_integration: { icon: <AlertTriangle size={17} />, tone: 'bad' },
+  login_anomaly_new_ip: { icon: <ShieldCheck size={17} />, tone: 'bad' },
+  login_anomaly_off_hours: { icon: <ShieldCheck size={17} />, tone: 'warn' },
+  login_anomaly_many_accounts: { icon: <ShieldCheck size={17} />, tone: 'bad' },
+  login_suspicious: { icon: <ShieldCheck size={17} />, tone: 'bad' },
   exec_weekly_digest: { icon: <Newspaper size={17} />, tone: 'info' },
   directive_assigned: { icon: <Megaphone size={17} />, tone: 'warn' },
   directive_done: { icon: <CheckCircle2 size={17} />, tone: 'ok' },
@@ -45,12 +62,20 @@ const META: Record<string, { icon: ReactNode; tone: Tone }> = {
   knowledge_access_request: { icon: <GraduationCap size={17} />, tone: 'warn' },
   knowledge_access_approved: { icon: <GraduationCap size={17} />, tone: 'ok' },
   knowledge_access_rejected: { icon: <Lock size={17} />, tone: 'info' },
+  item_access_request: { icon: <GraduationCap size={17} />, tone: 'warn' },
+  item_access_approved: { icon: <GraduationCap size={17} />, tone: 'ok' },
+  item_access_rejected: { icon: <Lock size={17} />, tone: 'info' },
+  answer_conflict: { icon: <AlertTriangle size={17} />, tone: 'warn' },
   exec_advisor_proposals: { icon: <Sparkles size={17} />, tone: 'info' },
   capture_assigned: { icon: <NotebookPen size={17} />, tone: 'warn' },
   capture_answered: { icon: <NotebookPen size={17} />, tone: 'ok' },
   capture_drafted: { icon: <FileText size={17} />, tone: 'ok' },
   knowledge_gap_daily: { icon: <MessagesSquare size={17} />, tone: 'warn' },
   knowledge_gap_hot: { icon: <MessagesSquare size={17} />, tone: 'bad' },
+  knowledge_gap_assigned: { icon: <MessagesSquare size={17} />, tone: 'warn' },
+  knowledge_gap_answered: { icon: <MessagesSquare size={17} />, tone: 'ok' },
+  knowledge_gap_available: { icon: <BookCheck size={17} />, tone: 'ok' },
+  knowledge_gap_answer_done: { icon: <MessagesSquare size={17} />, tone: 'ok' },
   knowledge_question_assigned: { icon: <MessagesSquare size={17} />, tone: 'warn' },
   knowledge_question_answered: { icon: <MessagesSquare size={17} />, tone: 'ok' },
   knowledge_question_closed: { icon: <MessagesSquare size={17} />, tone: 'info' },
@@ -58,6 +83,7 @@ const META: Record<string, { icon: ReactNode; tone: Tone }> = {
   incident_followup: { icon: <Siren size={17} />, tone: 'warn' },
   onboarding_assigned: { icon: <RouteIcon size={17} />, tone: 'warn' },
   onboarding_completed: { icon: <RouteIcon size={17} />, tone: 'ok' },
+  agent_knowledge: { icon: <BookCheck size={17} />, tone: 'warn' },
 }
 const meta = (t: string) => META[t] || { icon: <Bell size={17} />, tone: 'info' as Tone }
 
@@ -69,8 +95,16 @@ const EXEC_TARGET: Record<string, (id: number | null) => string> = {
   exec_review_overdue: () => '/dieu-hanh?open=pending',
   exec_incident_unclaimed: () => '/incidents',
   exec_read_errors: () => '/dieu-hanh?open=read_errors',
+  // Cảnh báo cho quản trị viên: mở đúng chỗ xử lý
+  admin_ai_budget: () => '/reports?tab=ai',
+  admin_ai_errors: () => '/?open=ai_errors',
+  admin_queue_stuck: () => '/knowledge',
+  admin_keys: () => '/trung-tam-agent',
   exec_weekly_digest: () => '/ban-tin',
 }
+
+/** Loại thông báo có nút "Điều tra": liên kết nằm cuối nội dung dạng ⟦/đường-dẫn⟧ (xem services/system/adminAlerts.js bên máy chủ) */
+const INVESTIGATE_TYPES = ['login_anomaly_new_ip', 'login_anomaly_off_hours', 'login_anomaly_many_accounts', 'admin_integration']
 
 const DIRECTIVE_NOTICE = ['directive_assigned', 'directive_done', 'exec_directive_overdue']
 
@@ -81,6 +115,7 @@ export function groupNotices(list: Notice[]): Grouped[] {
   const out: Grouped[] = []
   const byKey = new Map<string, Grouped[]>()
   for (const x of list) {
+    if (!INCIDENTS_ENABLED && /incident/.test(x.type)) continue // Sự cố đang ẩn (lib/releaseStage.ts)
     const key = `${x.type}|${noticeText(x.content, true).toLowerCase()}`
     const t = new Date(x.created_at).getTime()
     const near = (byKey.get(key) || []).find((g) => Math.abs(new Date(g.created_at).getTime() - t) <= DAY_MS)
@@ -102,9 +137,17 @@ function useOpenNotice(after?: () => void, reader?: boolean) {
   const refresh = useNotices((s) => s.refresh)
   return async (x: Grouped, to?: () => void) => {
     if (x.status === 'unread') { await Promise.all((x.unreadIds?.length ? x.unreadIds : [x.id]).map((id) => post(`/notifications/${id}/read`).catch(() => undefined))); void refresh(); after?.() }
-    if (x.type === 'account_pending' || x.type === 'knowledge_access_request') { to?.(); nav('/users'); return }
+    if (x.type === 'account_pending' || x.type === 'knowledge_access_request' || x.type === 'item_access_request') { to?.(); nav('/users'); return }
+    if (x.type === 'answer_conflict') { const l = noticeLink(x.content); if (l) { to?.(); nav(l); return } }
     // Giao diện Văn phòng và Sản xuất chuyển /connection về mục Trợ lý của tôi của mình
     if (x.type === 'knowledge_access_approved' || x.type === 'knowledge_access_rejected') { to?.(); nav('/connection'); return }
+    // Rà soát định kỳ: chủ tài liệu chọn Giữ / Lưu trữ; quản trị mở trang Rà soát định kỳ
+    if (x.type === 'stale_doc_ask' || x.type === 'stale_doc_archived' || x.type === 'access_review_open' || x.type === 'access_review_overdue' || x.type === 'stale_doc_suggest') { to?.(); nav(noticeLink(x.content) ?? '/ra-soat-dinh-ky'); return }
+    // Agent Tri thức nhắc: liên kết nằm cuối nội dung (tài liệu, hàng chờ duyệt hoặc Hỏi người biết)
+    if (x.type === 'agent_knowledge') { const l = noticeLink(x.content); if (l) { to?.(); nav(l); return } }
+    // Phiếu tháng HCNS: liên kết ⟦/phieu-thang⟧ cuối nội dung
+    if (x.type === 'agent_case') { const l = noticeLink(x.content); if (l) { to?.(); nav(l); return } }
+    if (x.type === 'exec_admin_request') { to?.(); nav(noticeLink(x.content) ?? '/dieu-hanh'); return }
     if (x.type === 'exec_advisor_proposals') { to?.(); nav('/luong-tri-thuc'); return }
     // Thông báo thứ Hai: mở đúng bản tin của tuần gửi thông báo (tuần theo giờ Việt Nam)
     if (x.type === 'exec_weekly_digest') { to?.(); nav(`/ban-tin?tuan=${isoWeekOf(x.created_at)}`); return }
@@ -119,6 +162,7 @@ function useOpenNotice(after?: () => void, reader?: boolean) {
       const sid = captureIdOf(x.content)
       to?.(); nav(sid ? `/rut-tri-thuc/${sid}` : '/rut-tri-thuc'); return
     }
+    if (x.type === 'knowledge_gap_assigned' || x.type === 'knowledge_gap_answered' || x.type === 'knowledge_gap_available' || x.type === 'knowledge_gap_answer_done') { const l = noticeLink(x.content); if (l) { to?.(); nav(l); return } }
     if (x.type === 'knowledge_gap_daily' || x.type === 'knowledge_gap_hot') { to?.(); nav('/cau-hoi-chua-co-dap-an'); return }
     if (x.type === 'knowledge_question_assigned') { to?.(); nav(reader ? '/' : '/hoi-nguoi-biet'); return }
     if (x.type === 'knowledge_question_answered' || x.type === 'knowledge_question_closed') { to?.(); nav(!reader ? '/hoi-nguoi-biet?tab=mine' : field ? '/tro-ly' : '/me?tab=questions'); return }
@@ -126,13 +170,15 @@ function useOpenNotice(after?: () => void, reader?: boolean) {
     if (x.type === 'research_done') { to?.(); nav('/nghien-cuu'); return }
     if (x.type === 'ai_action_pending') { to?.(); nav('/ai-de-xuat'); return }
     if (DIRECTIVE_NOTICE.includes(x.type)) { to?.(); nav('/chi-dao'); return }
+    // Cảnh báo cho quản trị viên có đính kèm liên kết điều tra ⟦/đường-dẫn⟧: mở thẳng nhật ký đã lọc sẵn
+    if (INVESTIGATE_TYPES.includes(x.type)) { const to2 = noticeLink(x.content); if (to2) { to?.(); nav(to2); return } }
     const id = itemIdOf(x.content)
     if (EXEC_TARGET[x.type]) { to?.(); nav(EXEC_TARGET[x.type](id)); return }
     if (id) { to?.(); nav(`/items/${id}`) }
   }
 }
 
-/** Mã các tài liệu mình còn phải xác nhận đọc (null = chưa biết). Dùng để thông báo "cần xác nhận đọc" của tài liệu đã ký hiện là đã xong. */
+/** Mã các tài liệu mình còn chưa đọc (null = chưa biết). Dùng để thông báo "cần đọc" của tài liệu đã đọc hiện là đã xong. */
 function usePendingAckIds(): Set<number> | null {
   const [ids, setIds] = useState<Set<number> | null>(null)
   useEffect(() => {
@@ -144,7 +190,7 @@ function usePendingAckIds(): Set<number> | null {
   }, [])
   return ids
 }
-/** Thông báo "cần xác nhận đọc" mà tài liệu đã được ký (không còn trong danh sách chờ). */
+/** Thông báo "cần đọc" mà tài liệu đã được đọc (không còn trong danh sách chờ). */
 const ackDone = (x: Notice, pending: Set<number> | null) => {
   if (x.type !== 'item_ack_required' || !pending) return false
   const id = itemIdOf(x.content)
@@ -163,13 +209,18 @@ function useSettleAckNotices(list: Notice[], pending: Set<number> | null) {
 }
 
 function NoticeRow({ x, onOpen, plain, pending }: { x: Grouped; onOpen: (x: Grouped) => void; plain?: boolean; pending?: Set<number> | null }) {
+  const fw = useFieldWords()
+  const nav = useNavigate()
+  // T6: "Đã có hướng dẫn về “câu cũ”": nút phụ Hỏi lại câu cũ để trợ lý trả lời theo tài liệu mới
+  const oldQ = x.type === 'knowledge_gap_available' ? /“(.+?)”/.exec(x.content)?.[1] : undefined
+  const askAgain = (e: React.SyntheticEvent) => { e.stopPropagation(); if (!oldQ) return; if (x.status === 'unread') void post(`/notifications/${x.id}/read`).catch(() => undefined); nav('/'); setTimeout(() => void useChat.getState().ask(oldQ.replace(/…$/, '')), 300) }
   const done = ackDone(x, pending ?? null)
   const m = done ? { icon: <CheckCircle2 size={17} />, tone: 'ok' as Tone } : meta(x.type)
   const unread = x.status === 'unread' && !done
   return (
     <button type="button" className={clsx('nt-row', unread && 'unread', done && 'opacity-80')} onClick={() => onOpen(x)}>
       <span className={clsx('nt-ico', m.tone)}>{m.icon}</span>
-      <span className="nt-body"><b>{done ? 'Đã xác nhận đọc' : noticeType(x.type)}{(x.count || 1) > 1 && <span className="nt-count" title={`${x.count} thông báo giống nhau`}>×{x.count}</span>}</b><span className="nt-msg">{done ? (() => { const t = /[“"](.+?)[”"]/.exec(x.content)?.[1]; return t ? `Bạn đã xác nhận đã đọc “${t}”.` : 'Bạn đã xác nhận đã đọc tài liệu này.' })() : noticeText(x.content, plain)}</span><small title={dt(x.created_at)}>{ago(x.created_at)}</small></span>
+      <span className="nt-body"><b>{done ? 'Đã đọc' : fw(noticeType(x.type))}{(x.count || 1) > 1 && <span className="nt-count" title={`${x.count} thông báo giống nhau`}>×{x.count}</span>}</b><span className="nt-msg">{done ? (() => { const t = /[“"](.+?)[”"]/.exec(x.content)?.[1]; return t ? `Bạn đã đọc “${t}”.` : 'Bạn đã đọc tài liệu này.' })() : fw(noticeText(x.content, plain))}</span><small title={dt(x.created_at)}>{ago(x.created_at)}</small>{INVESTIGATE_TYPES.includes(x.type) && noticeLink(x.content) && <span className="nt-inv"><Search size={13} aria-hidden />Điều tra</span>}{oldQ && <span role="button" tabIndex={0} className="nt-inv" style={{ minHeight: 44 }} onClick={askAgain} onKeyDown={(e) => { if (e.key === 'Enter') askAgain(e) }}><Search size={13} aria-hidden />Hỏi lại câu cũ</span>}</span>
       {unread && <i className="nt-dot" aria-label="Chưa đọc" />}
     </button>)
 }
@@ -237,12 +288,13 @@ function LiveToast({ x, plain, onOpen }: { x: Notice & { key: number }; plain: b
     const t = setTimeout(() => dismiss(x.key), TOAST_MS)
     return () => clearTimeout(t)
   }, [hover, x.key, dismiss])
+  const fw = useFieldWords()
   const m = meta(x.type)
   return (
     <div className={clsx('lt-card', m.tone)} role="status" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <button type="button" className="lt-main" onClick={() => { dismiss(x.key); onOpen(x) }}>
         <span className={clsx('nt-ico', m.tone)}>{m.icon}</span>
-        <span className="lt-body"><b>{noticeType(x.type)}</b><span>{noticeText(x.content, plain)}</span></span>
+        <span className="lt-body"><b>{fw(noticeType(x.type))}</b><span>{fw(noticeText(x.content, plain))}</span></span>
       </button>
       <button type="button" className="lt-x" aria-label="Đóng thông báo" onClick={() => dismiss(x.key)}><X size={16} /></button>
       {!hover && <i className="lt-bar" style={{ animationDuration: `${TOAST_MS}ms` }} aria-hidden />}
@@ -260,7 +312,7 @@ export function LiveNotices() {
   if (!toasts.length) return null
   return (
     <div className="lt-stack" aria-live="polite" aria-label="Thông báo mới">
-      {toasts.map((x) => <LiveToast key={x.key} x={x} plain={reader} onOpen={(y) => void openNotice(y)} />)}
+      {toasts.filter((x) => INCIDENTS_ENABLED || !/incident/.test(x.type)).map((x) => <LiveToast key={x.key} x={x} plain={reader} onOpen={(y) => void openNotice(y)} />)}
     </div>)
 }
 

@@ -25,7 +25,7 @@ export function LevelRequestDialog({ level, onClose }: { level: KnowledgeLevel; 
       toast.ok('Đã gửi yêu cầu cho người phụ trách')
       onClose()
     } catch (e) {
-      if (e instanceof ApiError && e.status === 409) { toast.info('Bạn đang có một yêu cầu chờ duyệt'); onClose(); return }
+      if (e instanceof ApiError && e.status === 409) { toast.info('Anh/chị đang có một yêu cầu chờ duyệt'); onClose(); return }
       if (e instanceof ApiError && e.status === 422) void useAiProfile.getState().load()
       setErr(e instanceof ApiError ? e.full : String(e)); setBusy(false)
     }
@@ -38,7 +38,7 @@ export function LevelRequestDialog({ level, onClose }: { level: KnowledgeLevel; 
       </>}>
       <div className="ceo-form">
         {err && <div className="ov-error" role="alert">{err}</div>}
-        <Field label="Lý do (không bắt buộc)" hint="Câu hỏi của bạn không được gửi kèm.">
+        <Field label="Lý do (không bắt buộc)" hint="Câu hỏi của anh/chị không được gửi kèm.">
           <textarea className="textarea" rows={3} maxLength={300} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ví dụ: cần cho công việc kho vận" />
         </Field>
       </div>
@@ -58,8 +58,8 @@ export function LevelBlockedCard({ blocked, variant = 'admin', onRetry }: { bloc
     <div className={clsx('lv-card', variant)} role="status">
       <span className="lv-ic" aria-hidden><Lock size={variant === 'field' ? 24 : 18} /></span>
       <div className="lv-m">
-        <b>Câu này vượt cấp hiện có của bạn</b>
-        <small>Cần cấp <u>{levelName(need)}</u>, bạn đang ở cấp <u>{levelName(have)}</u></small>
+        <b>Câu này vượt cấp hiện có của anh/chị</b>
+        <small>Cần cấp <u>{levelName(need)}</u>, anh/chị đang ở cấp <u>{levelName(have)}</u></small>
       </div>
       <div className="lv-a">
         {granted ? (onRetry && <button type="button" className={BTN[variant]} onClick={onRetry}><RotateCcw size={15} />Hỏi lại</button>)

@@ -2,16 +2,24 @@ import { useEffect, useRef, useState } from 'react'
 import BusinessList, { useBusinessSets } from '../components/business/BusinessList'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { BadgeCheck, Bot, Boxes, EyeOff, Flag, GitMerge, Link2, Pencil, Plus, RefreshCw } from 'lucide-react'
+import { BadgeCheck, Bot, Boxes, EyeOff, Flag, GitMerge, Link2, Lock, Pencil, Plus, RefreshCw } from 'lucide-react'
 import { patch, post, useGet } from '../lib/api'
 import { can } from '../lib/permissions'
 import { Empty, Field, Modal, PageHeader, Pill, SearchBox, Stat } from '../components/ui'
 import { ErrorBox, Loading, Pager, useBusy } from '../components/shared'
 import { readable } from '../components/overview/HomeBlocks'
 import { useAuth } from '../store/auth'
+import { useReleaseStage } from '../lib/releaseStage'
 import { confirmDialog, toast } from '../store/ui'
 import { SCOPES, SCOPE_LABEL, type Scope } from '../components/knowledge/scope'
+import { AudienceDialog } from '../components/knowledge/AudiencePicker'
+import { ItemAudienceDialog } from '../components/knowledge/AudienceCoverage'
+import { ModuleAudiencePanel } from '../components/knowledge/ModuleAudiencePanel'
+import type { Space } from '../lib/types'
 import { KIND_LABEL, type KCollection, type KCollections, type KModule, type ModuleKind } from '../components/knowledge/modules'
+
+interface RuleSummary { summary: string }
+interface ItemRule { own: RuleSummary | null }
 
 // Kho kiến thức: tài liệu đã xuất bản được AI chia thành module nhỏ và xếp vào kho theo chủ đề, để trợ lý và các Agent tìm đúng chỗ.
 // Kiểm duyệt viên, quản trị: sửa, chuyển kho, ẩn, gộp module, xác nhận kho AI đề xuất. Quản trị: chạy bù tài liệu cũ. Giám đốc: chỉ xem.
@@ -43,7 +51,7 @@ interface ModuleList { modules: KModule[]; total: number; page: number; limit: n
 function CollectionButton({ active, name, count, proposed, onClick }: { active: boolean; name: string; count: number; proposed?: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} className={clsx('w-full min-h-[44px] text-left rounded-lg px-3 py-2 flex items-center gap-2 border transition-colors',
-      active ? 'border-brand-300 bg-brand-50 text-brand-800 font-bold' : 'border-transparent hover:bg-brand-50')}>
+      active ? 'border-brand-300 bg-brand-50 text-brand-fg-strong font-bold' : 'border-transparent hover:bg-brand-50')}>
       <span className="flex-1 min-w-0 truncate">{name}</span>
       {proposed && <span className="shrink-0 w-2 h-2 rounded-full bg-amber-500" title="AI đề xuất, chưa ai xác nhận" aria-label="AI đề xuất, chưa xác nhận" />}
       <span className="font-mono text-xs text-muted">{count}</span>
@@ -54,11 +62,18 @@ function ModuleDetail({ id, collections, curate, onClose, onChanged, onOpen }: {
   const { data, loading, error, reload } = useGet<KModule & { links?: ModuleLink[] }>(`/knowledge-modules/${id}`)
   const [edit, setEdit] = useState<{ title: string; summary: string; content: string; kind: ModuleKind; collection_id: number | null } | null>(null)
   const { busy, run } = useBusy()
+  const admin = can(useAuth((s) => s.user)!.role, 'admin')
+  const spaces = useGet<Space[]>(admin ? '/spaces?all=1' : '/spaces')
+  const [aud, setAud] = useState(false)
+  const [itemAud, setItemAud] = useState(false)
+  const [modAud, setModAud] = useState(false)
   async function save(body: Record<string, unknown>, msg: string) {
     const r = await run(() => patch(`/knowledge-modules/${id}`, body), msg)
     if (r) { setEdit(null); void reload(); onChanged() }
   }
   const m = data
+  const itemRule = useGet<ItemRule>(admin && m?.source.item_id ? `/audience/items/${m.source.item_id}` : null)
+  const modRule = (m as (KModule & { audience?: RuleSummary | null }) | undefined)?.audience || null
   const confirm = () => void save({ status: 'active' }, 'Đã xác nhận module')
   return (
     <Modal title={m ? m.title : 'Module kiến thức'} size="lg" onClose={onClose}
@@ -87,11 +102,28 @@ function ModuleDetail({ id, collections, curate, onClose, onChanged, onOpen }: {
             {m.flag && <Pill sm tone="bad"><Flag size={11} />Cần xem lại</Pill>}
             {m.origin === 'expert' ? <span className="text-xs text-muted">Chuyên gia trả lời</span> : m.edited ? <span className="text-xs text-muted">Đã sửa tay</span> : <span className="inline-flex items-center gap-1 text-xs text-muted"><Bot size={13} />AI chia</span>}
           </div>
+          {(() => {
+            const sp = m.space_id ? spaces.data?.find((s) => s.id === m.space_id) : null
+            if (!sp || (!sp.audience && !admin)) return null
+            return (
+              <div className="rounded-lg border border-line p-3 flex flex-wrap items-center gap-2" aria-label="Ai được xem">
+                <span className="text-xs font-bold text-muted">Ai được xem</span>
+                {(() => {
+                  const layers = [['Lĩnh vực', sp.audience?.summary], ['Tài liệu', itemRule.data?.own?.summary], ['Module', modRule?.summary]] as const
+                  const set = layers.filter(([, v]) => v)
+                  return set.length
+                    ? <span className="flex flex-wrap gap-1.5">{set.map(([k, v]) => <Pill key={k} sm tone="warn">{k}: {v}</Pill>)}</span>
+                    : <Pill sm tone="gray">Mọi người</Pill>
+                })()}
+                <span className="text-xs text-muted">{sp.name}</span>
+                {admin && <span className="ml-auto flex flex-wrap gap-2"><button className="btn outline sm min-h-[44px]" onClick={() => setAud(true)}><Lock size={14} />Đặt cho lĩnh vực</button>{m.source.item_id && <button className="btn outline sm min-h-[44px]" onClick={() => setItemAud(true)}><Lock size={14} />Đặt riêng tài liệu</button>}{m.source.item_id && <button className="btn sm min-h-[44px]" onClick={() => setModAud(true)}><Lock size={14} />Quản lý module của tài liệu</button>}</span>}
+              </div>)
+          })()}
           {m.summary && <p className="m-0 font-semibold">{m.summary}</p>}
-          <div className="whitespace-pre-wrap leading-relaxed rounded-lg border border-line p-3 bg-white">{m.content}</div>
+          <div className="whitespace-pre-wrap leading-relaxed rounded-lg border border-line p-3 bg-card">{m.content}</div>
           <div className="rounded-lg bg-brand-50 p-3 flex flex-col gap-1">
             <div className="text-xs font-bold text-muted">Nguồn</div>
-            {m.source.item_id ? <Link className="font-bold text-brand-800 hover:underline" to={`/items/${m.source.item_id}`}>{readable(m.source.title)}</Link> : <b className="text-brand-800">{readable(m.source.title)}</b>}
+            {m.source.item_id ? <Link className="font-bold text-brand-fg-strong hover:underline" to={`/items/${m.source.item_id}`}>{readable(m.source.title)}</Link> : <b className="text-brand-fg-strong">{readable(m.source.title)}</b>}
             <div className="text-xs text-muted">{[m.source.filename && `Tệp ${m.source.filename}`, m.source.heading_path && `Mục ${m.source.heading_path}`, m.source.page_start && `Trang ${m.source.page_start}`, m.source.tier_label].filter(Boolean).join(' · ')}</div>
             {m.source.outdated && <div className="text-xs font-semibold text-amber-700">Tài liệu gốc đã có bản mới hơn khi module được tạo.</div>}
           </div>
@@ -119,6 +151,9 @@ function ModuleDetail({ id, collections, curate, onClose, onChanged, onOpen }: {
             <button className="btn ghost sm" disabled={busy} onClick={() => void save({ status: m.status === 'hidden' ? 'active' : 'hidden' }, m.status === 'hidden' ? 'Đã hiện lại module' : 'Đã ẩn module')}><EyeOff size={14} />{m.status === 'hidden' ? 'Hiện lại' : 'Ẩn khỏi trợ lý'}</button>
           </div>}
         </div>)}
+      {modAud && m?.source.item_id && <ModuleAudiencePanel itemId={m.source.item_id} onClose={() => setModAud(false)} onChanged={() => { void reload(); onChanged() }} />}
+      {itemAud && m?.source.item_id && <ItemAudienceDialog itemId={m.source.item_id} onClose={() => setItemAud(false)} onSaved={() => { void spaces.reload(); onChanged() }} />}
+      {aud && m?.space_id && <AudienceDialog spaceId={m.space_id} onClose={() => setAud(false)} onSaved={() => { void spaces.reload(); onChanged() }} />}
     </Modal>)
 }
 
@@ -197,6 +232,8 @@ export default function KnowledgeModules() {
   const [merging, setMerging] = useState(false)
   const { busy, run } = useBusy()
   const cols = useGet<KCollections>('/knowledge-modules/collections')
+  // Máy chủ báo chưa mở ở cấp độ này (403 not_released): hạ cấp độ ở máy này để thanh bên bỏ mục và trang hiện thông báo "chưa mở" thay vì trống
+  useEffect(() => { if (cols.error?.status === 403 && cols.error.code === 'not_released') useReleaseStage.getState().setStageLocal(2) }, [cols.error])
   const status = useGet<{ remaining: number }>(curate ? '/knowledge-modules/status' : null)
   // 3 tab kho tổng: mặc định tab có nhiều module nhất
   const sc = cols.data?.scopes
@@ -261,7 +298,7 @@ export default function KnowledgeModules() {
       <div role="tablist" aria-label="Kho tổng" className="grid grid-cols-3 gap-2">
         {SCOPES.map((s) => (
           <button key={s} role="tab" aria-selected={tab === s} type="button" onClick={() => chooseTab(s)}
-            className={clsx('min-h-[56px] rounded-xl border px-2 py-2 text-center flex flex-col items-center justify-center leading-tight transition-colors', tab === s ? 'border-brand-400 bg-brand-50 text-brand-800' : 'border-line bg-white hover:bg-brand-50')}>
+            className={clsx('min-h-[56px] rounded-xl border px-2 py-2 text-center flex flex-col items-center justify-center leading-tight transition-colors', tab === s ? 'border-brand-400 bg-brand-50 text-brand-fg-strong' : 'border-line bg-card hover:bg-brand-50')}>
             <b className="text-sm">{SCOPE_LABEL[s]}</b>
             <span className="text-xs text-muted">{!sc ? '…' : s === 'business' ? `${bizSets.rows.length} bộ số liệu` : `${sc[s].collections} kho · ${sc[s].modules} module`}</span>
           </button>))}
@@ -302,7 +339,7 @@ export default function KnowledgeModules() {
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" aria-label="Các kho">
               {[...collections].filter((c) => c.modules > 0).sort((a, b) => b.modules - a.modules).slice(0, 6).map((c) => (
                 <button key={c.id} type="button" onClick={() => choose(c.id)} className="card !p-3 text-left flex flex-col gap-1 min-h-[44px] hover:border-brand-300">
-                  <span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-brand-800">{c.name}</b><span className="font-mono text-xs text-muted shrink-0">{c.modules} module</span></span>
+                  <span className="flex items-center gap-2"><b className="flex-1 min-w-0 truncate text-brand-fg-strong">{c.name}</b><span className="font-mono text-xs text-muted shrink-0">{c.modules} module</span></span>
                   {c.card?.keywords?.length ? <span className="text-xs text-muted line-clamp-2">{c.card.keywords.slice(0, 6).join(' · ')}</span> : null}
                 </button>))}
             </div>)}
@@ -335,7 +372,7 @@ export default function KnowledgeModules() {
                 <div key={m.id} className={clsx('card !p-3 flex gap-3 items-start mk-card', m.status === 'hidden' && 'opacity-60', m.flag ? 'is-flag' : m.status === 'pending' ? 'is-pending' : '')}>
                   {curate && <label className="shrink-0 -m-2 w-11 h-11 flex items-center justify-center cursor-pointer"><input type="checkbox" className="w-5 h-5" aria-label={`Chọn ${m.title}`} checked={picked.includes(m.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, m.id] : picked.filter((x) => x !== m.id))} /></label>}
                   <button className="flex-1 min-w-0 text-left min-h-[44px] flex flex-col gap-1" onClick={() => setOpen(m.id)}>
-                    <div className="flex flex-wrap items-center gap-2"><b className="text-brand-800">{readable(m.title, m.summary)}</b><Pill sm tone="soft">{m.kind_label}</Pill>{m.status === 'hidden' && <Pill sm tone="warn">Đang ẩn</Pill>}{m.status === 'pending' && <Pill sm tone="warn">Chờ xác nhận</Pill>}{m.verified && <Pill sm tone="ok"><BadgeCheck size={11} />Đã xác minh</Pill>}{m.flag && <Pill sm tone="bad"><Flag size={11} />Cần xem lại</Pill>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><b className="text-brand-fg-strong">{readable(m.title, m.summary)}</b><Pill sm tone="soft">{m.kind_label}</Pill>{m.status === 'hidden' && <Pill sm tone="warn">Đang ẩn</Pill>}{m.status === 'pending' && <Pill sm tone="warn">Chờ xác nhận</Pill>}{m.verified && <Pill sm tone="ok"><BadgeCheck size={11} />Đã xác minh</Pill>}{m.flag && <Pill sm tone="bad"><Flag size={11} />Cần xem lại</Pill>}</div>
                     {m.summary && <div className="text-sm text-muted line-clamp-2">{m.summary}</div>}
                     <div className="text-xs text-muted truncate">{m.source.item_id ? 'Từ' : 'Nguồn'}: {readable(m.source.title)}{m.source.outdated ? ' · tài liệu đã có bản mới' : ''}</div>
                   </button>

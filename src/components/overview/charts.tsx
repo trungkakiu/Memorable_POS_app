@@ -3,10 +3,10 @@
 import { KeyboardEvent, PointerEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { num } from '../../lib/format'
 
-export const SERIES_COLOR = ['#7a2ee6', '#eb6834', '#199e70']
-const GRID = '#f0ecf8'
-const AXIS = '#d9d3e6'
-const INK_MUTED = '#5b6475'
+export const SERIES_COLOR = ['var(--series-0, #2e6b3f)', '#eb6834', '#199e70']
+const GRID = 'var(--line-soft)'
+const AXIS = 'var(--line)'
+const INK_MUTED = 'var(--muted)'
 
 const dayLabel = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 const WEEKDAY = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy']
@@ -117,7 +117,7 @@ export function TimeChart({ rows, series, kind, fmt = (v) => num(v), integer = t
             </g>))}
           {xLabels.map((i) => (
             <text key={i} x={i === n - 1 ? W - m.r : xAt(i)} y={H - 6} textAnchor={i === n - 1 ? 'end' : i === 0 && kind === 'line' ? 'start' : 'middle'} className="ov-tick">{dayLabel(rows[i].date)}</text>))}
-          {kind === 'bar' && hover != null && <rect x={m.l + band * hover} y={m.t} width={band} height={plotH} fill="#f4effe" />}
+          {kind === 'bar' && hover != null && <rect x={m.l + band * hover} y={m.t} width={band} height={plotH} fill="var(--brand-soft)" />}
           {stacked && rows.map((r, i) => {
             const w = Math.max(1.5, Math.min(28, band - 4))
             const x = xAt(i) - w / 2
@@ -154,7 +154,7 @@ export function TimeChart({ rows, series, kind, fmt = (v) => num(v), integer = t
           {kind === 'line' && hover != null && (
             <g>
               <line x1={xAt(hover)} x2={xAt(hover)} y1={m.t} y2={m.t + plotH} stroke={AXIS} />
-              {series.map((s) => <circle key={s.key} cx={xAt(hover)} cy={yAt(val(rows[hover], s.key))} r={4} fill={s.color} stroke="#fff" strokeWidth={2} />)}
+              {series.map((s) => <circle key={s.key} cx={xAt(hover)} cy={yAt(val(rows[hover], s.key))} r={4} fill={s.color} stroke="var(--card)" strokeWidth={2} />)}
             </g>)}
           {peak && W > 0 && hover == null && (() => {
             const x = xAt(peak.i)

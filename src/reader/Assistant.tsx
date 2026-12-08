@@ -1,9 +1,12 @@
+import { useBackClose } from '../lib/useBackClose'
+import { BubbleBoundary } from '../components/chat/BubbleBoundary'
 import { useAnchorScroll } from '../components/chat/useAnchorScroll'
+import { useChatViewing } from '../components/chat/useChatViewing'
 import { AiDownEscape } from '../components/chat/AiDownEscape'
 import { KeyboardEvent, ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, ArrowRight, BookOpen, Bot, CheckCircle2, ChevronDown, FileText, Globe2, History, Lightbulb, ListChecks, Loader2, Lock, MessageCircleQuestion, Paperclip, RotateCcw, Search, Send, ShieldAlert, ShieldCheck, Sparkles, Trash2, User, X } from 'lucide-react'
+import { Maximize2, Minimize2, AlertTriangle, ArrowRight, BookOpen, Bot, CheckCircle2, ChevronDown, FileText, Globe2, History, Lightbulb, ListChecks, Loader2, Lock, MessageCircleQuestion, Paperclip, RotateCcw, Search, Send, ShieldAlert, ShieldCheck, Sparkles, Trash2, User, X } from 'lucide-react'
 import { Md, plainWords } from '../components/shared'
 import { AttachStrip } from '../components/Attachments'
 import { AskMode, LearnedRef, Msg, WEB_SCOPE_LABEL, WebScope, getChatBytes, useChat } from '../store/chat'
@@ -19,12 +22,17 @@ import { DOC_ACTIONS, runDocAction } from './aiAgent'
 import { useReaderCtx } from './workspace'
 import { LimitedList } from '../components/ShowMore'
 import { DocSuggestions, LevelBlockedCard } from '../components/chat/LevelBlocked'
-import { AskExpertCard, canAskExpert } from '../components/chat/AskExpert'
-import { AnswerBar, CiteProvider, FollowChips, citeOrder, isVerified, cleanCites } from '../components/chat/AnswerParts'
+import { InsufficientActions, canAskExpert } from '../components/chat/AskExpert'
+import { UserMsgTools } from '../components/chat/UserMsgTools'
+import { emphasize } from '../lib/emphasize'
+import { AnswerBar, CiteProvider, FollowChips, bulletize, citeOrder, isVerified, cleanCites } from '../components/chat/AnswerParts'
 import { ProcedureCard } from '../components/chat/ProcedureCard'
+import { FileCards, filesOf } from '../components/chat/FileCard'
 import { DocCard } from '../components/chat/DocCard'
+import { WebDocCards, webDocsOf } from '../components/chat/WebDocCards'
 import { AnswerBlocks } from '../components/chat/AnswerBlocks'
 import { ClarifyCard } from '../components/chat/ClarifyCard'
+import { FillCard } from '../components/chat/FillCard'
 import Thinking from '../components/chat/Thinking'
 import { ChatActionCards } from '../components/AiActionCard'
 import { HistoryButton, NewChatButton, ThreadNote, discardChat } from '../components/chat/ChatThreads'
@@ -38,18 +46,30 @@ const ACTION_ICON: Record<string, ReactNode> = { sum: <FileText size={18} />, ea
 // Ba cách trợ lý tìm câu trả lời, nói bằng lời thường
 const MODES: { k: 'documents' | 'hybrid' | 'web'; icon: ReactNode; t: string; short: string; d: string; feature: string }[] = [
   { k: 'documents', icon: <BookOpen size={16} />, t: 'Tài liệu công ty', short: 'Tài liệu', d: 'Chỉ trả lời từ tài liệu công ty đã duyệt', feature: 'ask' },
-  { k: 'hybrid', icon: <Lightbulb size={16} />, t: 'Kèm kiến thức chung', short: 'Kiến thức chung', d: 'Tài liệu công ty trước; thiếu thì thêm hiểu biết chung, có ghi rõ', feature: 'ask_hybrid' },
+  { k: 'hybrid', icon: <Lightbulb size={16} />, t: 'Kèm kiến thức chung', short: 'Kiến thức', d: 'Tài liệu công ty trước; thiếu thì thêm hiểu biết chung, có ghi rõ', feature: 'ask_hybrid' },
   { k: 'web', icon: <Globe2 size={16} />, t: 'Tìm trên Internet', short: 'Internet', d: 'Tìm trên Internet, luôn ghi nguồn', feature: 'web_search' },
 ]
 
-export function Bubble({ m, onOpen, onSearch, onAsk, latest, onPick }: { latest?: boolean; onPick?: (q: string) => void; m: Msg; onOpen: (id: number) => void; onSearch: (q: string) => void; onAsk?: (q: string, mode: AskMode) => void }) {
+/** Câu trả lời "Làm theo lời dặn": giữ từng lần xuống dòng (markdown thường gộp dòng đơn thành một đoạn). */
+const hardBreaks = (t: string) => t.replace(/([^\n])\n(?!\n)/g, '$1  \n')
+
+export function Bubble(p: Parameters<typeof BubbleInner>[0]) { return <BubbleBoundary><BubbleInner {...p} /></BubbleBoundary> }
+function BubbleInner({ m: raw, onOpen, onSearch, onAsk, latest, onPick }: { latest?: boolean; onPick?: (q: string) => void; m: Msg; onOpen: (id: number) => void; onSearch: (q: string) => void; onAsk?: (q: string, mode: AskMode) => void }) {
+  // Tin nhắn có nội dung rỗng (null) từ máy chủ hoặc từ đoạn chat cũ khôi phục: coi như chuỗi rỗng, không làm vỡ cả khung chat (21/11/2026)
+  const m: Msg = raw.text == null ? { ...raw, text: '' } : raw
   const status = useChat((s) => s.status)
   const has = (f: string) => !status || status.features.includes(f)
   if (m.role === 'sys') return <div className="rd-callout info !py-3 text-[0.92em]"><CheckCircle2 size={18} className="shrink-0 mt-0.5" />{m.note === 'newthread' ? <ThreadNote text={m.text} /> : <div>{m.text}</div>}</div>
   if (m.role === 'user') return (
-    <div className="flex flex-col items-end gap-1.5">
+    <div className="um-wrap flex flex-col items-end gap-1.5">
       {m.files && m.files.length > 0 && <SentFiles files={m.files.map((f, i) => ({ name: f.name, size: f.size, bytes: getChatBytes(m.id, i), error: f.status === 'error' ? f.error || 'Lỗi' : undefined }))} />}
       {m.text && <div className="rd-bubble me">{m.mode === 'web' && <Globe2 size={14} className="inline mr-1.5 -mt-0.5 opacity-80" />}{m.text}</div>}
+      {m.text && <UserMsgTools text={m.text} onAgain={onPick ? () => onPick(m.text) : undefined} />}
+    </div>)
+  if (m.lost) return (
+    <div className="ans-lost" role="status">
+      <span>{m.lostText || 'Câu trả lời chưa về vì trang đã được tải lại.'}</span>
+      <button type="button" className="ans-lost-btn" disabled={useChat.getState().busy} onClick={() => void useChat.getState().retryLost(m.id)}><RotateCcw size={15} />{m.lostText ? 'Thử lại' : 'Hỏi lại'}</button>
     </div>)
   if (m.err) return <div className="rd-bubble bot err"><b className="block mb-1">Chưa thể trả lời lúc này</b>{m.err}{/tạm ngừng|tạm nghỉ/.test(m.err) && <AiDownEscape question={m.question || ''} variant="reader" />}</div>
   const a = m.ans
@@ -61,50 +81,42 @@ export function Bubble({ m, onOpen, onSearch, onAsk, latest, onPick }: { latest?
   const citeIds = [...srcs.map((s) => s.id), ...cited]
   return (
     <CiteProvider m={m}><div className="flex flex-col gap-2 items-start w-full">
-      <div className="msg-who"><span className="av"><Bot size={15} /></span><b>{a?.agentName || 'Trợ lý'}</b>{isVerified(m) && <span className="msg-ok"><CheckCircle2 size={13} />Đã xác minh</span>}</div>
+      <div className="msg-who-s"><span className="av-s"><Bot size={11} /></span>{a?.agentName || 'Trợ lý'}</div>
       <div className="rd-bubble bot ans-flat">
-        {a?.fileChat && <div className="rd-chip mb-2"><Paperclip size={14} />Đã xem {a.fileChat.files.length} tệp{a.fileChat.kb ? ' · có đối chiếu tài liệu công ty' : ''}</div>}
+        {a?.fileChat && a.fileChat.files.length > 0 && <div className="rd-chip mb-2"><Paperclip size={14} />Đã xem {a.fileChat.files.length} tệp{a.fileChat.kb ? ' · có đối chiếu tài liệu công ty' : ''}</div>}
         {a?.fileChat && a.fileChat.skipped.length > 0 && <div className="rd-callout warn !p-3 mb-2 text-[0.9em]"><AlertTriangle size={17} className="shrink-0 mt-0.5" /><div>{a.fileChat.skipped.map((s) => <div key={s.filename}><b>{s.filename}</b>: {s.reason}</div>)}</div></div>}
-        {web && <div className="rd-chip mb-2"><Globe2 size={14} />{web.learned ? 'Câu trả lời Internet đã kiểm chứng' : 'Tìm trên Internet'}</div>}
-        {a?.insufficient_info && !web && !a.level_blocked && !(m.question && canAskExpert(a)) && <div className="rd-callout warn !p-3 mb-3 text-[0.92em]"><AlertTriangle size={18} className="shrink-0 mt-0.5" /><div>Mình chưa tìm thấy thông tin này trong tài liệu của công ty.
-          {m.question && <div className="mt-2 flex gap-2 flex-wrap">
-            {onAsk && has('web_search') && <button className="rd-btn sm" onClick={() => onAsk(m.question!, 'web')}><Globe2 size={16} />Tìm trên Internet</button>}
-            {onAsk && has('ask_hybrid') && a.mode !== 'hybrid' && m.mode !== 'hybrid' && <button className="rd-btn secondary sm" onClick={() => onAsk(m.question!, 'hybrid')}><Lightbulb size={16} />Hỏi bằng hiểu biết chung</button>}
-            <button className="rd-btn secondary sm" onClick={() => onSearch(m.question!)}><Search size={16} />Tìm trong thư viện</button></div>}</div></div>}
+        {web && <div className="gk-label !mt-0">Từ Internet · {web.learned ? 'đã kiểm chứng · ' : ''}độ tin cậy {({ high: 'cao', medium: 'khá', low: 'thấp' } as Record<string, string>)[web.verification?.level ?? 'low'] || 'thấp'}</div>}
+        {a?.insufficient_info && !web && !a.level_blocked && !(m.text || "").trim() && <p className="ans-none">Kho tài liệu công ty chưa có hướng dẫn về việc này.</p>}
         {a?.insufficient_info && web && <div className="rd-callout warn !p-3 mb-3 text-[0.92em]"><AlertTriangle size={18} className="shrink-0 mt-0.5" /><div>{m.text}
           {m.question && onAsk && <div className="mt-2"><button className="rd-btn sm" onClick={() => { st.setWebScope('balanced'); onAsk(m.question!, 'web') }}><Globe2 size={16} />Tìm rộng hơn trên Internet</button></div>}</div></div>}
         {a?.analysis && <div className="rd-chip mb-2">Trợ lý đã xem “{a.analysis.filename}”</div>}
-        {a?.localFile && <div className="rd-chip mb-2">Từ tệp của bạn: {a.localFile.name}</div>}
-        {a?.cross_document && <div className="rd-chip mb-2 ml-1">Đã đối chiếu nhiều tài liệu</div>}
+        {a?.localFile && <div className="rd-chip mb-2">Từ tệp của anh/chị: {a.localFile.name}</div>}
         {a?.level_blocked ? <LevelBlockedCard blocked={a.level_blocked} variant="reader" onRetry={m.question && onAsk ? () => onAsk(m.question!, m.mode ?? 'documents') : undefined} />
           : web ? (!a?.insufficient_info && <WebText text={m.text} w={web} />)
-          : <Md chips citeIds={citeIds} citeTitles={citeTitles} citeSeed={citeOrder(m)}>{m.text}</Md>}
+          : <Md chips citeIds={citeIds} citeTitles={citeTitles} citeSeed={citeOrder(m)}>{a?.task ? hardBreaks(m.text) : emphasize(m.text, Object.values(citeTitles))}</Md>}
+        {a?.fill && <FillCard msgId={m.id} f={a.fill} />}
         {a?.clarify && <ClarifyCard c={a.clarify} onAnswer={(sel, text) => useChat.getState().answerClarify(m.id, sel, text)} onDismiss={() => void useChat.getState().dismissClarify(m.id)} busy={useChat.getState().busy} />}
         {a?.blocks && !a.level_blocked && <AnswerBlocks blocks={a.blocks} question={m.question} citeIds={citeIds} citeTitles={citeTitles} citeSeed={citeOrder(m)} />}
-        {m.question && canAskExpert(a) && (
-          <div className="mt-3"><AskExpertCard question={m.question} expert={a!.expert!} variant="reader">
-            {onAsk && has('web_search') && <button className="rd-btn secondary sm" onClick={() => onAsk(m.question!, 'web')}><Globe2 size={16} />Tìm trên Internet</button>}
-          </AskExpertCard></div>)}
+        {a?.insufficient_info && !web && !a.level_blocked && m.question && <InsufficientActions webOffer={a.web_offer} question={m.question} expert={canAskExpert(a) ? a.expert : undefined} onWeb={onAsk && has('web_search') ? () => onAsk(m.question!, 'web') : undefined} onSearch={() => onSearch(m.question!)} />}
         {a?.caveats && <div className="text-[0.88em] text-muted mt-2 flex gap-1.5 rd-caveat"><AlertTriangle size={14} className="shrink-0 mt-1 text-amber-600" /><div className="min-w-0 flex-1"><Md chips citeIds={[...(a.sources || []).map((s) => s.id)]} citeTitles={Object.fromEntries((a.sources || []).map((s) => [s.id, s.title]))}>{cleanCites(plainWords(a.caveats), (a.sources || []).map((s) => s.id))}</Md></div></div>}
-        {a?.general_knowledge && (
-          <div className="rd-callout warn !p-3 mt-3 text-[0.92em]"><Lightbulb size={18} className="shrink-0 mt-0.5" />
-            <div><b className="block mb-1">Thông tin thêm (không lấy từ tài liệu công ty)</b><Md>{a.general_knowledge}</Md></div></div>)}
-        {(a?.warning || (a?.mode === 'general' && !a.fileChat)) && <div className="rd-callout warn !p-3 mt-3 text-[0.92em]"><AlertTriangle size={18} className="shrink-0 mt-0.5" />Câu trả lời này lấy từ kiến thức chung của AI, không phải tài liệu công ty. Hãy kiểm tra lại trước khi làm theo.</div>}
+        {a?.general_knowledge && <div className="gk-block"><div className="gk-label">Kiến thức chung · chưa có trong tài liệu công ty</div><Md>{bulletize(a.general_knowledge)}</Md></div>}
+        {!a?.general_knowledge && (a?.warning || (a?.mode === 'general' && !a.fileChat)) && <div className="gk-label">Kiến thức chung · chưa có trong tài liệu công ty</div>}
         {a?.fileAsk && <FileAskBlock info={a.fileAsk} plain onOpen={onOpen} />}
-        {a?.conflicts && a.conflicts.length > 0 && <div className="mt-3"><ConflictList conflicts={a.conflicts} plain onOpen={onOpen} /></div>}
+        {a?.conflicts && a.conflicts.length > 0 && <div className="mt-3"><ConflictList conflicts={a.conflicts} titles={a.conflict_titles} plain onOpen={onOpen} /></div>}
         <MemoryUsed m={a?.memory} plain />
         {a?.warnings?.map((w, i) => <div key={i} className="rd-callout warn !p-3 mt-3 text-[0.92em]"><AlertTriangle size={18} className="shrink-0 mt-0.5" /><div className="min-w-0 flex-1 rd-inline-md"><Md citeIds={(a.sources || []).map((s) => s.id)} citeTitles={Object.fromEntries((a.sources || []).map((s) => [s.id, s.title]))}>{plainWords(w)}</Md></div></div>)}
       </div>
       {web && !a?.insufficient_info && (
-        <WebBlock w={web} plain onAsk={onAsk ? (q) => onAsk(q, 'web') : undefined} onRate={(h) => void st.rateWeb(m.id, h)}
+        <WebBlock w={web} plain latest={latest} onAsk={onAsk ? (q) => onAsk(q, 'web') : undefined} onRate={(h) => void st.rateWeb(m.id, h)}
           onOpenLearned={(id) => void st.openLearned(id)} onRefresh={m.question && onAsk ? () => onAsk(m.question!, 'web') : undefined} />)}
-      <DocSuggestions items={a?.suggestions} onOpen={onOpen} variant="reader" />
+      {a?.level_blocked && <DocSuggestions items={a?.suggestions} onOpen={onOpen} variant="reader" />}
       {a?.actions && a.actions.length > 0 && <ChatActionCards actions={a.actions} />}
       {!m.err && a?.document && <DocCard doc={a.document} msgId={m.id} />}
+      {!m.err && <FileCards files={filesOf(a)} />}
+      {!m.err && <WebDocCards docs={webDocsOf(a)} />}
       {!m.err && a?.procedures?.slice(0, 2).map((p) => <ProcedureCard key={p.id} p={p} />)}
       {a && !m.err && !a.clarify && <AnswerBar m={m} feedback={Boolean(m.question && !web && !a.localFile && !a.level_blocked)} />}
       {latest && onPick && !a?.level_blocked && <FollowChips qs={a?.follow_ups || []} onPick={onPick} />}
-      {srcs.length === 0 && cited.length > 0 && <div className="flex gap-2 flex-wrap items-center text-[0.85em] text-muted">Bài gốc: <LimitedList items={cited} first={8} noun="bài" className="contents" render={(id) => <button key={id} className="rd-chip" onClick={() => onOpen(id)}>Mở bài #{id}</button>} /></div>}
     </div></CiteProvider>)
 }
 
@@ -123,17 +135,20 @@ export function useLearnedSuggestions(q: string, enabled: boolean) {
 
 /** Khung trợ lý: dùng làm cột bên phải (dock) ở mọi trang, hoặc trang riêng. Luôn biết bạn đang đọc bài nào. */
 export function AssistantPanel({ variant = 'dock', onClose }: { variant?: 'dock' | 'page'; onClose?: () => void }) {
+  useChatViewing(variant === 'page' ? '/ai' : undefined)
   const { msgs, busy, ask, clear, mode, setMode, status, loadStatus, agentId, agents, webScope, setWebScope, openLearned, fileCtx, removeFileCtx, clearFileCtx } = useChat()
   const att = useAttachments()
   const [view, setView] = useState<LocalFile | null>(null)
   const ctx = useReaderCtx((s) => s.item)
   const nav = useNavigate()
+  useBackClose(() => onClose?.(), !!onClose)
   const [q, setQ] = useState('')
   const [aboutDoc, setAboutDoc] = useState(true)
   const end = useRef<HTMLDivElement>(null)
   const ta = useRef<HTMLTextAreaElement>(null)
   const agent = agents.find((a) => a.id === agentId)
-  const { policy, setPolicy, deep, setDeep } = useChat()
+  const { policy, setPolicy, deep, setDeep, wide, setWide } = useChat()
+  useEffect(() => { if (variant !== 'dock') return; document.body.classList.toggle('rd-dock-wide', wide); return () => document.body.classList.remove('rd-dock-wide') }, [wide, variant])
   const visible = msgs.filter((m) => m.role !== 'sys' || !/hội thoại mới/.test(m.text))
   const has = (f: string) => !status || status.features.includes(f)
   const modes = MODES.filter((x) => has(x.feature))
@@ -155,7 +170,7 @@ export function AssistantPanel({ variant = 'dock', onClose }: { variant?: 'dock'
     const t = text.trim()
     const files = att.files
     const withFiles = files.length > 0 || (useChat.getState().fileCtx.length > 0 && as !== 'web')
-    if (busy || (!withFiles && t.length < 3) || (withFiles && !files.length && !t)) return
+    if (busy || (!withFiles && t.length < 1) || (withFiles && !files.length && !t)) return
     setQ(''); clearSugg(); if (ta.current) ta.current.style.height = 'auto'
     if (useChat.getState().agentId) useChat.getState().selectAgent(null)
     if (as !== cur && (as === 'web' || as === 'hybrid' || as === 'documents')) setMode(as)
@@ -175,17 +190,18 @@ export function AssistantPanel({ variant = 'dock', onClose }: { variant?: 'dock'
       {view?.bytes && <PreviewModal src={{ type: 'local', name: view.name, bytes: view.bytes }} onClose={() => setView(null)} />}
       <div className="rd-chat-head ask-head">
         <span className="ico">{isWeb ? <Globe2 size={19} /> : <Bot size={19} />}</span>
-        <div className="flex-1 min-w-0"><div className="t">Trợ lý của bạn</div><div className="s truncate" title={curMode.d}>{agent ? 'Tự tra cứu và đọc tài liệu giúp bạn' : curMode.d}</div></div>
+        <div className="flex-1 min-w-0"><div className="t">Trợ lý của anh/chị</div><div className="s truncate" title={curMode.d}>{agent ? 'Tự tra cứu và đọc tài liệu giúp bạn' : curMode.d}</div></div>
         {msgs.length > 0 && <NewChatButton className="hb" label={false} size={18} />}
         <HistoryButton className="hb" label={false} size={18} />
         {msgs.length > 0 && <button className="hb" onClick={() => void discardChat()} title="Xóa đoạn chat này" aria-label="Xóa đoạn chat này"><Trash2 size={16} /></button>}
+        {variant === 'dock' && <button className="hb only-wide" onClick={() => setWide(!wide)} title={wide ? 'Thu nhỏ khung trợ lý' : 'Mở rộng khung trợ lý'} aria-label={wide ? 'Thu nhỏ khung trợ lý' : 'Mở rộng khung trợ lý'}>{wide ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</button>}
         {onClose && <button className="hb" onClick={onClose} aria-label="Đóng trợ lý"><X size={18} /></button>}
       </div>
 
       {ctx && !isWeb && (
         <div className="ask-ctx">
           <button className="bar" onClick={() => setCtxOpen(!ctxOpen)} aria-expanded={ctxOpen}>
-            <FileText size={15} className="shrink-0 text-brand-600" />
+            <FileText size={15} className="shrink-0 text-brand-fg" />
             <span className="min-w-0 flex-1 truncate"><span className="text-muted">Đang đọc: </span><b>{ctx.title}</b></span>
             <span className="tg">{ctxOpen ? 'Ẩn' : 'Thao tác nhanh'}<ChevronDown size={14} className={clsx('transition', ctxOpen && 'rotate-180')} /></span>
           </button>
@@ -197,11 +213,10 @@ export function AssistantPanel({ variant = 'dock', onClose }: { variant?: 'dock'
 
       <div className="rd-chat-body">
         {visible.length === 0 ? (
-          <div className="m-auto w-full max-w-[520px] text-center flex flex-col gap-3 py-2">
+          <div className="mx-auto mt-6 w-full max-w-[520px] text-center flex flex-col gap-3 py-2">
             <span className="rd-ico md g mx-auto">{isWeb ? <Globe2 size={24} /> : <MessageCircleQuestion size={24} />}</span>
-            <div><div className="text-[1.1em] font-black">{isWeb ? 'Bạn muốn tra cứu gì trên Internet?' : ctx && aboutDoc ? 'Hỏi gì về bài này?' : 'Bạn cần giúp gì?'}</div>
-              <div className="text-muted text-[0.92em] mt-1">{isWeb ? 'Tìm trên mạng, ưu tiên trang của cơ quan nhà nước, luôn ghi nguồn.' : 'Cứ hỏi như đang nói chuyện với đồng nghiệp.'}</div></div>
-            {(!ctx || isWeb) && <div className="flex flex-col gap-2">{STARTERS[isWeb ? 'web' : 'documents'].map((s) => <button key={s} className="rd-card click px-3.5 py-2.5 font-bold text-left flex items-center gap-3 text-[0.93em]" onClick={() => void send(s, false)}><span className="flex-1">{s}</span><ArrowRight size={16} className="text-brand-600" /></button>)}</div>}
+            <div className="text-[1.1em] font-black">{isWeb ? 'Bạn muốn tra cứu gì trên Internet?' : ctx && aboutDoc ? 'Hỏi gì về bài này?' : 'Bạn cần giúp gì?'}</div>
+            {(!ctx || isWeb) && <div className="flex flex-col gap-2">{STARTERS[isWeb ? 'web' : 'documents'].map((s) => <button key={s} className="rd-card click px-3.5 py-2.5 font-bold text-left flex items-center gap-3 text-[0.93em]" onClick={() => void send(s, false)}><span className="flex-1">{s}</span><ArrowRight size={16} className="text-brand-fg" /></button>)}</div>}
           </div>
         ) : visible.map((m) => <Bubble key={m.id} m={m} latest={m.id === [...visible].reverse().find((x) => x.role === 'ai')?.id} onPick={(t) => void send(t, false, cur)} onOpen={(id) => nav(`/items/${id}`)} onSearch={(t) => nav(`/search?q=${encodeURIComponent(t)}`)} onAsk={(t, md) => void send(t, false, md)} />)}
         {busy && <Thinking kind={fileCtx.length && !isWeb ? 'file' : isWeb ? 'web' : 'docs'} />}
@@ -240,7 +255,7 @@ export function AssistantPanel({ variant = 'dock', onClose }: { variant?: 'dock'
           <button className="clip" onClick={() => void att.pick()} title="Đính kèm ảnh, PDF, Word, Excel, ghi âm (hoặc kéo thả, dán ảnh Ctrl+V)" aria-label="Đính kèm tệp"><Paperclip size={18} /></button>
           <textarea onPaste={(e) => att.onPaste(e)} ref={ta} rows={1} value={q} maxLength={agent ? 1500 : isWeb ? 1000 : 400} placeholder={att.files.length || (fileCtx.length && !isWeb) ? 'Hỏi về tệp…' : isWeb ? 'Hỏi điều cần tra cứu trên Internet…' : ctx && aboutDoc ? 'Hỏi về bài này…' : 'Gõ câu hỏi hoặc đính kèm ảnh, tệp…'}
             onChange={(e) => { setQ(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(130, e.target.scrollHeight) + 'px' }} onKeyDown={onKey} aria-label="Câu hỏi" />
-          <button className="go" disabled={busy || (q.trim().length < 3 && !att.files.length)} onClick={() => void send()} aria-label={isWeb ? 'Tìm' : 'Gửi'} title={isWeb ? 'Tìm (Enter)' : 'Gửi (Enter)'}>{busy ? <Loader2 size={18} className="animate-spin" /> : isWeb ? <Search size={18} /> : <Send size={18} />}</button>
+          <button className="go" disabled={busy || (q.trim().length < 1 && !att.files.length)} onClick={() => void send()} aria-label={isWeb ? 'Tìm' : 'Gửi'} title={isWeb ? 'Tìm (Enter)' : 'Gửi (Enter)'}>{busy ? <Loader2 size={18} className="animate-spin" /> : isWeb ? <Search size={18} /> : <Send size={18} />}</button>
         </div>
       </div>
     </div>)
@@ -249,15 +264,15 @@ export function AssistantPanel({ variant = 'dock', onClose }: { variant?: 'dock'
 export function AskPage() {
   return (
     <div className="flex flex-col gap-5">
-      <div><h1 className="rd-h2 !text-[1.8em]"><MessageCircleQuestion size={30} className="text-brand-600" />Hỏi trợ lý</h1>
-        <p className="rd-sub !mb-0">Gõ câu hỏi bằng lời của bạn — trợ lý tìm trong tài liệu của công ty, hoặc tra cứu trên Internet có ghi nguồn.</p></div>
+      <div><h1 className="rd-h2 !text-[1.8em]"><MessageCircleQuestion size={30} className="text-brand-fg" />Hỏi trợ lý</h1>
+        <p className="rd-sub !mb-0">Gõ câu hỏi bằng lời của anh/chị — trợ lý tìm trong tài liệu của công ty, hoặc tra cứu trên Internet có ghi nguồn.</p></div>
       <div className="grid xl:grid-cols-[1fr_320px] gap-5 items-start">
         <AssistantPanel variant="page" />
         <div className="rd-card p-5 flex flex-col gap-4 text-[0.95em]">
           <div className="font-black flex items-center gap-2"><Sparkles size={20} className="text-amber-500" />Mẹo hỏi hiệu quả</div>
           <ul className="m-0 pl-5 flex flex-col gap-2 leading-relaxed">
             <li>Mô tả vấn đề bằng lời bình thường, không cần từ chuyên môn.</li>
-            <li>Nói rõ bạn đang làm gì và thấy gì (ví dụ: “báo lỗi ERR_504”).</li>
+            <li>Nói rõ anh/chị đang làm gì và thấy gì (ví dụ: “báo lỗi ERR_504”).</li>
             <li>Việc của công ty: chọn <b>“Tài liệu công ty”</b> rồi bấm <b>“Mở bài”</b> để xem bài gốc.</li>
             <li>Quy định nhà nước, thủ tục, số liệu bên ngoài: chọn <b>“Tìm trên Internet”</b>. Nguồn có nhãn <b>Chính thống</b> là đáng tin nhất.</li>
           </ul>

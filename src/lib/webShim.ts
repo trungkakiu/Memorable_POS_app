@@ -5,11 +5,9 @@
 // nên không có khóa Anthropic nào nằm trong trình duyệt.
 import { AUDIO_EXT, IMAGE_EXT } from './api'
 import { APP_CONFIG } from './appConfig'
+import { TIMEOUT_MS, DOWNLOAD_TIMEOUT_MS, UPLOAD_TIMEOUT_MS, timeoutFor } from './timeouts'
 
 const API_PREFIX = '/api'
-const TIMEOUT_MS = 30_000
-const DOWNLOAD_TIMEOUT_MS = 120_000
-const UPLOAD_TIMEOUT_MS = 900_000
 
 const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', jpe: 'image/jpeg', pjpeg: 'image/jpeg', pjp: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', tif: 'image/tiff', tiff: 'image/tiff', heic: 'image/heic', heif: 'image/heif' }
 const AUDIO_MIME: Record<string, string> = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', flac: 'audio/flac', amr: 'audio/amr', wma: 'audio/x-ms-wma', '3gp': 'audio/3gpp' }
@@ -35,12 +33,28 @@ function apiUrl(path: string, query?: object) {
 /** fetch có hạn chờ; lỗi mạng / hết hạn được đổi sang thông báo tiếng Việt. */
 async function doFetch(url: string, init: RequestInit, timeout = TIMEOUT_MS) {
   const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), timeout)
+  const t = timeout > 0 ? setTimeout(() => ctrl.abort(), timeout) : undefined // 0 = không giới hạn (câu hỏi AI)
   try {
     return await fetch(url, { ...init, signal: ctrl.signal })
   } catch (e) {
     throw new Error((e as Error).name === 'AbortError' ? 'Máy chủ không phản hồi (hết thời gian chờ)' : 'Không kết nối được máy chủ')
-  } finally { clearTimeout(t) }
+  } finally { if (t) clearTimeout(t) }
+}
+
+/** Gửi form kèm tiến độ byte (fetch không báo được tiến độ gửi). */
+function sendWithProgress(url: string, headers: Record<string, string>, body: FormData, onProgress: (pct: number) => void) {
+  return new Promise<{ ok: true; data: { status: number; ok: boolean; json: { RD: unknown; RM: string } | null } } | { ok: false; error: string }>((resolve) => {
+    const x = new XMLHttpRequest()
+    x.open('POST', url)
+    x.timeout = UPLOAD_TIMEOUT_MS
+    x.setRequestHeader('Accept', 'application/json')
+    for (const [k, v] of Object.entries(headers)) x.setRequestHeader(k, v)
+    x.upload.onprogress = (e) => { if (e.lengthComputable && e.total) onProgress(Math.min(100, Math.round((e.loaded / e.total) * 100))) }
+    x.onload = () => resolve(ok({ status: x.status, ok: x.status >= 200 && x.status < 300, json: parseJson(x.responseText) }))
+    x.onerror = () => resolve(fail('Không kết nối được máy chủ'))
+    x.ontimeout = () => resolve(fail('Máy chủ không phản hồi (hết thời gian chờ)'))
+    x.send(body)
+  })
 }
 
 const parseJson = (text: string) => { try { return JSON.parse(text) } catch { return null } }
@@ -84,15 +98,18 @@ function chooseFiles(opts: { accept?: string; multiple?: boolean; capture?: bool
   })
 }
 
+/** true khi chạy bản web (không phải Electron): chỉ khi đó mới dùng được fetch trực tiếp, vd luồng chữ chạy dần */
+export let webShimActive = false
 export function installWebShim() {
   if (window.desk) return
+  webShimActive = true
   window.desk = {
     request: async ({ method = 'GET', path, query, body, token }) => {
       try {
         const headers: Record<string, string> = { Accept: 'application/json', ...authHeaders(token) }
         let payload: string | undefined
         if (body !== undefined && body !== null) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
-        const res = await doFetch(apiUrl(path, query), { method, headers, body: payload })
+        const res = await doFetch(apiUrl(path, query), { method, headers, body: payload }, timeoutFor(path))
         const text = await res.text(); const json = parseJson(text)
         const ra = Number(res.headers.get('retry-after')); const reset = Number(res.headers.get('ratelimit-reset'))
         return ok({ status: res.status, ok: res.ok, json, text: json ? undefined : text.slice(0, 2000), retryAfter: res.status === 429 ? (ra > 0 ? ra : reset > 0 ? reset : undefined) : undefined })
@@ -112,7 +129,7 @@ export function installWebShim() {
       } catch (e) { return fail((e as Error).message) }
     },
 
-    uploadForm: async ({ path, query, token, files, confirmMasked, fields }) => {
+    uploadForm: async ({ path, query, token, files, confirmMasked, fields, onProgress }) => {
       try {
         const fd = new FormData()
         for (const f of files || []) {
@@ -124,7 +141,8 @@ export function installWebShim() {
         }
         if (confirmMasked) fd.append('confirm_masked', 'true')
         for (const [k, v] of Object.entries(fields || {})) if (v !== undefined && v !== null && v !== '') fd.append(k, String(v))
-        const res = await doFetch(apiUrl(path, query), { method: 'POST', headers: { Accept: 'application/json', ...authHeaders(token) }, body: fd }, UPLOAD_TIMEOUT_MS)
+        if (onProgress) return await sendWithProgress(apiUrl(path, query), authHeaders(token), fd, onProgress)
+        const res = await doFetch(apiUrl(path, query), { method: 'POST', headers: { Accept: 'application/json', ...authHeaders(token) }, body: fd }, timeoutFor(path, UPLOAD_TIMEOUT_MS))
         return ok({ status: res.status, ok: res.ok, json: parseJson(await res.text()) })
       } catch (e) { return fail((e as Error).message) }
     },

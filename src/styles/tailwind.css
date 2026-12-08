@@ -2,21 +2,26 @@
 
 @theme {
   --font-sans: "Inter Variable", "Segoe UI", system-ui, sans-serif;
-  --color-brand-50: #f5f0ff;
-  --color-brand-100: #ebe0ff;
-  --color-brand-200: #d9c4ff;
-  --color-brand-300: #bf9bff;
-  --color-brand-400: #a46cff;
-  --color-brand-500: #8b45f5;
-  --color-brand-600: #7a2ee6;
-  --color-brand-700: #6a22cc;
-  --color-brand-800: #5a1fa8;
-  --color-brand-900: #3f1677;
-  --color-ink: #1f2430;
-  --color-muted: #5b6475;
-  --color-line: #e6e0f2;
-  --color-line-soft: #f0ecf8;
-  --color-surface: #f6f4fb;
+  --color-brand-50: #f2f7f3;
+  --color-brand-100: #e1ede4;
+  --color-brand-200: #c6dccb;
+  --color-brand-300: #9fc4aa;
+  --color-brand-400: #6fa87f;
+  --color-brand-500: #3a7a4d;
+  --color-brand-600: #2e6b3f;
+  --color-brand-700: #1f5130;
+  --color-brand-800: #1a4529;
+  --color-brand-900: #153a22;
+  /* chữ màu thương hiệu: đậm ở giao diện sáng, sáng ở giao diện tối (text-brand-fg, text-brand-fg-strong) */
+  --color-brand-fg: var(--brand-fg);
+  --color-brand-fg-strong: var(--brand-fg-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-surface: var(--surface);
   --radius-md: 6px;
   --radius-lg: 7px;
   --radius-xl: 7px;

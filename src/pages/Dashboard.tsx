@@ -21,6 +21,7 @@ import TodoList, { type Todo } from '../components/overview/TodoList'
 import { MyPathBlock } from '../components/onboarding/MyPathBlock'
 import { type ControlledRow } from '../lib/docControl'
 import { SponsorValue } from '../components/overview/HomeBlocks'
+import { reviewQueueCount } from '../lib/reviewQueue'
 
 type Tone = 'bad' | 'warn'
 interface KpiVal { numerator: number; denominator: number; value: number | null; target: number }
@@ -74,7 +75,7 @@ function ManagerHome() {
   const [queue, setQueue] = useState<number | null>(null)
   const [rbDrafts, setRbDrafts] = useState<number | null>(null)
   const [tasks, setTasks] = useState<number | null>(null)
-  // Ba con số giá trị cho người bảo trợ / lãnh đạo: tài liệu chính thống, % ký đọc (nếu vai trò xem được danh mục kiểm soát)
+  // Ba con số giá trị cho người bảo trợ / lãnh đạo: tài liệu chính thống, % đã đọc (nếu vai trò xem được danh mục kiểm soát)
   const [ackPct, setAckPct] = useState<number | null | false>(null)
   const [kpi, setKpi] = useState<Kpi | null>(null)
   const [aiUse, setAiUse] = useState<AiUse | false | null>(null) // false: không tải được, chỉ làm trống ô chi phí AI
@@ -87,7 +88,7 @@ function ManagerHome() {
   useEffect(() => {
     setLoadErr(null)
     const total = async (q: Record<string, unknown>) => (await get<{ total: number }>('/items', { limit: 1, ...q })).total
-    if (!fromOverview) get<IncidentStats>('/incidents/stats').then(setInc).catch(fail)
+    if (!fromOverview && incAllowed) get<IncidentStats>('/incidents/stats').then(setInc).catch(fail)
     if (report && !fromOverview) { setAiUse(null); get<AiUse>('/ai/usage').then(setAiUse).catch(() => setAiUse(false)) }
     if (leader) {
       get<Kpi>('/reports/kpi').then(setKpi).catch(fail)
@@ -104,7 +105,7 @@ function ManagerHome() {
     }
     total({ freshness: 'due_soon' }).then(setDueSoon).catch(fail)
     get<unknown[]>('/reviews/tasks').then((r) => setTasks(r.length)).catch(fail)
-    if (moderate && !fromOverview) get<{ total: number }>('/reviews/queue', { limit: 1 }).then((r) => setQueue(r.total)).catch(fail)
+    if (moderate && !fromOverview) reviewQueueCount().then(setQueue).catch(fail)
     if (write) total({ type: 'runbook', status: 'draft' }).then(setRbDrafts).catch(fail)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey])
@@ -124,7 +125,7 @@ function ManagerHome() {
 
   // Thứ tự trong mảng là thứ tự ưu tiên; việc gấp được đưa lên đầu, tối đa MAX_TODOS dòng
   const allTodos: Todo[] = [
-    { key: 'inc', icon: <Siren size={18} />, label: 'Sự cố đang mở', value: openInc, urgent: fromOverview ? !!backlog?.incidents_unclaimed : !!inc?.open, to: '/incidents' },
+    ...(incAllowed ? [{ key: 'inc', icon: <Siren size={18} />, label: 'Sự cố đang mở', value: openInc, urgent: fromOverview ? !!backlog?.incidents_unclaimed : !!inc?.open, to: '/incidents' }] : []),
     { key: 'overdue', icon: <AlertTriangle size={18} />, label: 'Quá hạn kiểm tra lại', value: (fromOverview ? backlog?.items_overdue : stats?.overdue) ?? null, urgent: true, to: '/kho-tri-thuc?kho=all&xem=ds&freshness=overdue' },
     ...(moderate ? [{ key: 'queue', icon: <ClipboardCheck size={18} />, label: 'Chờ bạn duyệt', value: fromOverview ? backlog?.review_pending ?? null : queue, urgent: false, to: '/reviews' }] : []),
     { key: 'tasks', icon: <CalendarClock size={18} />, label: 'Việc kiểm tra lại của tôi', value: tasks, urgent: false, to: '/tasks' },
@@ -134,7 +135,7 @@ function ManagerHome() {
   const todos = allTodos.filter((t) => isPathReleased(t.to, user.role, stage, adminPreview))
 
   return (
-    <div className="hm">
+    <div className={clsx('hm', moderate && !leader && 'adm-ui adm-w-read')}>
       <ErrorBox error={loadErr} onRetry={() => setReloadKey((k) => k + 1)} />
       <h1 className="hm-hello">{greetingLine(user.name)}</h1>
 
@@ -172,8 +173,8 @@ function ManagerHome() {
         <section className="hm-sec" aria-label={fromOverview ? undefined : 'Số liệu nhìn nhanh'}>
           {!fromOverview && (
             <div className="hm-nums">
-              <NumTile to="/kho-tri-thuc?kho=all&xem=ds&status=approved" label="Tài liệu đang dùng" value={count(stats?.approved)} loading={!failed} />
-              <NumTile to="/kho-tri-thuc?kho=all&xem=ds&status=pending" label="Chờ duyệt" value={count(stats?.pending)} loading={!failed} />
+              <NumTile to="/kho-tri-thuc?kho=all&xem=ds&status=approved" label={moderate ? 'Đang dùng trong phạm vi của bạn' : 'Tài liệu đang dùng'} value={count(stats ? stats.approved + stats.overdue : undefined)} loading={!failed} />
+              <NumTile to={moderate ? '/reviews' : '/kho-tri-thuc?kho=all&xem=ds&status=pending'} label="Chờ duyệt" value={count(moderate ? queue : stats?.pending)} loading={!failed} />
               {incAllowed && <NumTile to="/incidents" label="Sự cố đang mở" value={count(openInc)} loading={!failed} />}
               {report && aiTile}
             </div>)}

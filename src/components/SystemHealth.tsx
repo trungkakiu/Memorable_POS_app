@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { INCIDENTS_ENABLED } from '../lib/releaseStage'
 import { Link } from 'react-router-dom'
 import clsx from 'clsx'
 import { get } from '../lib/api'
@@ -44,7 +45,7 @@ function backlogTile(b: Overview['backlog']): Pick<Tile, 'level' | 'text' | 'to'
   if (!b) return { level: 'warn', text: NO_DATA, to: '/incidents' }
   // Thứ tự là mức nặng giảm dần; bài duyệt quá hạn đã nằm trong review_pending nên trừ ra để không đếm hai lần
   const issues: { n: number; level: Level; text: string; to: string }[] = [
-    { n: b.incidents_unclaimed, level: 'bad', text: 'sự cố chưa ai nhận', to: '/incidents' },
+    { n: INCIDENTS_ENABLED ? b.incidents_unclaimed : 0, level: 'bad', text: 'sự cố chưa ai nhận', to: '/incidents' },
     { n: b.review_overdue, level: 'bad', text: 'bài duyệt quá hạn', to: '/reviews' },
     { n: b.users_pending, level: 'warn', text: 'tài khoản chờ duyệt', to: '/users' },
     { n: b.items_overdue, level: 'warn', text: 'tài liệu quá hạn kiểm tra lại', to: '/kho-tri-thuc?kho=all&xem=ds&freshness=overdue' },
@@ -155,7 +156,7 @@ export default function SystemHealth({ data, loading, failed, onRefresh, viewOnl
 interface Problem { key: string; level: Level; text: string; to: string }
 
 /** Các vấn đề của riêng hệ thống (máy chủ, AI, đọc tệp đang dở). Việc tồn và tệp đọc lỗi nằm ở "Việc cần xử lý" nên không lặp ở đây. */
-function systemProblems(d: Overview): Problem[] {
+export function systemProblems(d: Overview): Problem[] {
   const out: Problem[] = []
   const s = serverTile(d.server)
   if (s.level !== 'ok') out.push({ key: 'server', level: s.level, text: s.text, to: '/admin-settings' })

@@ -12,6 +12,7 @@ import { ErrorBox } from '../components/shared'
 import { confirmDialog, toast } from '../store/ui'
 import { useAuth } from '../store/auth'
 import { can } from '../lib/permissions'
+import { friendlyName } from '../lib/friendlyName'
 
 const full = (r: ControlledRow) => { const p = ackPct(r); const n = ackPendingCount(r); return !r.require_ack && p == null ? true : (n != null ? n === 0 : (p ?? 0) >= 100) }
 const overdue = (d?: string | null) => !!d && d.slice(0, 10) < todayStr()
@@ -27,7 +28,7 @@ export default function ControlledDocs() {
   useEffect(load, [])
   const shown = useMemo(() => {
     const k = q.trim().toLowerCase()
-    return (rows || []).filter((r) => (!onlyShort || !full(r)) && (!k || `${r.code || ''} ${r.title} ${r.space?.name || ''} ${r.owner?.name || ''}`.toLowerCase().includes(k)))
+    return (rows || []).filter((r) => (!onlyShort || !full(r)) && (!k || `${r.code || ''} ${r.title} ${r.space?.name || ''} ${friendlyName(r.owner?.name) || ''}`.toLowerCase().includes(k)))
   }, [rows, onlyShort, q])
   const shortCount = (rows || []).filter((r) => !full(r)).length
   async function exportCsv() {
@@ -40,7 +41,7 @@ export default function ControlledDocs() {
   const toRemind = (rows || []).filter((r) => (ackPendingCount(r) ?? 0) > 0)
   const people = toRemind.reduce((n, r) => n + (ackPendingCount(r) ?? 0), 0)
   async function remindAll() {
-    if (!(await confirmDialog('Nhắc người chưa đọc', `Gửi thông báo nhắc đến những người chưa xác nhận đọc ở ${toRemind.length} tài liệu (khoảng ${people} lượt). Mỗi tài liệu chỉ nhắc được 1 lần mỗi 24 giờ.`, { okText: 'Nhắc tất cả' }))) return
+    if (!(await confirmDialog('Nhắc người chưa đọc', `Gửi thông báo nhắc đến những người chưa đọc ở ${toRemind.length} tài liệu (khoảng ${people} lượt). Mỗi tài liệu chỉ nhắc được 1 lần mỗi 24 giờ.`, { okText: 'Nhắc tất cả' }))) return
     setBusy(true)
     let docs = 0; let persons = 0; let skipped = 0; let failed = 0
     for (const r of toRemind) {
@@ -53,7 +54,7 @@ export default function ControlledDocs() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 adm-ui adm-ceo">
       <PageHead title="Tài liệu kiểm soát" desc="Bản hiện hành của tài liệu bắt buộc, hạn kiểm tra lại và ai đã đọc."
         actions={<>
           {can(role, 'audit') && <button className="btn" disabled={busy || !toRemind.length} title={toRemind.length ? undefined : 'Mọi người đã đọc đủ'} onClick={() => void remindAll()}>{busy ? <Loader2 size={16} className="animate-spin" /> : <BellRing size={16} />}Nhắc tất cả người chưa đọc{toRemind.length ? ` (${people})` : ''}</button>}
@@ -72,8 +73,8 @@ export default function ControlledDocs() {
             <tbody>{shown.map((r) => (
               <tr key={r.id} className="clickable" onClick={() => open(r.id)}>
                 <td className="ls-title-cell">
-                  <a className="ls-title" href={`#/items/${r.id}`} onClick={(e) => e.preventDefault()}>{r.code && <span className="cd-code">{r.code}</span>}{r.title}</a>
-                  <div className="ls-sub">{[r.space?.name, r.owner?.name].filter(Boolean).join(' · ')}</div>
+                  <a className="ls-title" href={`#/items/${r.id}`} title={r.title} onClick={(e) => e.preventDefault()}>{r.code && <span className="cd-code">{r.code}</span>}<span className="ls-title-t">{r.title}</span></a>
+                  <div className="ls-sub">{[r.space?.name, friendlyName(r.owner?.name)].filter(Boolean).join(' · ')}</div>
                 </td>
                 <td className="whitespace-nowrap">{versionNo(r) ? `v${versionNo(r)}` : '—'}</td>
                 <td className="whitespace-nowrap">{dt(r.effective_date, false)}</td>
@@ -85,8 +86,8 @@ export default function ControlledDocs() {
         </div>
         <div className="ls-cards" aria-label="Danh mục tài liệu kiểm soát">{shown.map((r) => (
           <button key={r.id} type="button" className="ls-card" onClick={() => open(r.id)}>
-            <span className="ls-card-title">{r.code && <span className="cd-code">{r.code}</span>}{r.title}</span>
-            <span className="ls-sub">{[versionNo(r) ? `v${versionNo(r)}` : '', r.space?.name, r.owner?.name].filter(Boolean).join(' · ')}</span>
+            <span className="ls-card-title" title={r.title}>{r.code && <span className="cd-code">{r.code}</span>}<span className="ls-title-t">{r.title}</span></span>
+            <span className="ls-sub">{[versionNo(r) ? `v${versionNo(r)}` : '', r.space?.name, friendlyName(r.owner?.name)].filter(Boolean).join(' · ')}</span>
             <span className="ls-card-meta">Hiệu lực {dt(r.effective_date, false)} · <span className={clsx(overdue(r.next_review_date) && 'cd-late')}>kiểm tra lại {dt(r.next_review_date, false)}</span></span>
             <Reach r={r} />
           </button>))}
@@ -98,7 +99,7 @@ export default function ControlledDocs() {
 /** Thanh tỉ lệ đã đọc + số người chưa đọc */
 function Reach({ r }: { r: ControlledRow }) {
   const p = ackPct(r); const n = ackPendingCount(r)
-  if (!r.require_ack && p == null) return <span className="text-muted text-xs">Không bắt buộc xác nhận</span>
+  if (!r.require_ack && p == null) return <span className="cd-none" title="Không bắt buộc xác nhận đã đọc">Không bắt buộc</span>
   const ok = n === 0 || (n == null && (p ?? 0) >= 100)
   return (
     <span className={clsx('cd-reach', ok ? 'ok' : 'short')}>

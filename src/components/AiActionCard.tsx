@@ -75,8 +75,8 @@ export function AiActionCard({ a, onChanged, compact }: { a: AiAction; onChanged
         </>)}
       {(pending || link) && (
         <div className="aa-actions">
-          {pending && row.can_approve && <button className="btn sm aa-btn" disabled={!!busy} onClick={() => act('ok')}><Check size={14} />{busy === 'ok' ? 'Đang làm…' : 'Đồng ý'}</button>}
-          {pending && (row.can_approve || row.requested_by === useAuth.getState().user?.id) && <button className="btn ghost sm aa-btn" disabled={!!busy} onClick={() => act('no')}>Bỏ qua</button>}
+          {pending && row.can_approve && <button className="btn sm aa-btn" disabled={!!busy} onClick={() => act('ok')}><Check size={14} />{busy === 'ok' ? 'Đang làm…' : row.approve_label || 'Đồng ý'}</button>}
+          {pending && (row.can_approve || row.requested_by === useAuth.getState().user?.id) && <button className="btn ghost sm aa-btn" disabled={!!busy} onClick={() => act('no')}>{row.reject_label || 'Bỏ qua'}</button>}
           {link && <button className="btn outline sm aa-btn" onClick={() => nav(link)}><ExternalLink size={13} />{RESULT_LABEL[row.type] || 'Mở'}</button>}
         </div>)}
     </article>)

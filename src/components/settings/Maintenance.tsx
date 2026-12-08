@@ -7,6 +7,7 @@ import { ApiError, post, useGet } from '../../lib/api'
 import { dt } from '../../lib/format'
 import { confirmDialog, toast } from '../../store/ui'
 import { MAINT_TASKS } from './registry'
+import { HelpTip } from './HelpTip'
 
 type Details = Record<string, any>
 interface AuditRes { logs: { action_time: string; user_id: number; details: string }[] }
@@ -41,8 +42,8 @@ function Card({ id, tone, extra, button, busy, disabled, onRun, justRan, childre
   const t = MAINT_TASKS.find((x) => x.id === id)!
   return (
     <section id={`st-${id}`} className={clsx('st-card', tone)}>
-      <h3>{tone === 'danger' && <AlertTriangle size={16} />}{t.title}</h3>
-      <p className="st-card-desc">{t.desc}</p>
+      <h3>{tone === 'danger' && <AlertTriangle size={16} />}{t.title}<HelpTip label={t.title}><span className="st-pop-t">{t.desc}</span></HelpTip></h3>
+      <p className="st-card-desc">{t.short}</p>
       {extra}
       <LastRun id={id} justRan={justRan} />
       <div className="st-card-foot"><button type="button" className={clsx('btn sm', tone === 'danger' && 'danger')} disabled={disabled} onClick={onRun}><Play size={13} />{busy ? 'Đang chạy...' : button}</button></div>

@@ -28,17 +28,20 @@ export const fromLocalInput = (v: string) => new Date(v).toISOString()
 export const bytes = (n: number) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB')
 
 export const ROLE_LABEL: Record<string, string> = {
-  reader: 'Người đọc', contributor: 'Người đóng góp', moderator: 'Kiểm duyệt viên', admin: 'Quản trị', sponsor: 'Người bảo trợ', ceo: 'Giám đốc',
+  user: 'Người dùng', reader: 'Người dùng', contributor: 'Người dùng', moderator: 'Quản trị viên', admin: 'Quản trị viên', sponsor: 'Người bảo trợ (vai cũ)', ceo: 'Giám đốc',
 }
+/** Ba vai chọn được khi tạo/sửa tài khoản (từ 20/11/2026). */
+export const ROLE_PICK: Record<string, string> = { user: 'Người dùng', admin: 'Quản trị viên', ceo: 'Giám đốc' }
 export const ROLE_HINT: Record<string, string> = {
-  reader: 'Đọc, tìm kiếm, hỏi AI, đề xuất tài liệu của mình.',
-  contributor: 'Thêm tạo và sửa tài liệu của mình, xử lý sự cố.',
-  moderator: 'Thêm duyệt tài liệu, quản lý thẻ và mẫu, xem báo cáo.',
-  admin: 'Toàn quyền: người dùng, lĩnh vực, cấu hình, xuất dữ liệu.',
+  user: 'Đọc, tìm kiếm và hỏi trợ lý. Có thể được bật thêm: đăng tài liệu, đóng góp ý kiến.',
+  reader: 'Đọc, tìm kiếm và hỏi trợ lý.',
+  contributor: 'Đọc, hỏi và đăng tài liệu.',
+  moderator: 'Quản trị viên.',
+  admin: 'Quản lý tài liệu, duyệt bài, người dùng và cài đặt.',
   sponsor: 'Chỉ xem báo cáo.',
   ceo: 'Xem mọi tài liệu kể cả Hạn chế, báo cáo, nhật ký và màn hình Điều hành, hỏi AI, giao chỉ đạo. Không sửa, không duyệt, không quản trị.',
 }
-export const TYPE_LABEL: Record<string, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Câu lệnh AI', runbook: 'Hướng dẫn xử lý', sop: 'Quy trình' }
+export const TYPE_LABEL: Record<string, string> = { document: 'Tài liệu', article: 'Bài viết', prompt: 'Mẫu câu hỏi', runbook: 'Hướng dẫn xử lý', sop: 'Quy trình' }
 export const STATUS_LABEL: Record<string, string> = { draft: 'Nháp', pending: 'Chờ duyệt', approved: 'Đã duyệt', overdue: 'Quá hạn', archived: 'Lưu trữ' }
 export const STATUS_TONE: Record<string, 'gray' | 'warn' | 'ok' | 'bad' | 'soft'> = { draft: 'gray', pending: 'warn', approved: 'ok', overdue: 'bad', archived: 'gray' }
 export const FRESH_LABEL: Record<string, string> = { fresh: 'Còn hạn', due_soon: 'Sắp đến hạn', overdue: 'Quá hạn' }
@@ -46,7 +49,7 @@ export const FRESH_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { fresh: 'ok', 
 export const RISK_LABEL: Record<string, string> = { R1: 'Không cần duyệt', R2: '1 người duyệt', R3: '2 người duyệt' }
 export const RISK_TONE: Record<string, 'ok' | 'warn' | 'bad'> = { R1: 'ok', R2: 'warn', R3: 'bad' }
 export const SENS_LABEL: Record<string, string> = { internal: 'Nội bộ', restricted: 'Hạn chế' }
-export const SEVERITY_LABEL: Record<string, string> = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', critical: 'Nghiêm trọng' }
+export const SEVERITY_LABEL: Record<string, string> = { low: 'Nhẹ', medium: 'Trung bình', high: 'Nặng', critical: 'Rất nặng' }
 export const WORK_TYPE: Record<string, string> = {
   analysis: 'Phân tích', development: 'Phát triển', testing: 'Kiểm thử', deployment_operations: 'Triển khai & vận hành',
   content_moderation: 'Kiểm duyệt nội dung', content_import: 'Nhập nội dung', training: 'Đào tạo', meeting: 'Họp', project_management: 'Quản lý dự án',
@@ -60,11 +63,13 @@ export const NOTICE_TYPE: Record<string, string> = {
   review_due: 'Đến hạn kiểm tra lại', review_overdue: 'Quá hạn kiểm tra lại', review_escalation: 'Nhiều bài quá hạn',
   conflict_detected: 'Có thể mâu thuẫn', text_review: 'Kiểm tra chữ trong tệp', official_source: 'Bản chính thức', account_pending: 'Tài khoản chờ duyệt',
   exec_incident_critical: 'Sự cố nghiêm trọng', exec_ai_budget: 'Chi phí AI', ai_provider_paused: 'AI tạm dừng', exec_review_overdue: 'Bài duyệt quá hạn', exec_incident_unclaimed: 'Sự cố chưa ai nhận', exec_read_errors: 'Tệp đọc lỗi', exec_weekly_digest: 'Bản tin tuần',
+  admin_ai_budget: 'Chi phí AI', admin_ai_errors: 'Lỗi AI tăng', admin_queue_stuck: 'Tệp đọc kẹt', admin_keys: 'Khóa tích hợp', access_review_open: 'Đợt rà soát quyền mới', access_review_overdue: 'Rà soát quyền quá hạn', stale_doc_ask: 'Còn cần tài liệu này không?', stale_doc_archived: 'Tài liệu đã lưu trữ', stale_doc_suggest: 'Đề xuất lưu trữ tài liệu',
+  login_suspicious: 'Đăng nhập sai nhiều lần', login_anomaly_new_ip: 'Đăng nhập từ địa chỉ lạ', login_anomaly_off_hours: 'Đăng nhập ngoài giờ', login_anomaly_many_accounts: 'Nhiều tài khoản bị dò', admin_integration: 'Tích hợp có vấn đề', backup_failed: 'Sao lưu bị lỗi', backup_stale: 'Lâu chưa sao lưu được',
   ai_action_pending: 'Trợ lý AI đề xuất việc', research_done: 'Báo cáo nghiên cứu sâu đã xong',
   directive_assigned: 'Chỉ đạo mới', directive_done: 'Chỉ đạo đã xong', exec_directive_overdue: 'Chỉ đạo quá hạn',
-  knowledge_access_request: 'Yêu cầu xin cấp', knowledge_access_approved: 'Đã được cấp', knowledge_access_rejected: 'Yêu cầu xin cấp chưa duyệt', exec_advisor_proposals: 'Cố vấn có đề xuất',
+  knowledge_access_request: 'Yêu cầu xin cấp', item_access_request: 'Xin xem tài liệu Hạn chế', item_access_approved: 'Được xem tài liệu', item_access_rejected: 'Xin xem tài liệu chưa được', answer_conflict: 'Hai tài liệu mâu thuẫn', knowledge_access_approved: 'Đã được cấp', knowledge_access_rejected: 'Yêu cầu xin cấp chưa duyệt', exec_advisor_proposals: 'Cố vấn có đề xuất',
   capture_assigned: 'Mời chia sẻ kinh nghiệm', capture_answered: 'Đã trả lời phỏng vấn', capture_drafted: 'Tài liệu từ phỏng vấn',
-  knowledge_gap_daily: 'Câu hỏi chưa có đáp án', knowledge_gap_hot: 'Câu hỏi bị hỏi lặp', knowledge_question_assigned: 'Có người hỏi bạn', knowledge_question_answered: 'Câu hỏi đã có trả lời', knowledge_question_closed: 'Câu hỏi đã đóng', item_ack_required: 'Cần xác nhận đã đọc', incident_followup: 'Việc sau sự cố', onboarding_assigned: 'Lộ trình người mới', onboarding_completed: 'Đã học xong lộ trình',
+  exec_admin_request: 'Giám đốc nhờ xử lý', knowledge_gap_daily: 'Câu hỏi chưa có đáp án', knowledge_gap_hot: 'Câu hỏi bị hỏi lặp', knowledge_gap_assigned: 'Giao bạn trả lời', knowledge_gap_answered: 'Câu hỏi đã có trả lời', knowledge_gap_available: 'Đã có hướng dẫn', knowledge_gap_answer_done: 'Việc trả lời đã xong', knowledge_question_assigned: 'Có người hỏi bạn', knowledge_question_answered: 'Câu hỏi đã có trả lời', knowledge_question_closed: 'Câu hỏi đã đóng', item_ack_required: 'Có bản mới cần đọc', incident_followup: 'Việc sau sự cố', onboarding_assigned: 'Lộ trình người mới', onboarding_completed: 'Đã học xong lộ trình', agent_knowledge: 'Agent nhắc',
 }
 /** Tên tệp do máy sinh (ảnh lưu từ Zalo, Messenger: toàn số và mã) hiện thành "Ảnh đính kèm.jpg"; tên gốc để ở tooltip */
 export const niceFileName = (name: string) => {
@@ -108,8 +113,10 @@ const NOTICE_EN: [RegExp, (m: RegExpExecArray) => string][] = [
   [/^Item #(\d+) "(.*)" was (marked as an OFFICIAL source|removed from the official sources)(?:: (.*))?$/s,
     (m) => `Bài #${m[1]} “${m[2]}” ${m[3].startsWith('marked') ? 'được xác nhận là bản chính thức' : 'không còn là bản chính thức'}${m[4] ? `: ${m[4]}` : ''}`],
 ]
+/** Liên kết đính kèm cuối thông báo dạng ⟦/đường-dẫn⟧: bỏ khỏi chữ hiển thị, dùng để mở đúng trang */
+export const noticeLink = (content: string) => /⟦(\/[^⟧]*)⟧\s*$/.exec(content)?.[1] ?? null
 export const noticeText = (content: string, plain = false) => {
-  let t = content.replace(/^(?:U|User\s*)#?\d+(?=\s+hỏi bạn)/, 'Một đồng nghiệp') // mã người gửi thô ("U4 hỏi bạn")
+  let t = content.replace(/\s*⟦[^⟧]*⟧\s*$/, '').replace(/^(?:U|User\s*)#?\d+(?=\s+hỏi bạn)/, 'Một đồng nghiệp') // mã người gửi thô ("U4 hỏi bạn")
   for (const [re, f] of NOTICE_EN) { const m = re.exec(content); if (m) { t = f(m); break } }
   // Người đọc không cần mã bài (#12) và mức rủi ro (R2)
   // Chữ khó trong lý do trả bài ("Mức rủi ro", "Cấp kiến thức") đổi sang lời thường, kể cả thông báo cũ.
@@ -155,3 +162,10 @@ export const greetName = (name: string | undefined | null): string => {
   if (!n || (!/\s/.test(n) && /[-_.@0-9]/.test(n))) return ''
   return n.split(/\s+/).slice(-1)[0]
 }
+
+/** Xem trước chữ trích từ tệp: <br> thành xuống dòng, bỏ thẻ HTML thô (không render HTML), dòng bảng thành "ô · ô". */
+export const cleanPreview = (md: string): string => md
+  .split(/\r?\n/)
+  .filter((l) => !/^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(l))
+  .map((l) => (/^\s*\|.*\|\s*$/.test(l) ? l.trim().slice(1, -1).split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|')).filter(Boolean).join(' · ') : l))
+  .join('\n').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]{1,200}>/g, '').replace(/\n{3,}/g, '\n\n').trim()

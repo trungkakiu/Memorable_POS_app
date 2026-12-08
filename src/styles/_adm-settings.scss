@@ -1,0 +1,124 @@
+// Trang Cài đặt (quản trị): khối có thanh tiêu đề, mỗi dòng hai cột cố định (nhãn + mô tả ngắn | cột điều khiển rộng cố định).
+// Nạp SAU _adm-admin-pages.scss để ghi đè phần Cài đặt ở đó. Chỉ có hiệu lực dưới .adm-pg. Xem docs/QUY-CHUAN-GIAO-DIEN-QUAN-TRI.md.
+@use "tokens" as *;
+
+$s-line: var(--bd-ced3dc); $s-row: var(--bd-e1e4ea); $s-head: var(--bg-f7f8fa); $s-muted: var(--muted); $s-ink: var(--ink);
+$s-ac: var(--ac, #2e6b3f); $s-ctl: 248px; $s-reset: 28px;
+
+.adm-pg {
+  // ---- Khối: thanh tiêu đề nằm TRONG khối, không còn tiêu đề trôi trên nền xám
+  .st-group { gap: 0; min-width: 0; background: var(--card); border: 1px solid $s-line; border-radius: 6px;
+    > h3 { display: flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 4px 12px; background: $s-head; border-bottom: 1px solid $s-line; border-radius: 5px 5px 0 0; font-size: 13px; line-height: 18px; font-weight: 600; color: $s-ink; }
+    > :not(h3):not(.st-rows):not(.st-info) { margin: 12px 12px 0; }
+    > :last-child:not(h3):not(.st-rows):not(.st-info) { margin-bottom: 12px; }
+  }
+  .st-rows { border: 0; border-radius: 0 0 5px 5px; background: none; overflow: visible; }
+  .st-info { border: 0; border-radius: 0 0 5px 5px; background: none; }
+  .st-group-sub { font-size: 12px; line-height: 16px; color: $s-muted; }
+
+  // ---- Dòng: 2 cột cố định
+  .st-row { grid-template-columns: minmax(0, 1fr) $s-ctl; gap: 12px; align-items: center; min-height: 48px; padding: 12px; }
+  .st-row-text { position: relative; }
+  .st-row-title { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font-size: 13px; line-height: 18px; font-weight: 500; }
+  .st-row-help { margin: 0; font-size: 12px; line-height: 16px; color: $s-muted; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .st-row-help.clamp { -webkit-line-clamp: 1; }
+  .st-changed { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; line-height: 14px; font-weight: 400; color: $s-muted;
+    i { width: 6px; height: 6px; border-radius: 50%; background: $s-ac; } }
+
+  // ---- (?) và bong bóng giải thích
+  .st-tip { position: relative; display: inline-flex; }
+  .st-more { width: 20px; height: 20px; }
+  .st-pop { position: absolute; z-index: 40; left: -6px; top: calc(100% + 4px); display: flex; flex-direction: column; gap: 6px; width: 300px; max-width: calc(100vw - 48px); padding: 8px 12px; background: var(--card); border: 1px solid $s-line; border-radius: 6px; box-shadow: 0 4px 12px rgba(28, 32, 48, .14); font-size: 12px; line-height: 16px; font-weight: 400; color: $s-ink; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .st-pop-m { color: $s-muted; }
+  .st-pop .st-key { font-size: 11px; color: $s-muted; background: none; padding: 0; }
+
+  // ---- Cột điều khiển: rộng cố định, ô nhập/công tắc/chọn + nút khôi phục thẳng hàng toàn trang
+  .st-row-ctl { display: grid; grid-template-columns: minmax(0, 1fr) $s-reset; align-items: center; gap: 4px; width: $s-ctl; justify-content: stretch; }
+  .st-ctl-main { display: flex; align-items: center; justify-content: flex-end; min-width: 0; }
+  .st-reset, .st-reset-gap { width: $s-reset; min-width: $s-reset; height: 28px; padding: 0; }
+  .st-ctl-main .input, .st-ctl-main .select { height: 28px; min-height: 28px; padding: 0 8px; font-size: 13px; line-height: 18px; border-radius: 4px; }
+  .st-ctl-main .select { padding-right: 28px; text-overflow: ellipsis; }
+  .st-ctl-main .btn { height: 28px; min-height: 28px; white-space: nowrap; }
+  .st-select, .st-text { width: 100%; }
+  .st-list { width: 100%; font-size: 12px; height: auto; min-height: 0; padding: 6px 8px; }
+  .st-number { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0;
+    .input { width: 88px; flex: none; text-align: right; } }
+  .st-unit { flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 14px; color: $s-muted; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .st-toggle { display: flex; justify-content: flex-end; width: 100%; }
+  // Ô giờ do hệ thống ghi: cùng kiểu ô nhập, không viền nét đứt
+  .st-time { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; flex-wrap: nowrap; justify-content: flex-end; }
+  .st-time-v { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; height: 28px; box-sizing: border-box; padding: 0 8px; line-height: 1.2; border: 1px solid $s-line; border-radius: 4px; background: $s-head; font-size: 13px; font-weight: 400; color: $s-ink; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; &.empty { color: $s-muted; } }
+
+  // ---- Thanh trạng thái AI: một dòng
+  .st-status { flex-wrap: nowrap; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; font-size: 12px; }
+  .st-status-main { flex: 1 1 auto; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; svg { margin-top: 0; width: 16px; height: 16px; } }
+  .st-status-missing { font-size: 12px; font-weight: 400; color: $s-muted; }
+  .st-meter { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding-left: 0; }
+  .st-meter-text { font-size: 12px; white-space: nowrap; }
+  .st-meter-bar { width: 120px; margin-top: 0; }
+
+  // ---- Thẻ bảo trì: tiêu đề thành thanh tiêu đề trong thẻ
+  .st-card { gap: 0; padding: 0; background: var(--card); border-color: $s-line; border-radius: 6px;
+    > h3 { display: flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 4px 12px; background: $s-head; border-bottom: 1px solid $s-line; border-radius: 5px 5px 0 0; font-size: 13px; line-height: 18px; font-weight: 600; }
+    > :not(h3) { margin: 8px 12px 0; }
+    > :last-child { margin-bottom: 12px; }
+    > .st-card-foot { margin-top: auto; padding-top: 8px; } }
+  .st-card-desc { color: $s-muted; }
+  .st-hit-help { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+
+  // Trợ lý AI: ô chọn trong dòng dùng cùng nhịp
+  .aip-route { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); }
+  .aip-order { grid-template-columns: minmax(0, 1fr) $s-ctl; }
+  .aip-cards { margin: 12px; }
+}
+
+@media (max-width: 640px) {
+  .adm-pg {
+    .st-row { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; }
+    .st-row.bool { grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+      .st-row-ctl { display: flex; width: auto; }
+      .st-reset-gap { display: none; } }
+    // Cột điều khiển xuống dưới nhãn, ô nhập đủ rộng, vùng bấm >= 44px
+    .st-row-ctl { width: 100%; grid-template-columns: minmax(0, 1fr) 44px; }
+    .st-ctl-main .input, .st-ctl-main .select, .st-time-v { height: 44px; min-height: 44px; font-size: 14px; }
+    .st-ctl-main .btn { height: 44px; min-height: 44px; }
+    .st-reset, .st-reset-gap { width: 44px; min-width: 44px; height: 44px; }
+    .st-number .input { width: 50%; max-width: 160px; }
+    .st-ctl-main { justify-content: stretch; }
+    .st-number { justify-content: flex-start; }
+    .st-row.bool .st-ctl-main { justify-content: flex-end; }
+    .st-tip { position: static; }
+    .st-pop { left: 0; right: 0; top: 24px; width: auto; max-width: none; }
+    .st-more { width: 28px; height: 28px; position: relative; &::after { content: ''; position: absolute; inset: -8px; } }
+    .st-row-help { -webkit-line-clamp: 3; }
+    .st-status { flex-wrap: wrap; }
+    .st-meter { flex: 1 1 100%; flex-wrap: wrap; }
+    .st-meter-bar { flex: 1 1 80px; }
+    .aip-route, .aip-order { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+// Danh mục thành danh sách chọn ở màn hình hẹp (ghi đè grid 220px cố định của _adm-admin-pages.scss)
+@media (max-width: 860px) {
+  .adm-pg {
+    .st-layout { grid-template-columns: minmax(0, 1fr); }
+    .st-nav { position: static; }
+    .st-nav-list { display: none; }
+    .st-nav-select { display: flex; }
+    .st-nav-select .select, .st-nav-search .search-box { min-height: 44px; }
+    .st-body { max-width: none; }
+    .st-cards { grid-template-columns: minmax(0, 1fr); }
+  }
+}
+
+// Đầu mục: tiêu đề mục là một thanh tiêu đề gắn liền nội dung (mô tả nằm trong (?)), cùng cỡ 13/600 và cao 32px như mọi thanh khác
+.adm-pg {
+  .st-head { background: $s-head; border: 1px solid $s-line; border-radius: 6px; min-height: 32px; padding: 4px 12px; display: flex; align-items: center;
+    h2 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; line-height: 18px; font-weight: 600; color: $s-ink;
+      svg { width: 16px; height: 16px; }
+      .st-tip svg { width: 14px; height: 14px; } } }
+  .st-body { gap: 12px; }
+}
+
+/* Điện thoại: danh mục đã nằm trong ô chọn phía trên, không lặp lại thêm một thẻ tiêu đề cùng tên */
+@media (max-width: 860px) { .adm-pg .st-body .st-head { display: none; } }

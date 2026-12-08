@@ -11,10 +11,11 @@ export const procedureIds = (list?: ProcedureCardInfo[]) => new Set((list || [])
 
 export function ProcedureCard({ p }: { p: ProcedureCardInfo }) {
   const nav = useNavigate()
-  const meta = [`${p.steps_count} bước`, p.roles.length ? `vai ${p.roles.join(', ')}` : ''].filter(Boolean).join(' · ')
+  // chỉ tên quy trình + số bước: không hiện mã kỹ thuật (SOP-KT-01) và không hiện tên vai hệ thống (Kiểm duyệt viên, Nông dân / Công nhân)
+  const meta = `${p.steps_count} bước`
   return (
     <div className="proc-card" role="group" aria-label={`Quy trình ${p.title}`}>
-      <div className="proc-head"><ListChecks size={16} aria-hidden /><span className="proc-t">{p.code && <b>{p.code}</b>}{p.code ? ' · ' : ''}{p.title}</span></div>
+      <div className="proc-head"><ListChecks size={16} aria-hidden /><span className="proc-t">{p.title}</span></div>
       <div className="proc-meta">{meta}</div>
       {p.match_step && <div className="proc-rel">Liên quan: Bước {p.match_step.no} · {p.match_step.title}</div>}
       <div className="proc-act">

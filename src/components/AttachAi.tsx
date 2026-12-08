@@ -80,10 +80,10 @@ export function AnalyzeModal({ att, onClose, initialQuestion }: { att: Pick<Atta
             <div key={i} className="flex flex-col gap-2">
               <div className="self-end bg-brand-600 text-white rounded-lg px-3 py-2 text-sm max-w-[85%]">{t.q}</div>
               {t.err ? <div className="rounded-lg bg-red-50 border border-red-200 text-red-800 px-3 py-2 text-sm flex gap-2"><AlertTriangle size={15} className="shrink-0 mt-0.5" />{t.err}</div>
-                : t.a && <div className="rounded-lg border border-line bg-white px-4 py-3"><Md>{t.a.answer}</Md>
+                : t.a && <div className="rounded-lg border border-line bg-card px-4 py-3"><Md>{t.a.answer}</Md>
                   <div className="text-[11px] text-muted mt-2 pt-2 border-t border-line-soft">{t.a.note} · {t.a.model} · ${t.a.cost_usd}</div></div>}
             </div>))}
-          {busy && <div className="flex items-center gap-2 text-sm text-muted"><Loader2 size={16} className="animate-spin text-brand-500" />AI đang xem tệp…</div>}
+          {busy && <div className="flex items-center gap-2 text-sm text-muted"><Loader2 size={16} className="animate-spin text-brand-fg" />AI đang xem tệp…</div>}
         </div>
         <form className="flex gap-2 items-end" onSubmit={(e) => { e.preventDefault(); void run(q) }}>
           <Field label="Câu hỏi về tệp (bỏ trống = mô tả và tóm tắt)" className="flex-1"><input className="input" maxLength={500} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ví dụ: Tổng số sự cố tháng 9 là bao nhiêu?" /></Field>

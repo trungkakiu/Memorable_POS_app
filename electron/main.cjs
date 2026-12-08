@@ -12,7 +12,7 @@ try {
   if (typeof tls.setDefaultCACertificates === 'function') tls.setDefaultCACertificates([...tls.getCACertificates('default'), ...tls.getCACertificates('system')])
 } catch { /* giữ danh sách CA mặc định */ }
 
-const { loadConfig } = require('./appConfig.cjs')
+const { loadConfig, isQuestionPath } = require('./appConfig.cjs')
 
 const isDev = process.env.ELECTRON_DEV === '1'
 // Mọi giá trị cấu hình (địa chỉ máy chủ, thời gian chờ, giới hạn tệp) lấy từ .env: xem electron/appConfig.cjs
@@ -59,13 +59,13 @@ function buildUrl(p, query) {
 }
 async function doFetch(url, init, timeout = CONFIG.timeoutMs) {
   const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), timeout)
+  const t = timeout > 0 ? setTimeout(() => ctrl.abort(), timeout) : null // 0 = không giới hạn (câu hỏi AI)
   try {
     return await fetch(url, { ...init, signal: ctrl.signal })
   } catch (e) {
     const code = e.cause && e.cause.code
     throw new Error(e.name === 'AbortError' ? 'Máy chủ không phản hồi (hết thời gian chờ)' : `Không kết nối được máy chủ${code ? ' (' + code + ')' : ''}: ${baseUrl()}`)
-  } finally { clearTimeout(t) }
+  } finally { if (t) clearTimeout(t) }
 }
 const authHeaders = (token) => (token ? { Authorization: `Bearer ${token}` } : {})
 
@@ -73,7 +73,7 @@ async function httpRequest({ method = 'GET', path: p, query, body, token }) {
   const headers = { Accept: 'application/json', ...authHeaders(token) }
   let payload
   if (body !== undefined && body !== null) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body) }
-  const res = await doFetch(buildUrl(p, query), { method, headers, body: payload })
+  const res = await doFetch(buildUrl(p, query), { method, headers, body: payload }, isQuestionPath(p) ? CONFIG.askTimeoutMs : CONFIG.timeoutMs)
   const text = await res.text()
   let json = null
   try { json = JSON.parse(text) } catch { /* không phải JSON */ }

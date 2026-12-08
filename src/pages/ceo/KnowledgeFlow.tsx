@@ -247,19 +247,19 @@ export default function KnowledgeFlowPage() {
     })
   }
   return (
-    <div className="hm ov ceo fl">
+    <div className="hm ov ceo fl adm-ui adm-ceo">
       <CeoHead title="Luồng tri thức" question="Ai góp, ai dùng, chỗ nào thiếu. Chỉ hiện chủ đề, không hiện nội dung câu hỏi." days={days} onDays={setDays} at={flow?.generated_at} loading={loading} onRefresh={() => reload()} />
       <BriefError error={error} />
-      {!flow && loading ? <div className="ov-body" aria-hidden><ChartSkeleton height={120} /><div className="fl-hot"><ChartSkeleton height={340} /><ChartSkeleton height={340} /></div></div> : flow && (
+      {!flow && loading ? <div className="ov-body" aria-hidden><ChartSkeleton height={120} /><div className="fl-hot adm-pair-start"><ChartSkeleton height={340} /><ChartSkeleton height={340} /></div></div> : flow && (
         <div className={clsx('ov-body', loading && 'stale')} aria-busy={loading}>
           {flow.totals ? <Flow t={flow.totals} pending={flow.requests?.pending ?? null} days={flow.days ?? days} /> : <None><NoData /></None>}
           {flow.questions && <Questions q={flow.questions} />}
-          <div className="fl-hot">
+          <div className="fl-hot adm-pair-start">
             <SupplyDemand rows={flow.by_space} onAssign={assignSpace} />
             <Stuck rows={flow.stuck} onTopic={assignTopic} onPerson={assignStuck} />
           </div>
           <Advisor limit={2} />
-          <div className="ceo-2col">
+          <div className="ceo-2col adm-pair-start">
             <Contributors rows={flow.contributors} />
             <Learners rows={flow.learners} />
           </div>

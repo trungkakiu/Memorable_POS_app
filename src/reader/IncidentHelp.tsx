@@ -8,6 +8,7 @@ import { toast } from '../store/ui'
 import { KnownIncident } from '../components/KnownIncident'
 import { Modal, Pill } from '../components/ui'
 import { dt } from '../lib/format'
+import { friendlyName } from '../lib/friendlyName'
 
 // Mức độ nói bằng lời thường để người đọc chọn dễ
 const IMPACT: { v: Severity; t: string; d: string }[] = [
@@ -115,7 +116,7 @@ function ReportTab({ onReported }: { onReported: () => void }) {
       <button className="ih-back" onClick={() => setStep('write')}><ArrowLeft size={18} />Sửa mô tả</button>
       <div className="ih-said">{text.trim()}</div>
       {known && <KnownIncident data={known} variant="reader" />}
-      {looking && !sugg && <div className="rd-card ih-empty"><Loader2 size={28} className="animate-spin text-brand-500" />Đang tìm cách xử lý…</div>}
+      {looking && !sugg && <div className="rd-card ih-empty"><Loader2 size={28} className="animate-spin text-brand-fg" />Đang tìm cách xử lý…</div>}
       {sugg && sugg.length > 0 && <h2 className="ih-h">Bạn có thể thử các cách sau</h2>}
       {sugg?.map((s) => <Suggestion key={s.id} s={s} busy={busy === s.id} onFollow={() => void follow(s)} />)}
       <div className="rd-card ih-form">
@@ -142,7 +143,7 @@ function MineTab() {
     try { await patch(`/incidents/${r.id}`, { status: 'resolved', conclusion: 'Người báo xác nhận lỗi đã hết.' }); toast.ok('Đã đóng sự cố'); await load() } catch (e) { toast.error(e instanceof ApiError ? e.full : e) } finally { setBusy(null) }
   }
   if (err) return <div className="rd-callout warn"><AlertTriangle size={20} />{err}</div>
-  if (!rows) return <div className="rd-card ih-empty"><Loader2 size={30} className="animate-spin text-brand-500" />Đang tải…</div>
+  if (!rows) return <div className="rd-card ih-empty"><Loader2 size={30} className="animate-spin text-brand-fg" />Đang tải…</div>
   if (rows.length === 0) return <div className="rd-card ih-empty"><CheckCircle2 size={38} className="text-emerald-400" /><b>Bạn chưa báo sự cố nào</b><span>Khi gặp lỗi, mô tả ở thẻ “Báo sự cố” để được gợi ý cách xử lý.</span></div>
   return (
     <div className="flex flex-col gap-3">{rows.map((r) => (
@@ -153,7 +154,7 @@ function MineTab() {
           <div className="ih-meta">
             <span><Clock size={14} />{ago(r.detected_at)}</span>
             {r.system && <span>{r.system}</span>}
-            {r.assignee && <span><UserRound size={14} />{r.assignee.name} đang phụ trách</span>}
+            {r.assignee && <span><UserRound size={14} />{friendlyName(r.assignee.name)} đang phụ trách</span>}
           </div>
           {r.status === 'resolved' && r.conclusion && <div className="ih-concl"><CheckCircle2 size={16} />{r.conclusion}</div>}
           {r.status === 'declined' && <div className="ih-concl"><AlertTriangle size={16} />Bộ phận kỹ thuật không xử lý sự cố này{r.conclusion ? `. Lý do: ${r.conclusion}` : '.'}</div>}
@@ -203,7 +204,7 @@ function MineDetail({ id, busy, onClose, onFixed }: { id: number; busy: boolean;
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
             <span className="inline-flex items-center gap-1"><Clock size={14} />{ago(d.detected_at)}</span>
             {d.system && <span>{d.system}</span>}
-            <span className="inline-flex items-center gap-1"><UserRound size={14} />{d.assignee ? `${d.assignee.name} đang phụ trách` : 'Chưa ai nhận'}</span>
+            <span className="inline-flex items-center gap-1"><UserRound size={14} />{d.assignee ? `${friendlyName(d.assignee.name)} đang phụ trách` : 'Chưa ai nhận'}</span>
           </div>
           {d.description && <p className="m-0 whitespace-pre-line">{d.description}</p>}
           {d.status === 'resolved' && d.conclusion && <div className="rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 px-3 py-2 text-sm flex items-start gap-2"><CheckCircle2 size={16} className="mt-0.5 shrink-0" />{d.conclusion}</div>}

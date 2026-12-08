@@ -20,9 +20,18 @@ export function AnswerFeedback({ m }: { m: Msg }) {
   const [busy, setBusy] = useState(false)
   const [off, setOff] = useState(unsupported)
 
+  const web = m.ans?.web
+  if (web) {
+    const wf = web.feedback
+    return (
+      <span className="fb-bar">
+        <button className="ans-btn tiny" aria-pressed={wf === 'up'} disabled={!!wf} onClick={() => void useChat.getState().rateWeb(m.id, true)} title="Hữu ích" aria-label="Hữu ích"><ThumbsUp size={16} /></button>
+        <button className="ans-btn tiny" aria-pressed={wf === 'down'} disabled={!!wf} onClick={() => void useChat.getState().rateWeb(m.id, false)} title="Chưa đúng" aria-label="Chưa đúng"><ThumbsDown size={16} /></button>
+      </span>)
+  }
   if (off) return null
   if (given) {
-    return <span className="fb-done">{given === 'up' ? 'Cảm ơn bạn.' : 'Đã gửi cho kiểm duyệt viên.'}</span>
+    return <span className="fb-done">{given === 'up' ? 'Cảm ơn anh/chị.' : 'Đã gửi cho kiểm duyệt viên.'}</span>
   }
 
   const send = async (helpful: boolean) => {
@@ -41,7 +50,7 @@ export function AnswerFeedback({ m }: { m: Msg }) {
         <button className="ans-btn tiny" disabled={busy} onClick={() => setForm((v) => !v)} title="Chưa hữu ích" aria-label="Chưa hữu ích" aria-expanded={form}><ThumbsDown size={15} /></button>
       </span>
       {form && (
-        <div className="basis-full text-[12px] rounded-md border border-line bg-white p-2.5 flex flex-col gap-2">
+        <div className="basis-full text-[12px] rounded-md border border-line bg-card p-2.5 flex flex-col gap-2">
           <div className="flex flex-wrap gap-1.5">
             {REASONS.map((r) => (
               <button key={r} type="button" className={'cat-chip !py-0.5 !px-2 !text-[11px]' + (chips.includes(r) ? ' on' : '')} aria-pressed={chips.includes(r)} onClick={() => toggle(r)}>{r}</button>

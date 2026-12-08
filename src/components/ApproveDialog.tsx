@@ -9,10 +9,14 @@ import { changeNoteText } from '../lib/docControl'
 import { Modal, Pill } from './ui'
 import { toast } from '../store/ui'
 import type { SopDiffData } from './sop/SopDiff'
+import type { Contradiction } from '../lib/sopContradictions'
+import { ContradictionList } from './sop/ComplianceBar'
+import AiLabels from './review/AiLabels'
+import ScreeningSlip from './review/ScreeningSlip'
 
 interface PendingInfo {
   versionId: number; to: number; from: number | null; note: string
-  added: number; removed: number; sop?: SopDiffData; compliancePct: number | null; type: string
+  added: number; removed: number; sop?: SopDiffData; compliancePct: number | null; type: string; clashes: Contradiction[]; empty: boolean
 }
 
 const show = (v: unknown) => (v === '' || v == null ? '(trống)' : String(v))
@@ -61,7 +65,7 @@ function useBeingApproved(id: number, tick: number) {
           const d = await get<any>(`/items/${id}/compare`, { from, to: pv.number })
           added = d.added || 0; removed = d.removed || 0; sop = d.sop
         }
-        if (!off) setInfo({ versionId: pv.id, to: pv.number, from, note: pv.change_note || '', added, removed, sop, compliancePct: it.pending_compliance?.score ?? it.compliance?.score ?? null, type: it.type })
+        if (!off) setInfo({ versionId: pv.id, to: pv.number, from, note: pv.change_note || '', added, removed, sop, compliancePct: it.pending_compliance?.score ?? it.compliance?.score ?? null, type: it.type, clashes: (it.pending_contradictions ?? it.contradictions ?? []) as Contradiction[], empty: it.content_state?.state === 'empty' && it.type !== 'sop' && it.type !== 'runbook' && it.type !== 'prompt' })
       } catch (e) { if (!off) setError(e instanceof ApiError ? e.full : (e as Error).message) }
     })()
     return () => { off = true }
@@ -92,12 +96,14 @@ export function ApproveDialog({ id, title, onClose, onDone }: { id: number; titl
   const low = info && info.type === 'sop' && info.compliancePct != null && info.compliancePct < 100
   return (
     <Modal title={`Duyệt “${title}”?`} size="md" onClose={onClose}
-      footer={<><button className="btn outline" onClick={onClose}>Hủy</button><button className="btn" disabled={busy || !info} onClick={() => void go()}>{busy && <Loader2 size={15} className="animate-spin" />}{official ? 'Duyệt & đóng dấu chính thống' : info ? `Duyệt phiên bản v${info.to}` : 'Duyệt'}</button></>}>
+      footer={<><button className="btn outline" onClick={onClose}>Hủy</button><button className="btn" disabled={busy || !info || info.empty} onClick={() => void go()}>{busy && <Loader2 size={15} className="animate-spin" />}{official ? 'Duyệt & đóng dấu chính thống' : info ? `Duyệt phiên bản v${info.to}` : 'Duyệt'}</button></>}>
       <div className="flex flex-col gap-3 text-sm leading-relaxed">
         {!info && !error && <div className="ls-empty-line"><Loader2 size={16} className="animate-spin" />Đang tải thay đổi…</div>}
         {error && <div className="text-red-700">{error}</div>}
         {info && <>
           <p className="m-0">Bạn sắp duyệt <b>phiên bản v{info.to}</b>{info.from ? <>, thay cho bản đang dùng <b>v{info.from}</b></> : ' (bản đầu tiên, chưa có bản nào đang dùng)'}. Duyệt xong là xuất bản, không hoàn tác được.</p>
+          <ScreeningSlip id={id} />
+          <AiLabels id={id} />
           {info.note && <p className="m-0"><span className="text-muted">Người sửa ghi: </span>{changeNoteText(info.note)}</p>}
           {info.from && (
             <div className="rounded-lg border border-line p-3">
@@ -107,6 +113,8 @@ export function ApproveDialog({ id, title, onClose, onDone }: { id: number; titl
                   : <div className="flex gap-2 items-center"><Pill sm tone="ok">Thêm {info.added} dòng</Pill><Pill sm tone="bad">Bớt {info.removed} dòng</Pill></div>}
             </div>)}
           {low && <div className="flex gap-2 items-start rounded-lg bg-amber-50 border border-amber-200 text-amber-900 p-3"><AlertTriangle size={16} className="shrink-0 mt-0.5" /><span>Quy trình này mới đạt <b>{info.compliancePct}%</b> độ đạt chuẩn, chưa đủ 100%. Cân nhắc trả lại để bổ sung trước khi duyệt.</span></div>}
+          {info.empty && <div className="flex gap-2 items-start rounded-lg bg-red-50 border border-red-200 text-red-900 p-3"><AlertTriangle size={16} className="shrink-0 mt-0.5" /><span><b>Bài này chưa có nội dung</b> và không có tệp nào đọc được, nên hệ thống sẽ không cho duyệt. Hãy trả lại để người soạn bổ sung.</span></div>}
+          {info.clashes.length > 0 && <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-900 p-3 flex flex-col gap-2"><div className="flex gap-2 items-start"><AlertTriangle size={16} className="shrink-0 mt-0.5" /><span><b>Quy trình ghi lệch số liệu ở {info.clashes.length} chỗ.</b> Vẫn duyệt được, nhưng nên hỏi người soạn con số nào đúng:</span></div><ContradictionList items={info.clashes} /></div>}
           <label className="check"><input type="checkbox" checked={official} onChange={(e) => setOfficial(e.target.checked)} /><span><b>Đóng dấu nguồn chính thống</b><br /><span className="text-muted">AI sẽ ưu tiên bản này. Chỉ chọn khi bạn đã đối chiếu với bản gốc.</span></span></label>
         </>}
       </div>

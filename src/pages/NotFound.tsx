@@ -9,7 +9,7 @@ export default function NotFound() {
   return (
     <div className="min-h-full grid place-items-center p-6" role="alert">
       <div className="card flex flex-col items-center gap-3 text-center max-w-[420px] p-8">
-        <Compass size={40} strokeWidth={1.4} className="text-brand-700" />
+        <Compass size={40} strokeWidth={1.4} className="text-brand-fg-strong" />
         <h1 className="m-0 text-xl font-extrabold">Không tìm thấy trang</h1>
         <p className="m-0 text-muted">Đường dẫn này không có, hoặc đã được dời đi.</p>
         <Link to="/" className="btn">Về trang chủ</Link>

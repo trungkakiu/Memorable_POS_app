@@ -1,14 +1,15 @@
 // Báo hỏng cho khối Sản xuất: nói chuyện gì xảy ra, chọn có phải ngừng việc không, gửi.
 // Gửi xong: báo đã gửi tổ trưởng, nếu có cách tự sửa thì gợi ý làm theo từng bước.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { CheckCircle2, Clock, Loader2, Mic, Send, Square, Wrench } from 'lucide-react'
-import { ApiError, get, post } from '../lib/api'
+import { CheckCircle2, Camera, Clock, Loader2, Mic, Send, Square, Wrench, X } from 'lucide-react'
+import { ApiError, get, post, postFiles, pickLocalFiles, type LocalFile } from '../lib/api'
 import { ago, type IncidentRow, type RunbookSuggestion } from '../lib/incident'
 import { toast } from '../store/ui'
 import { VoiceWave } from '../components/ui/VoiceWave'
 import { useVoice } from './voice'
+import './today.scss'
 
 const PLACES = ['Máy móc', 'Điện', 'Nước', 'Kho', 'Vườn, ruộng', 'Xưởng', 'Khác']
 const STATE: Record<string, { t: string; cls: string }> = { open: { t: 'Đang chờ', cls: 'wait' }, investigating: { t: 'Đang sửa', cls: 'doing' }, resolved: { t: 'Đã xong', cls: 'done' } }
@@ -24,6 +25,10 @@ export default function FieldReport() {
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<{ id: number; sugg: RunbookSuggestion[] } | null>(null)
   const [mine, setMine] = useState<IncidentRow[]>([])
+  const [photo, setPhoto] = useState<LocalFile | null>(null)
+  const photoUrl = useMemo(() => (photo?.bytes ? URL.createObjectURL(new Blob([photo.bytes as BlobPart])) : null), [photo])
+  useEffect(() => () => { if (photoUrl) URL.revokeObjectURL(photoUrl) }, [photoUrl])
+  async function takePhoto() { try { const [f] = await pickLocalFiles('camera'); if (f?.bytes) setPhoto(f) } catch (e) { toast.error(e) } }
   const voice = useVoice((t) => setText((cur) => (cur ? `${cur} ${t}` : t)))
   const loadMine = () => get<{ incidents: IncidentRow[] }>('/incidents', { mine: true, limit: 5 }).then((r) => setMine(r.incidents)).catch(() => undefined)
   useEffect(() => { void loadMine() }, [])
@@ -35,8 +40,9 @@ export default function FieldReport() {
     try {
       const title = (t.split(/[.!?\n]/)[0] || t).trim().slice(0, 120)
       const inc = await post<{ id: number }>('/incidents', { title: title.length >= 3 ? title : t.slice(0, 120), description: t, system: place || 'Chưa rõ', severity: stop ? 'high' : 'medium' })
+      if (photo) { try { await postFiles(`/incidents/${inc.id}/photos`, [photo], {}, 1) } catch { toast.warn('Đã gửi báo hỏng nhưng chưa gửi được ảnh. Bạn nhờ tổ trưởng xem trực tiếp nhé.') } }
       const sugg = await get<RunbookSuggestion[]>('/incidents/suggest-runbooks', { text: `${place} ${t}`.slice(0, 900), limit: 2 }).catch(() => [] as RunbookSuggestion[])
-      setDone({ id: inc.id, sugg }); setText(''); setStop(null); setPlace(''); void loadMine()
+      setDone({ id: inc.id, sugg }); setText(''); setStop(null); setPlace(''); setPhoto(null); void loadMine()
     } catch (e) { toast.error(e instanceof ApiError ? e.full : e) } finally { setBusy(false) }
   }
 
@@ -66,6 +72,8 @@ export default function FieldReport() {
             : <span>{voice.state === 'busy' ? 'Đang chuyển lời nói thành chữ…' : 'Chạm nút rồi nói, hoặc gõ vào ô bên dưới'}</span>}
           {voice.err && <div className="fd-note">{voice.err}</div>}
         </div>
+        <button className="fd-photo-btn" onClick={() => void takePhoto()} disabled={busy}><Camera size={30} />{photo ? 'Chụp lại ảnh' : 'Chụp ảnh'}</button>
+        {photoUrl && <div className="fd-photo-prev"><img src={photoUrl} alt="Ảnh vừa chụp" /><button onClick={() => setPhoto(null)} aria-label="Bỏ ảnh"><X size={26} /></button></div>}
         <textarea className="fd-text" value={text} onChange={(e) => setText(e.target.value)} rows={3} maxLength={2000} placeholder="Ví dụ: Máy bơm số 2 không chạy, có mùi khét." />
       </div>
 

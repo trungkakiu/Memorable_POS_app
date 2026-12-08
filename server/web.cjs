@@ -17,7 +17,8 @@ const HOST = process.env.HOST || '0.0.0.0'
 const DIST = path.resolve(__dirname, '..', 'dist')
 const lib = UPSTREAM.protocol === 'https:' ? https : http
 // Tệp tải lên có thể lớn / chậm: cho phép tối đa thời gian tải lên cấu hình
-const PROXY_TIMEOUT = Math.max(CONFIG.uploadTimeoutMs, CONFIG.downloadTimeoutMs)
+// Câu hỏi AI chờ lâu: MEMORABLE_ASK_TIMEOUT_SEC = 0 (mặc định) thì proxy không cắt theo thời gian
+const PROXY_TIMEOUT = CONFIG.askTimeoutMs === 0 ? 0 : Math.max(CONFIG.uploadTimeoutMs, CONFIG.downloadTimeoutMs, CONFIG.askTimeoutMs)
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',

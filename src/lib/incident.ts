@@ -5,6 +5,8 @@ export type Severity = 'low' | 'medium' | 'high' | 'critical'
 export interface PersonRef { id: number; name: string }
 export interface IncidentRow {
   id: number; title: string; description: string | null; system: string; error_group: string
+  /** Sự cố thử (tiêu đề dạng thử hoặc người báo là tài khoản thử): máy chủ đánh dấu, danh sách ẩn mặc định */
+  is_test?: boolean
   status: IncidentStatus; status_label: string; severity: Severity | null; severity_label: string | null
   detected_at: string; resolved_at: string | null; runbook_id: number | null; conclusion: string | null
   reporter: PersonRef | null; assignee: PersonRef | null; reporter_id: number | null; assignee_id: number | null
@@ -70,11 +72,11 @@ export interface LessonRow {
 }
 
 export const STATUS_TEXT: Record<IncidentStatus, string> = { open: 'Mới báo', investigating: 'Đang xử lý', resolved: 'Đã khắc phục', declined: 'Từ chối' }
-export const STATUS_TONE: Record<IncidentStatus, 'bad' | 'warn' | 'ok' | 'gray'> = { open: 'bad', investigating: 'warn', resolved: 'ok', declined: 'gray' }
+export const STATUS_TONE: Record<IncidentStatus, 'bad' | 'warn' | 'ok' | 'gray'> = { open: 'warn', investigating: 'warn', resolved: 'ok', declined: 'gray' }
 export const SEVERITY_TEXT: Record<Severity, string> = { low: 'Thấp', medium: 'Trung bình', high: 'Cao', critical: 'Nghiêm trọng' }
 export const SEVERITY_LIST: Severity[] = ['critical', 'high', 'medium', 'low']
 // Màu theo mức độ (đậm dần), dùng cho chấm màu và nhãn
-export const SEVERITY_COLOR: Record<Severity, string> = { low: '#12b76a', medium: '#f79009', high: '#f04438', critical: '#b42318' }
+export const SEVERITY_COLOR: Record<Severity, string> = { low: '#12b76a', medium: '#f79009', high: '#d9480f', critical: '#b42318' }
 
 /** "5 phút", "1 giờ 20 phút", "2 ngày 3 giờ" */
 export const fmtMinutes = (m: number | null | undefined) => {

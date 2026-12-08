@@ -13,6 +13,7 @@ import { ErrorBox } from '../../components/shared'
 import { Field, Modal, MoreMenu } from '../../components/ui'
 import { toast } from '../../store/ui'
 import { CAPTURE_STATUS_TEXT, captureChanged, closeCapture, draftCapture, getCapture, saveAnswers, uploadAnswerAudio, type CaptureDetail, type CaptureQuestion } from '../../components/capture/api'
+import { friendlyName } from '../../lib/friendlyName'
 
 export default function CaptureSession() {
   const { id } = useParams()
@@ -54,7 +55,7 @@ export default function CaptureSession() {
   const answered = answering ? s.questions.filter((q) => (draft[q.id] || '').trim()).length : s.answered
   const pct = s.total ? Math.round((answered / s.total) * 100) : 0
   const desc = answering
-    ? `${s.creator?.name || 'Ban lãnh đạo'} mời bạn chia sẻ kinh nghiệm. Trả lời bằng lời của bạn, ngắn cũng được; câu nào chưa rõ thì bỏ qua.`
+    ? `${friendlyName(s.creator?.name) || 'Ban lãnh đạo'} mời bạn chia sẻ kinh nghiệm. Trả lời bằng lời của bạn, ngắn cũng được; câu nào chưa rõ thì bỏ qua.`
     : `Mời ${s.expert?.name || 'người giữ kinh nghiệm'} chia sẻ${s.space ? ` · ${s.space.name}` : ''}`
   const meta = [CAPTURE_STATUS_TEXT[s.status], s.due_date ? `${s.overdue ? 'Quá hạn' : 'Hạn'} ${dt(s.due_date, false)}` : '', s.work_type_label || ''].filter(Boolean).join(' · ')
 

@@ -1,7 +1,7 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { AlertTriangle, BarChart3, Bot, CheckCircle2, Copy, ExternalLink, KeyRound, Loader2, Play, Plug, Plus, ScrollText, ShieldCheck, Webhook, Wrench } from 'lucide-react'
+import { AlertTriangle, BarChart3, Bot, CheckCircle2, Copy, ExternalLink, KeyRound, Loader2, Play, Plug, Plus, ScrollText, ShieldCheck, Users, Webhook, Wrench } from 'lucide-react'
 import { get } from '../lib/api'
 import { can } from '../lib/permissions'
 import { LEVEL_LABEL } from '../lib/knowledgeLevel'
@@ -15,12 +15,14 @@ import {
 } from '../lib/agentsCenter'
 import type { Space } from '../lib/types'
 import { useAuth } from '../store/auth'
-import { toast } from '../store/ui'
+import { confirmDialog, toast } from '../store/ui'
 import { Empty, Field, Modal, PageHeader, Pill } from '../components/ui'
 import { ErrorBox, Loading } from '../components/shared'
 import ToolKitTab from '../components/ToolKit'
+import AgentList from '../components/phongagent/AgentList'
+import PageGoal from '../components/admin/PageGoal'
 
-type Tab = 'he-thong' | 'cong-cu' | 'tich-hop' | 'tro-ly'
+type Tab = 'he-thong' | 'phong-agent' | 'cong-cu' | 'tich-hop' | 'tro-ly'
 
 // ---------------------------------------------------------------- Agent hệ thống
 function SystemCard({ a, readOnly, onChanged }: { a: SystemAgent; readOnly: boolean; onChanged: () => void }) {
@@ -248,19 +250,19 @@ function UsageModal({ c, onClose }: { c: AgentClient; onClose: () => void }) {
     </Modal>)
 }
 
-function ClientCard({ c, spaces, onEdit, onChanged, onKey }: { c: AgentClient; spaces: Space[]; onEdit: () => void; onChanged: () => void; onKey: (k: string) => void }) {
-  const [logs, setLogs] = useState(false)
+function ClientCard({ c, spaces, onEdit, onChanged, onKey, openLogs }: { c: AgentClient; spaces: Space[]; onEdit: () => void; onChanged: () => void; onKey: (k: string) => void; openLogs?: boolean }) {
+  const [logs, setLogs] = useState(!!openLogs) // nút "Điều tra" từ cảnh báo: mở sẵn nhật ký gọi của khóa
   const [usage, setUsage] = useState(false)
   const [busy, setBusy] = useState(false)
   const readNames = (c.space_ids || []).map((id) => spaces.find((s) => s.id === id)?.name).filter(Boolean)
   const writeNames = (c.write_space_ids || []).map((id) => spaces.find((s) => s.id === id)?.name).filter(Boolean)
   async function rotate() {
-    if (!window.confirm('Đổi khóa mới? Khóa cũ vẫn tiếp tục hoạt động song song trong 24 giờ chuyển tiếp (SEC-11) để hệ thống đối tác kịp cập nhật không bị gián đoạn.')) return
+    if (!(await confirmDialog('Đổi khóa mới?', 'Khóa cũ vẫn tiếp tục hoạt động song song trong 24 giờ chuyển tiếp (SEC-11) để hệ thống đối tác kịp cập nhật không bị gián đoạn.', { okText: 'Đổi khóa' }))) return
     setBusy(true)
     try { const r = await rotateClientKey(c.id); onKey(r.access_key); onChanged() } catch (e) { toast.error(agentsError(e)) } finally { setBusy(false) }
   }
   async function revoke() {
-    if (!window.confirm(`Thu hồi "${c.name}"? Khóa dừng hoạt động ngay lập tức, khóa luôn tài khoản dịch vụ và hủy mọi tác vụ xuất/nhập đang chạy (SEC-25).`)) return
+    if (!(await confirmDialog(`Thu hồi "${c.name}"?`, 'Khóa dừng hoạt động ngay lập tức, khóa luôn tài khoản dịch vụ và hủy mọi tác vụ xuất/nhập đang chạy (SEC-25).', { danger: true, okText: 'Thu hồi' }))) return
     setBusy(true)
     try { await revokeClient(c.id); toast.ok('Đã thu hồi khóa và hủy các tác vụ đang chạy'); onChanged() } catch (e) { toast.error(agentsError(e)) } finally { setBusy(false) }
   }
@@ -299,6 +301,7 @@ function ClientCard({ c, spaces, onEdit, onChanged, onKey }: { c: AgentClient; s
 }
 
 function ClientsTab() {
+  const khoaParam = useSearchParams()[0].get('khoa')
   const [list, setList] = useState<AgentClient[] | null>(null)
   const [spaces, setSpaces] = useState<Space[]>([])
   const [jobs, setJobs] = useState<IntegrationJobItem[]>([])
@@ -356,7 +359,7 @@ function ClientsTab() {
       </div>
 
       {!list.length ? <Empty text="Chưa có khóa tích hợp nào được cấp" icon={<Plug size={34} strokeWidth={1.5} />} /> : (
-        <ul className="ac-grid">{list.map((c) => <ClientCard key={c.id} c={c} spaces={spaces} onEdit={() => setForm(c)} onChanged={() => void load()} onKey={setKey} />)}</ul>)}
+        <ul className="ac-grid">{list.map((c) => <ClientCard key={c.id} c={c} spaces={spaces} onEdit={() => setForm(c)} onChanged={() => void load()} onKey={setKey} openLogs={String(c.id) === khoaParam} />)}</ul>)}
 
       {jobs.length > 0 && (
         <section className="ac-card ac-wide">
@@ -407,9 +410,10 @@ export default function AgentsCenter() {
   const role = useAuth((s) => s.user?.role)
   const admin = can(role, 'admin')
   const [sp, setSp] = useSearchParams()
-  const tab = (admin ? (sp.get('tab') as Tab) : 'he-thong') || 'he-thong'
+  const tab = ((admin || sp.get('tab') === 'phong-agent' ? (sp.get('tab') as Tab) : 'he-thong') || 'he-thong')
   const tabs: { id: Tab; label: string; icon: ReactNode }[] = [
     { id: 'he-thong', label: 'Agent hệ thống', icon: <Bot size={15} /> },
+    { id: 'phong-agent', label: 'Phòng Agent', icon: <Users size={15} /> },
     { id: 'cong-cu', label: 'Kho công cụ', icon: <Wrench size={15} /> },
     { id: 'tich-hop', label: 'Agent tích hợp', icon: <Plug size={15} /> },
     { id: 'tro-ly', label: 'Trợ lý tùy chỉnh', icon: <ShieldCheck size={15} /> },
@@ -417,8 +421,9 @@ export default function AgentsCenter() {
   return (
     <div className="ac-page">
       <PageHeader title="Trung tâm Agent" subtitle="Theo dõi và điều khiển mọi Agent của hệ thống, và quản lý các Agent bên ngoài được phép rút tri thức." />
-      {admin && <div className="page-tabs" role="tablist">{tabs.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={clsx(tab === t.id && 'on')} onClick={() => setSp(t.id === 'he-thong' ? {} : { tab: t.id })}>{t.icon}{t.label}</button>)}</div>}
-      {tab === 'cong-cu' && admin ? <ToolKitTab /> : tab === 'tich-hop' && admin ? <ClientsTab /> : tab === 'tro-ly' && admin ? (
+      <PageGoal id="agent" />
+      <div className="page-tabs" role="tablist">{tabs.filter((t) => admin || t.id === 'he-thong' || t.id === 'phong-agent').map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} className={clsx(tab === t.id && 'on')} onClick={() => setSp(t.id === 'he-thong' ? {} : { tab: t.id })}>{t.icon}{t.label}</button>)}</div>
+      {tab === 'phong-agent' ? <AgentList admin={admin} /> : tab === 'cong-cu' && admin ? <ToolKitTab /> : tab === 'tich-hop' && admin ? <ClientsTab /> : tab === 'tro-ly' && admin ? (
         <section className="ac-card ac-wide">
           <h3>Trợ lý tùy chỉnh</h3>
           <p className="ac-does">Mỗi người tự lập trợ lý riêng từ thư viện kỹ năng, trò chuyện với trợ lý và xem trí nhớ của nó. Trợ lý chạy bằng quyền của chính người dùng, không dùng khóa ở tab Agent tích hợp.</p>

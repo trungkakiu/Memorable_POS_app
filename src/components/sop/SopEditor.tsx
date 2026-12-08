@@ -5,7 +5,7 @@ import clsx from 'clsx'
 import { get } from '../../lib/api'
 import type { ItemRow } from '../../lib/types'
 import SopFlow from './SopFlow'
-import { SOP_ROLES, shortRole } from './sopModel'
+import { stepWho, whoList } from './sopModel'
 import type { SopBranch, SopDetail, SopStep, SopTarget } from './sopModel'
 import { Field } from '../ui'
 
@@ -28,18 +28,15 @@ function reorder(d: SopDetail, order: number[]): SopDetail {
 
 export default function SopEditor({ value: d, onChange, fromFile, errors, title, onTitle, extra }: Props) {
   const up = (patch: Partial<SopDetail>) => onChange({ ...d, ...patch })
-  const setStep = (i: number, patch: Partial<SopStep>) => up({ steps: d.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
+  const setStep = (i: number, patch: Partial<SopStep>) => {
+    up({ steps: d.steps.map((s, j) => (j === i ? { ...s, ...patch } : s)) })
+  }
+  const whos = whoList(d)
   const err = (f: string) => (errors?.has(f) ? 'sop-err' : '')
   const [open, setOpen] = useState<Record<string, boolean>>({}) // phần phụ của từng bước đã mở: "<bước>-<phần>"
   const flip = (i: number, k: string) => setOpen((o) => ({ ...o, [`${i}-${k}`]: !o[`${i}-${k}`] }))
   const shown = (i: number, k: string, has: boolean) => has || !!open[`${i}-${k}`]
 
-  const toggleRole = (key: string) => {
-    const has = d.roles.some((r) => r.key === key)
-    const roles = has ? d.roles.filter((r) => r.key !== key) : SOP_ROLES.filter((r) => r.key === key || d.roles.some((x) => x.key === r.key)).map((r) => ({ key: r.key, name: r.name }))
-    // Vai đầu tiên được chọn thì gán luôn cho mọi bước chưa có người làm (đỡ phải bấm từng bước)
-    up({ roles, steps: has ? d.steps.map((s) => (s.role === key ? { ...s, role: '' } : s)) : roles.length === 1 ? d.steps.map((s) => (s.role ? s : { ...s, role: key })) : d.steps })
-  }
   const move = (i: number, dir: -1 | 1) => {
     const j = i + dir; if (j < 0 || j >= d.steps.length) return
     const order = d.steps.map((_, k) => k + 1); [order[i], order[j]] = [order[j], order[i]]
@@ -68,32 +65,21 @@ export default function SopEditor({ value: d, onChange, fromFile, errors, title,
         <div className="sopg-h">Chung</div>
         <div className="sopg-b">
           <div className="sopg-row">
-            <div className="sop-f"><label htmlFor="sop-field-title">Tên *</label>
+            <div className="sop-f"><label htmlFor="sop-field-title">Tên</label>
               <input id="sop-field-title" className="input" value={title ?? ''} maxLength={255} placeholder="Quy trình sấy lá trà" onChange={(e) => onTitle?.(e.target.value)} /></div>
-            <div className={clsx('sop-f', err('code'))}><label htmlFor="sop-field-code">Mã *<Dot f="code" /></label>
+            <div className={clsx('sop-f', err('code'))}><label htmlFor="sop-field-code">Mã<Dot f="code" /></label>
               <input id="sop-field-code" className="input" value={d.code} maxLength={50} placeholder="SOP-SX-101" onChange={(e) => up({ code: e.target.value.toUpperCase() })} /></div>
           </div>
-          <div className={clsx('sop-f', err('purpose'))}><label htmlFor="sop-field-purpose">Mục đích *<Dot f="purpose" /></label>
+          <div className={clsx('sop-f', err('purpose'))}><label htmlFor="sop-field-purpose">Mục đích<Dot f="purpose" /></label>
             <textarea id="sop-field-purpose" className="textarea" rows={2} value={d.purpose} placeholder="Quy trình này để làm gì?" onChange={(e) => up({ purpose: e.target.value })} /></div>
-          <div className={clsx('sop-f', err('scope'))}><label htmlFor="sop-field-scope">Phạm vi *<Dot f="scope" /></label>
+          <div className={clsx('sop-f', err('scope'))}><label htmlFor="sop-field-scope">Phạm vi<Dot f="scope" /></label>
             <input id="sop-field-scope" className="input" value={d.scope} placeholder="Khâu hoặc khu vực áp dụng" onChange={(e) => up({ scope: e.target.value })} /></div>
         </div>
       </section>
 
-      <section className="sopg-blk" id="sop-field-roles">
-        <div className="sopg-h">Vai trò *<Dot f="roles" /></div>
-        <div className={clsx('sopg-b', err('roles'))}>
-          <div className="sopg-chips" role="group" aria-label="Vai trò">
-            {SOP_ROLES.map((r) => {
-              const on = d.roles.some((x) => x.key === r.key)
-              return <button key={r.key} type="button" aria-pressed={on} className={clsx('sopg-chip', on && 'on')} style={{ '--c': r.color } as React.CSSProperties} onClick={() => toggleRole(r.key)}><i aria-hidden />{shortRole(r.key, r.name)}</button>
-            })}
-          </div>
-        </div>
-      </section>
-
+      <datalist id="sop-who-list">{whos.map((w) => <option key={w} value={w} />)}</datalist>
       <section className="sopg-blk" id="sop-field-steps">
-        <div className="sopg-h">Các bước *<Dot f="steps" /></div>
+        <div className="sopg-h">Các bước<Dot f="steps" /></div>
         <div className={clsx('sopg-b', err('steps'))}>
           {d.steps.map((s, i) => (
             <div key={i} className="sopg-step">
@@ -102,12 +88,9 @@ export default function SopEditor({ value: d, onChange, fromFile, errors, title,
                 <input className="input" value={s.title} placeholder="Tên bước" onChange={(e) => setStep(i, { title: e.target.value })} aria-label={`Tên bước ${i + 1}`} />
                 <button type="button" className="btn ghost icon" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Đưa bước lên"><ArrowUp size={16} /></button>
                 <button type="button" className="btn ghost icon" disabled={i === d.steps.length - 1} onClick={() => move(i, 1)} aria-label="Đưa bước xuống"><ArrowDown size={16} /></button>
-                <button type="button" className="btn ghost icon" disabled={d.steps.length <= 2} onClick={() => removeStep(i)} aria-label="Xóa bước"><Trash2 size={16} /></button>
+                <button type="button" className="btn ghost icon" disabled={d.steps.length <= 1} onClick={() => removeStep(i)} aria-label="Xóa bước"><Trash2 size={16} /></button>
               </div>
-              <div className="sopg-chips" role="group" aria-label={`Người làm bước ${i + 1}`}>
-                {d.roles.length === 0 && <span className="text-sm text-muted">Chọn vai trò ở trên</span>}
-                {d.roles.map((r) => <button key={r.key} type="button" aria-pressed={s.role === r.key} className={clsx('sopg-chip', s.role === r.key && 'on')} style={{ '--c': SOP_ROLES.find((x) => x.key === r.key)?.color } as React.CSSProperties} onClick={() => setStep(i, { role: s.role === r.key ? '' : r.key })}><i aria-hidden />{shortRole(r.key, r.name)}</button>)}
-              </div>
+              <input className="input" list="sop-who-list" value={stepWho(s)} maxLength={80} placeholder="Người làm (ví dụ: Kế toán, Tổ sấy)" aria-label={`Người làm bước ${i + 1}`} onChange={(e) => setStep(i, { who: e.target.value, role: '' })} />
               <textarea className="textarea" rows={2} value={s.how} placeholder="Cách làm" onChange={(e) => setStep(i, { how: e.target.value })} aria-label={`Cách làm bước ${i + 1}`} />
               <div className="sopg-plus" role="group" aria-label="Thêm vào bước">
                 <Plus1 i={i} k="params" Icon={Gauge} label="Thông số" has={!!s.params?.length} />
@@ -146,7 +129,7 @@ export default function SopEditor({ value: d, onChange, fromFile, errors, title,
                     </div></>}
                 </div>)}
             </div>))}
-          <button type="button" className="btn outline w-fit" style={{ minHeight: 44 }} onClick={() => up({ steps: [...d.steps, { no: d.steps.length + 1, title: '', role: d.steps[d.steps.length - 1]?.role || '', how: '', params: [] }] })}><Plus size={15} />Bước</button>
+          <button type="button" className="btn outline w-fit" style={{ minHeight: 44 }} onClick={() => up({ steps: [...d.steps, { no: d.steps.length + 1, title: '', role: '', who: d.steps.length ? stepWho(d.steps[d.steps.length - 1]) : '', how: '', params: [] }] })}><Plus size={15} />Bước</button>
 
           {d.branches.length > 0 && (
             <div className="sop-branches-edit">
@@ -166,7 +149,7 @@ export default function SopEditor({ value: d, onChange, fromFile, errors, title,
       <section className="sopg-blk">
         <div className="sopg-h">Hoàn thành</div>
         <div className="sopg-b">
-          <div className={clsx('sop-f', err('completion'))}><label htmlFor="sop-field-completion">Tiêu chí *<Dot f="completion" /></label>
+          <div className={clsx('sop-f', err('completion'))}><label htmlFor="sop-field-completion">Tiêu chí<Dot f="completion" /></label>
             <textarea id="sop-field-completion" className="textarea" rows={2} value={d.completion} placeholder="Làm xong thế nào thì đạt?" onChange={(e) => up({ completion: e.target.value })} /></div>
           <div className="sop-f" id="sop-field-records"><label>Hồ sơ lưu<Dot f="records" /></label>
             {d.records.map((r, i) => (

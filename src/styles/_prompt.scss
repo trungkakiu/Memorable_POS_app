@@ -1,0 +1,30 @@
+// Mẫu câu hỏi: trang soạn (PromptEditor). Dùng lại các lớp rbk-* của Hướng dẫn xử lý lỗi; ở đây chỉ phần riêng.
+@use "tokens" as *;
+
+.pmt-ed .pmt-ta { min-height: 140px; }
+.pmt-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.pmt-multi { align-self: flex-start; }
+.pmt-cnt { font-size: 12.5px; font-weight: 800; background: $brand-soft; color: $brand-fg; border-radius: 99px; padding: 0 8px; }
+.pmt-slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.pmt-slot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; border: 1px solid $line; border-radius: $r-lg; padding: 8px 10px 10px; background: $brand-tint;
+  code { font-size: 13px; font-weight: 700; color: $brand-fg; overflow-wrap: anywhere; }
+  @media (min-width: 700px) { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1.2fr); align-items: center; } }
+.pmt-ex { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; align-items: start; @media (min-width: 701px) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.pmt-pvc { white-space: pre-wrap; overflow-wrap: anywhere; mark { background: var(--bg-dcebe0); color: $brand-fg; border-radius: 6px; padding: 0 6px; font-weight: 700; } }
+
+// Tấm trượt từ dưới (điện thoại), hộp giữa màn hình (máy tính)
+.pmt-ov { position: fixed; inset: 0; z-index: 90; background: rgba(16, 24, 20, .45); display: flex; align-items: flex-end; justify-content: center; @media (min-width: 700px) { align-items: center; } }
+.pmt-sheet { background: var(--card); width: 100%; max-height: min(86vh, calc(100% - 16px)); max-height: min(86dvh, calc(100% - 16px)); border-radius: 14px 14px 0 0; display: flex; flex-direction: column; overflow: hidden; color: $ink;
+  padding-bottom: env(safe-area-inset-bottom);
+  .btn { min-height: 44px; font-size: 14px; } .input { min-height: 44px; font-size: 15px; } .textarea { font-size: 15px; }
+  @media (min-width: 700px) { width: 560px; border-radius: 14px; } }
+.pmt-sh { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; border-bottom: 1px solid $line; flex: none; b { font-size: 16px; } }
+.pmt-sb { overflow: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 8px; min-height: 0; overscroll-behavior: contain; }
+.pmt-sf { flex: none; display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid $line; .btn { flex: 1 1 0; } }
+.pmt-gl { font-size: 12.5px; font-weight: 800; color: $muted; text-transform: uppercase; letter-spacing: .03em; padding: 8px 4px 0; }
+.pmt-gl2 { margin-top: 4px; }
+.pmt-p { margin: 0; font-size: 14.5px; color: $ink-2; }
+.pmt-chips { display: flex; gap: 8px; flex-wrap: wrap; .rbk-sug { min-height: 44px; padding: 0 14px; font-size: 14px; } }
+.pmt-addrow { padding: 0; }
+.pmt-tf { gap: 4px; }
+.pmt-full { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14.5px; background: $brand-tint; border: 1px solid $brand-line; border-radius: $r-md; padding: 10px 12px; max-height: 32vh; overflow: auto; }

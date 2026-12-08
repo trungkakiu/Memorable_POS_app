@@ -6,6 +6,10 @@ import clsx from 'clsx'
 import { Inbox, Loader2, MoreHorizontal, Plus, Route as RouteIcon } from 'lucide-react'
 import PageHead from '../../components/layout/PageHead'
 import { ErrorBox } from '../../components/shared'
+import AdmEmpty from '../../components/admin/AdmEmpty'
+import AdmKpiRow from '../../components/admin/AdmKpiRow'
+import { useAuth } from '../../store/auth'
+import { isAdmRole } from '../../lib/admSkin'
 import { MoreMenu, Seg, TabBar } from '../../components/ui'
 import PathEditor from '../../components/onboarding/PathEditor'
 import AssignDialog from '../../components/onboarding/AssignDialog'
@@ -18,6 +22,7 @@ type Filter = 'all' | 'overdue' | 'done'
 
 export default function OnboardingPaths() {
   const [sp, setSp] = useSearchParams()
+  const adm = isAdmRole(useAuth((s) => s.user?.role))
   const tab: Tab = sp.get('tab') === 'paths' ? 'paths' : 'progress'
   const [paths, setPaths] = useState<PathSummary[] | null>(null)
   const [rows, setRows] = useState<ProgressRow[] | null>(null)
@@ -41,12 +46,17 @@ export default function OnboardingPaths() {
   const noPaths = paths !== null && !paths.length && !err
 
   return (
-    <div className="flex flex-col gap-4 ob-mgr">
+    <div className="flex flex-col gap-4 ob-mgr adm-w-table">
       <PageHead title="Lộ trình nhân viên mới" desc="Người mới đang học đến đâu, ai quá hạn, mất bao lâu để làm được việc."
         actions={<button className="btn" onClick={() => setEditing('new')}><Plus size={16} />Tạo lộ trình</button>} />
       <ErrorBox error={err} onRetry={load} />
 
-      {stats && (stats.learning + stats.completed > 0) && (
+      {stats && (stats.learning + stats.completed > 0) && (adm ? <AdmKpiRow items={[
+        { label: 'Đang học', value: stats.learning },
+        { label: 'Quá hạn', value: stats.overdue, tone: stats.overdue > 0 ? 'bad' : undefined, onClick: () => { go('progress'); setFilter('overdue') } },
+        { label: `Đã xong ${stats.days} ngày qua`, value: stats.completed, onClick: () => { go('progress'); setFilter('done') } },
+        { label: 'Thường mất để xong', value: daysText(stats.median_days_to_complete) },
+      ]} /> :
         <div className="ob-nums">
           <div><b>{stats.learning}</b><span>Đang học</span></div>
           <div className={clsx(stats.overdue > 0 && 'late')}><b>{stats.overdue}</b><span>Quá hạn</span></div>
@@ -58,11 +68,15 @@ export default function OnboardingPaths() {
 
       {tab === 'progress' && <>
         {noPaths ? (
-          <div className="ob-line"><RouteIcon size={16} />Chưa có lộ trình. Bấm “Tạo lộ trình”, chọn các tài liệu người mới cần đọc theo thứ tự.</div>
+          adm ? <AdmEmpty icon={<RouteIcon />} title="Chưa có lộ trình nào" hint="Lộ trình là danh sách tài liệu người mới cần đọc theo thứ tự, có hạn và câu hỏi kiểm tra; giao xong là theo dõi được ai học đến đâu." action={{ label: 'Tạo lộ trình đầu tiên', icon: <Plus size={15} />, onClick: () => setEditing('new') }} />
+          : <div className="ob-line"><RouteIcon size={16} />Chưa có lộ trình. Bấm “Tạo lộ trình”, chọn các tài liệu người mới cần đọc theo thứ tự.</div>
         ) : <>
           {!!rows?.length && <Seg sm value={filter} onChange={setFilter} options={[{ value: 'all', label: 'Tất cả' }, { value: 'overdue', label: 'Quá hạn' }, { value: 'done', label: 'Đã xong' }]} />}
           {!rows && <div className="ob-line"><Loader2 size={16} className="animate-spin" />Đang tải…</div>}
-          {rows && !shown.length && <div className="ob-line"><Inbox size={16} />{rows.length ? 'Không có ai trong mục này.' : 'Chưa giao lộ trình cho ai. Mở tab Lộ trình rồi bấm “Giao cho người”.'}</div>}
+          {rows && !shown.length && (adm
+            ? <AdmEmpty title={rows.length ? 'Không có ai trong mục này' : 'Chưa giao lộ trình cho ai'} hint={rows.length ? undefined : 'Mở tab Lộ trình rồi bấm “Giao cho người” để bắt đầu theo dõi tiến độ.'}
+              stats={paths && paths.length ? [{ value: paths.length, label: 'lộ trình sẵn sàng giao' }] : undefined} action={rows.length ? undefined : { label: 'Mở tab Lộ trình', onClick: () => go('paths') }} />
+            : <div className="ob-line"><Inbox size={16} />{rows.length ? 'Không có ai trong mục này.' : 'Chưa giao lộ trình cho ai. Mở tab Lộ trình rồi bấm “Giao cho người”.'}</div>)}
           {shown.length > 0 && <>
             <div className="tbl-wrap ls-table">
               <table className="tbl ls-tbl ob-tbl">
@@ -92,7 +106,7 @@ export default function OnboardingPaths() {
 
       {tab === 'paths' && <>
         {!paths && <div className="ob-line"><Loader2 size={16} className="animate-spin" />Đang tải…</div>}
-        {noPaths && <div className="ob-line"><RouteIcon size={16} />Chưa có lộ trình nào.</div>}
+        {noPaths && !adm && <div className="ob-line"><RouteIcon size={16} />Chưa có lộ trình nào.</div>}
         <div className="ob-paths">
           {(paths || []).map((p) => (
             <article key={p.id} className={clsx('ob-path', !p.active && 'off')}>

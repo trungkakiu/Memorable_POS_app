@@ -1,7 +1,7 @@
 // Từng bước của quy trình: thẻ mỗi bước (người làm, cách làm, thông số, cảnh báo, biểu mẫu, thời gian).
 import { AlertTriangle, Clock, FileText, Play } from 'lucide-react'
 import clsx from 'clsx'
-import { branchLabel, roleColor, roleName, targetText } from './sopModel'
+import { branchLabel, targetText, whoColor, whoName } from './sopModel'
 import type { SopDetail, SopStep } from './sopModel'
 
 export function ParamTable({ params }: { params: NonNullable<SopStep['params']> }) {
@@ -15,9 +15,10 @@ export function ParamTable({ params }: { params: NonNullable<SopStep['params']> 
     </div>)
 }
 
-export function RoleChip({ detail, role }: { detail: SopDetail; role: string }) {
-  const c = roleColor(detail, role)
-  return <span className="sop-role" style={{ background: `${c}1a`, color: c, borderColor: `${c}55` }}>{roleName(detail, role)}</span>
+/** Nhãn người làm của một bước (chữ tự do, hoặc tên vai cũ) */
+export function RoleChip({ step }: { step: Pick<SopStep, 'who' | 'role'> }) {
+  const c = whoColor(step)
+  return <span className="sop-role" style={{ background: `${c}1a`, color: c, borderColor: `${c}55` }}>{whoName(step)}</span>
 }
 
 export default function SopSteps({ detail, selected, onRun }: { detail: SopDetail; selected?: number | null; onRun?: () => void }) {
@@ -30,13 +31,13 @@ export default function SopSteps({ detail, selected, onRun }: { detail: SopDetai
         </div>)}
       <ol className="sop-steps">
         {detail.steps.map((s, i) => {
-          const no = i + 1; const c = roleColor(detail, s.role)
+          const no = i + 1; const c = whoColor(s)
           return (
             <li key={no} id={`sop-step-${no}`} className={clsx('sop-step', selected === no && 'on')} style={{ borderLeftColor: c }}>
               <div className="sop-step-head">
                 <span className="sop-no" style={{ background: c }}>{no}</span>
                 <h3>{s.title}</h3>
-                <RoleChip detail={detail} role={s.role} />
+                <RoleChip step={s} />
                 {s.minutes ? <span className="sop-min"><Clock size={13} />{s.minutes} phút</span> : null}
               </div>
               {s.how && <p className="sop-how">{s.how}</p>}

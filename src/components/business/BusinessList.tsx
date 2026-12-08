@@ -1,4 +1,4 @@
-// Tab Nghiệp vụ: mỗi bộ số liệu một dòng — tên, ngày số liệu, số dòng, huy hiệu cũ/mới.
+// Tab Nghiệp vụ: mỗi bảng tra cứu một dòng — tên, ngày áp dụng, số dòng, huy hiệu cũ/mới.
 import { Link } from 'react-router-dom'
 import { useGet } from '../../lib/api'
 import type { ItemDetail } from '../../lib/types'
@@ -23,15 +23,15 @@ export function useBusinessSets(spaceId?: number | null) {
 export default function BusinessList({ spaceId }: { spaceId?: number | null }) {
   const { data, loading, rows } = useBusinessSets(spaceId)
   if (loading && !data) return null
-  if (!rows.length) return <div className="text-muted text-sm px-3 py-2">Chưa có bộ số liệu nào.</div>
+  if (!rows.length) return <div className="text-muted text-sm px-3 py-2">Chưa có bảng tra cứu nào.</div>
   return (
-    <ul className="bv-list px-3 py-2" aria-label="Bộ số liệu nghiệp vụ">
+    <ul className="bv-list px-3 py-2" aria-label="Bảng tra cứu nghiệp vụ">
       {rows.map((r) => (
         <li key={r.id}>
           <Link to={`/items/${r.id}`}>
             <b>{r.title}</b>
             <span className={r.data_stale ? 'bv-badge old' : 'bv-badge fresh'}>{r.data_stale ? 'Cần cập nhật' : 'Mới'}</span>
-            <small>{r.data_as_of ? `Số liệu đến ${showDate(String(r.data_as_of))}` : 'Chưa có ngày'}</small>
+            <small>{r.data_as_of ? `Áp dụng từ ${showDate(String(r.data_as_of))}` : 'Chưa có ngày'}</small>
             <small style={{ textAlign: 'right' }}>{r.data_summary ? `${r.data_summary.rows.toLocaleString('vi-VN')} dòng` : ''}</small>
           </Link>
         </li>))}

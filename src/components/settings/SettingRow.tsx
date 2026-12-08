@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import clsx from 'clsx'
-import { AlertTriangle, HelpCircle, RotateCcw } from 'lucide-react'
+import { AlertTriangle, RotateCcw } from 'lucide-react'
 import { Pill } from '../ui'
+import { HelpTip } from './HelpTip'
 import { boolOn, canon, differsFromDefault, display, effective, parseList, validate, type SettingDef } from './registry'
 
 export interface SettingRowProps {
@@ -48,14 +49,14 @@ function Control({ def, value, disabled, onChange }: { def: SettingDef; value: s
       <textarea className="textarea st-list" aria-label={def.title} disabled={disabled} rows={4} placeholder="Mỗi dòng một giá trị" defaultValue={(items || []).join('\n')}
         onChange={(e) => onChange(JSON.stringify(e.target.value.split('\n').map((s) => s.trim()).filter(Boolean)))} />)
   }
-  // Mốc thời gian do hệ thống ghi (VD tạm dừng AI): hiện giờ Việt Nam; nút "Mở lại ngay" xóa trống giá trị
+  // Mốc thời gian do hệ thống ghi (VD tạm dừng AI): hiện giờ Việt Nam; nút "Bỏ tạm ngưng" xóa trống giá trị
   if (def.time) {
     const has = !!value.trim()
     const past = has && new Date(value).getTime() <= Date.now()
     return (
       <span className="st-time">
         <span className={clsx('st-time-v', !has && 'empty')}>{display(def, value)}{past ? ' (đã qua)' : ''}</span>
-        {has && <button type="button" className="btn outline sm" disabled={disabled} onClick={() => onChange('')}>Mở lại ngay</button>}
+        {has && <button type="button" className="btn outline sm" disabled={disabled} onClick={() => onChange('')}>Bỏ tạm ngưng</button>}
       </span>)
   }
   if (def.secret) return <input className="input st-text" type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="true" aria-label={def.title} disabled={disabled} placeholder="Nhập giá trị mới" value={value} onChange={(e) => onChange(e.target.value)} />
@@ -64,7 +65,6 @@ function Control({ def, value, disabled, onChange }: { def: SettingDef; value: s
 }
 
 export function SettingRow({ def, raw, draft, saveError, disabled, flash, onChange }: SettingRowProps) {
-  const [more, setMore] = useState(false)
   const saved = effective(def, raw)
   const dirty = draft !== undefined
   // Khóa bí mật: ô nhập luôn bắt đầu trống, không đưa giá trị đã lưu ra giao diện
@@ -73,38 +73,35 @@ export function SettingRow({ def, raw, draft, saveError, disabled, flash, onChan
   const warning = !error && def.warn ? def.warn(value) : null
   const isSet = raw !== undefined && raw !== null
   const changed = differsFromDefault(def, saved)
-  const canReset = def.def !== undefined && !def.time && differsFromDefault(def, value) // khóa thời gian đã có nút "Mở lại ngay"
+  const canReset = def.def !== undefined && !def.time && differsFromDefault(def, value) // khóa thời gian đã có nút "Bỏ tạm ngưng"
   const badStored = def.kind === 'list' && parseList(saved) === null
-  // Điều khiển đã cho thấy giá trị (công tắc, ô số, danh sách chọn): chỉ ghi thêm khi điều khiển không cho thấy (khóa bí mật, danh sách)
+  // Điều khiển đã cho thấy giá trị: chỉ ghi thêm khi điều khiển không cho thấy (khóa bí mật, danh sách)
   const status = def.secret ? (isSet ? 'Đã đặt' : 'Chưa đặt') : def.kind === 'list' ? `Đang dùng ${display(def, saved)}` : null
-  // Mô tả hiện 2 dòng; chỉ mô tả rất dài (quá 2 dòng) mới cần nút "?" để xem đủ
-  const longHelp = def.help.length > 140
+  const sub = [def.short, status].filter(Boolean).join(' · ')
   return (
     <div id={`st-${def.key}`} className={clsx('st-row', def.kind === 'bool' && 'bool', dirty && 'dirty', flash && 'flash', !!(error || saveError) && 'bad')}>
       <div className="st-row-text">
-        <div className="st-row-title" title={def.key}>
+        <div className="st-row-title">
           <span>{def.title}</span>
-          {changed && <span className="st-changed">Đã đổi</span>}
+          <HelpTip label={def.title}>
+            <span className="st-pop-t">{def.help}</span>
+            {def.def !== undefined && !def.secret && <span className="st-pop-m">Mặc định: {display(def, def.def)}</span>}
+            <code className="st-key">{def.key}</code>
+          </HelpTip>
+          {changed && <span className="st-changed" title="Đã đổi so với mặc định"><i aria-hidden />Đã đổi</span>}
           {dirty && <Pill sm tone="warn">Chưa lưu</Pill>}
-          {longHelp && <button type="button" className="st-more" aria-expanded={more} aria-label={more ? 'Ẩn giải thích' : 'Xem giải thích đầy đủ'} title={more ? 'Ẩn giải thích' : 'Xem giải thích đầy đủ'} onClick={() => setMore(!more)}><HelpCircle size={14} /></button>}
         </div>
-        <p className={clsx('st-row-help', !more && 'clamp')}>{def.help}</p>
-        {(status || (changed && def.def !== undefined) || more) && (
-          <p className="st-row-meta">
-            {status && <span>{status}</span>}
-            {changed && def.def !== undefined && <span>Mặc định: {display(def, def.def)}</span>}
-            {more && <code className="st-key">{def.key}</code>}
-          </p>)}
+        {sub && <p className="st-row-help">{sub}</p>}
         {badStored && <p className="st-row-warn"><AlertTriangle size={13} />Giá trị đang lưu không đọc được nên máy chủ đang coi như danh sách trống.</p>}
         {warning && <p className="st-row-warn"><AlertTriangle size={13} />{warning}</p>}
         {(error || saveError) && <p className="st-row-err" role="alert">{error || saveError}</p>}
       </div>
       <div className="st-row-ctl">
-        <Control def={def} value={value} disabled={disabled} onChange={onChange} />
+        <div className="st-ctl-main"><Control def={def} value={value} disabled={disabled} onChange={onChange} /></div>
         {/* Nút khôi phục chỉ ở dòng đang khác mặc định; dòng khác giữ chỗ trống để các điều khiển thẳng hàng */}
         {canReset
           ? <button type="button" className="btn ghost sm icon st-reset" disabled={disabled} aria-label={`Khôi phục mặc định: ${def.title}`}
-            title={`Khôi phục mặc định (${display(def, def.def!)})`} onClick={() => onChange(canon(def, def.def!))}><RotateCcw size={14} /></button>
+            title={`Về mặc định: ${display(def, def.def!)}`} onClick={() => onChange(canon(def, def.def!))}><RotateCcw size={14} /></button>
           : <span className="st-reset-gap" aria-hidden />}
       </div>
     </div>)

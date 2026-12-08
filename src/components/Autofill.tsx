@@ -186,11 +186,11 @@ function Welcome({ c, hasTemplates, onPick }: { c: Cls; hasTemplates: boolean; o
   return (
     <div className={clsx(c.card, 'af-welcome')}>
       <span className="af-hero"><Wand2 size={30} /></span>
-      <div className={clsx(c.h, '!text-[1.3em]')}>Điền giấy tờ tự động bằng AI</div>
+      <div className={clsx(c.h, '!text-[1.3em]')}>Hoàn thành tài liệu</div>
       <p className="text-muted max-w-[560px]">{hasTemplates ? 'Chọn một mẫu ở bên trái để bắt đầu, hoặc gõ loại giấy tờ bạn cần — trợ lý gợi ý mẫu hợp nhất, ưu tiên mẫu bạn đã dùng.' : 'Thêm mẫu đầu tiên của bạn để bắt đầu.'}</p>
       <div className="af-steps">{steps.map((s, i) => <div key={s.t} className="af-step"><span className="n">{i + 1}</span><span className="ic">{s.i}</span><b>{s.t}</b><small>{s.d}</small></div>)}</div>
       {!hasTemplates && <button className={c.big} onClick={onPick}><UploadCloud size={20} />Chọn tệp mẫu đầu tiên</button>}
-      <div className="af-privacy"><Lock size={14} /><span>Số điện thoại, email, số CCCD trong chữ bạn dán được <b>che trước khi gửi AI</b> và chỉ điền lại trên máy chủ công ty.</span></div>
+      <div className="af-privacy"><Lock size={14} /><span>Số điện thoại, email, số CCCD trong chữ bạn dán được <b>che trước khi gửi trợ lý</b> và chỉ điền lại trên máy chủ công ty.</span></div>
     </div>)
 }
 
@@ -510,7 +510,7 @@ function Summary({ ex, total, table, admin }: { ex: Extracted; total: number; ta
         {ex.missing.length > 0 && <span className="bad"><Pencil size={14} />{ex.missing.length}/{total} cần bạn điền</span>}
       </>}
       {ex.used_previous && <span title="AI tham khảo lần điền trước cho thông tin hay lặp lại"><History size={14} />dùng lần trước</span>}
-      {!!ex.masked_personal_data && <span title="Giá trị đã được che trước khi gửi AI"><Lock size={14} />đã che {ex.masked_personal_data} dữ liệu cá nhân</span>}
+      {!!ex.masked_personal_data && <span title="Giá trị đã được che trước khi gửi trợ lý"><Lock size={14} />đã che {ex.masked_personal_data} dữ liệu cá nhân</span>}
       {admin && <span>{ex.model} · ${ex.cost_usd}</span>}
     </div>)
 }
@@ -641,7 +641,7 @@ function Hint({ children }: { children: ReactNode }) { return <p className="rd-s
 export function ReaderAutofillPage() {
   return (
     <div className="flex flex-col gap-5 max-w-[860px] mx-auto w-full">
-      <h1 className="rd-h2 !text-[1.6em] !mb-0">Điền giấy tờ</h1>
+      <h1 className="rd-h2 !text-[1.6em] !mb-0">Hoàn thành tài liệu</h1>
       <AutofillWorkbench variant="reader" />
     </div>)
 }
@@ -650,7 +650,7 @@ export function ReaderAutofillPage() {
 export function AdminAutofillPage() {
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Điền giấy tờ" subtitle="AI điền mẫu Word, Excel, CSV. Thông tin cá nhân được che trước khi gửi AI, tệp xuất ra giữ nguyên định dạng." />
+      <PageHeader title="Hoàn thành tài liệu" subtitle="Trợ lý điền mẫu Word, Excel, CSV. Thông tin cá nhân được che trước khi gửi trợ lý, tệp xuất ra giữ nguyên định dạng." />
       <AutofillWorkbench variant="admin" />
     </div>)
 }

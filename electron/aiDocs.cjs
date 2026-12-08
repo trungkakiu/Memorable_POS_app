@@ -6,7 +6,7 @@ const { getSecret } = require('./appConfig.cjs')
 const { normalize } = require('./aiChat.cjs')
 
 const MODEL = 'claude-sonnet-5-5'
-const TIMEOUT_MS = 150000
+const TIMEOUT_MS = (() => { try { return require('./appConfig.cjs').loadConfig().askTimeoutMs } catch { return 0 } })() // 0 = không giới hạn (MEMORABLE_ASK_TIMEOUT_SEC)
 
 function pickFetch() {
   try {
@@ -18,7 +18,7 @@ function pickFetch() {
 
 async function send(key, body) {
   const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
+  const timer = TIMEOUT_MS > 0 ? setTimeout(() => ctrl.abort(), TIMEOUT_MS) : null
   let res
   try {
     res = await pickFetch()('https://api.anthropic.com/v1/messages', {
@@ -28,7 +28,7 @@ async function send(key, body) {
     })
   } catch (e) {
     throw new Error(e && e.name === 'AbortError' ? 'Claude không phản hồi (hết thời gian chờ)' : 'Không kết nối được Claude: ' + (e && e.message ? e.message : e))
-  } finally { clearTimeout(timer) }
+  } finally { if (timer) clearTimeout(timer) }
   const j = await res.json().catch(() => null)
   if (!res.ok) {
     const msg = (j && j.error && j.error.message) || `HTTP ${res.status}`

@@ -1,0 +1,24 @@
+// Trình xem bản gốc (components/viewer/OriginalView.tsx)
+.ov-noscroll { overflow: hidden; }
+.ov-root { display: flex; flex-direction: column; min-width: 0; max-width: 100%; border: 1px solid var(--bd-e3e0ec); border-radius: 12px; background: var(--bg-eceaf3); overflow: clip;
+  &.full { position: fixed; inset: 0; z-index: 1500; border-radius: 0; border: 0; height: 100dvh; .ov-body { flex: 1; min-height: 0; overflow: auto; height: auto !important; } }
+  .ov-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--card); border-bottom: 1px solid var(--bd-e3e0ec); }
+  &.full .ov-bar { position: static; }
+  .ov-b { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 10px; border: 1px solid var(--bd-d7d3e4); border-radius: 10px; background: var(--card); color: inherit; font: inherit; font-size: 15px; cursor: pointer;
+    &.pct { min-width: 64px; font-variant-numeric: tabular-nums; } &.pri { background: #3d6b4a; color: #fff; border-color: var(--bd-3d6b4a); } }
+  .ov-body { min-width: 0; overflow-x: auto; overflow-y: visible; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; }
+  .ov-body.k-xlsx, .ov-body.k-csv { background: var(--paper); }
+  .ov-pages { margin: 0 auto; padding: 8px 0; display: flex; flex-direction: column; gap: 8px; }
+  .ov-page { background: var(--paper); box-shadow: 0 1px 6px rgba(0, 0, 0, .18); }
+  .ov-docx { margin: 0 auto; width: max-content; min-width: 100%;
+    .docx-wrapper { background: transparent !important; padding: 8px 8px !important; }
+    .docx-wrapper > section.docx { background: #fff !important; color: #000; box-shadow: 0 1px 6px rgba(0, 0, 0, .18) !important; margin-bottom: 8px !important; } }
+  .ov-img { display: flex; justify-content: center; padding: 8px; img { height: auto; background: var(--paper); box-shadow: 0 1px 6px rgba(0, 0, 0, .18); } }
+  .ov-busy, .ov-note { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 40px 16px; text-align: center; color: var(--fg-5b5870); font-size: 16px; background: var(--card); }
+  .ov-tabs { display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; background: var(--bg-f6f5fa); border-bottom: 1px solid var(--bd-e3e0ec); position: sticky; left: 0;
+    button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--bd-d7d3e4); border-radius: 999px; background: var(--card); font: inherit; font-size: 15px; cursor: pointer; &.on { background: #3d6b4a; color: #fff; border-color: var(--bd-3d6b4a); } } }
+  .ov-sheet { border-collapse: collapse; table-layout: fixed; background: var(--paper); font-size: 13px; color: #111;
+    td { padding: 2px 5px; overflow: hidden; white-space: pre; text-overflow: clip; vertical-align: bottom; height: 20px; &.wrap { white-space: pre-wrap; word-break: break-word; } &.bd { border: 1px solid #333; } } }
+  .ov-foot { padding: 8px; background: var(--card); border-top: 1px solid var(--bd-e3e0ec); display: flex; }
+  &.compact .ov-bar { padding: 4px 6px; }
+}

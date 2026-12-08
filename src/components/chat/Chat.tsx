@@ -1,4 +1,5 @@
 import { useAnchorScroll } from './useAnchorScroll'
+import { BubbleBoundary } from './BubbleBoundary'
 import { AiDownEscape } from './AiDownEscape'
 import { ClipboardEvent, DragEvent, KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -14,6 +15,7 @@ import { useAuth } from '../../store/auth'
 import { AskMode, ChatFile, MODE_FEATURE, MODE_HINT, MODE_LABEL, Msg, WEB_SCOPE_LABEL, WebScope, getChatBytes, useChat } from '../../store/chat'
 import { WebBlock, WebText } from '../WebAnswer'
 import { toast } from '../../store/ui'
+import { UserMsgTools } from './UserMsgTools'
 import { AttachImage, AttachStrip, LocalThumb } from '../Attachments'
 import { FileSource, PreviewModal } from '../FileViewer'
 import { Md } from '../shared'
@@ -25,9 +27,10 @@ import { AnswerFeedback } from './AnswerFeedback'
 import { AssistantPicker, AssistantStarters } from './AssistantPicker'
 import { DocSuggestions, LevelBlockedCard } from './LevelBlocked'
 import { DATA_TOOL_LABEL } from '../../lib/format'
-import { AskExpertCard, canAskExpert } from './AskExpert'
+import { InsufficientActions, canAskExpert } from './AskExpert'
 import { AnswerBlocks } from './AnswerBlocks'
 import { ClarifyCard } from './ClarifyCard'
+import { FillCard } from './FillCard'
 import { routeLine } from '../knowledge/scope'
 import { blocksText } from '../../lib/blocks'
 import { ChatActionCards } from '../AiActionCard'
@@ -37,8 +40,11 @@ import { VoiceWave, useVoiceWave } from '../ui/VoiceWave'
 import Thinking from './Thinking'
 import { HistoryButton, NewChatButton, discardChat } from './ChatThreads'
 import { ProcedureCard } from './ProcedureCard'
+import { FileCards, filesOf } from './FileCard'
 import { DocCard } from './DocCard'
-import { isVerified, cleanCites, AnswerBar, CiteProvider, FollowChips, citeOrder } from './AnswerParts'
+import { WebDocCards, webDocsOf } from './WebDocCards'
+import { bulletize, isVerified, cleanCites, AnswerBar, CiteProvider, FollowChips, citeOrder } from './AnswerParts'
+import { TASK_MAX } from '../../lib/instruction'
 
 const STARTERS = ['Quy trình sấy gồm những bước nào?', 'Tiêu chuẩn đóng gói sản phẩm là gì?', 'Tài liệu nào đang đến hạn kiểm tra lại?']
 const routeItemId = (p: string) => { const m = /^\/items\/(\d+)/.exec(p); return m ? Number(m[1]) : undefined }
@@ -50,13 +56,13 @@ function ChatFileChip({ msgId, index, f, onOpen }: { msgId: number; index: numbe
   const open = () => { if (bytes) onOpen({ type: 'local', name: f.name, bytes }); else if (f.attId) onOpen({ type: 'att', id: f.attId, name: f.name, size: f.size }) }
   const canOpen = !!bytes || !!f.attId
   return (
-    <button className={clsx('relative border rounded-lg overflow-hidden bg-white/95 text-left', canOpen ? 'cursor-pointer hover:shadow' : 'cursor-default', f.status === 'error' ? 'border-red-300' : 'border-white/40')}
+    <button className={clsx('relative border rounded-lg overflow-hidden bg-card/95 text-left', canOpen ? 'cursor-pointer hover:shadow' : 'cursor-default', f.status === 'error' ? 'border-red-300' : 'border-white/40')}
       title={f.status === 'error' ? `${f.name} — lỗi: ${f.error}` : `${f.name} — bấm để xem trước`} onClick={open} style={{ color: '#1c2030' }}>
       {image ? (bytes ? <LocalThumb file={{ name: f.name, size: f.size, bytes }} className="w-20 h-20" /> : f.attId ? <AttachImage id={f.attId} className="w-20 h-20 object-cover" /> : <span className="w-20 h-20 grid place-items-center text-2xl">🖼️</span>)
         : <span className="flex items-center gap-2 px-2.5 py-2 max-w-[200px]"><span className="text-xl">{FILE_ICON[extOf(f.name)] || '📎'}</span>
           <span className="min-w-0"><span className="block text-xs font-bold truncate">{f.name}</span><span className="block text-[10.5px] text-muted">{KIND_LABEL[kindOf(f.name)]} · {fmtBytes(f.size)}</span></span></span>}
-      <span className="absolute top-1 right-1 bg-white rounded-sm p-0.5 shadow-sm">
-        {f.status === 'saving' ? <Loader2 size={12} className="animate-spin text-brand-600" /> : f.status === 'saved' ? <CheckCircle2 size={12} className="text-green-600" /> : <AlertCircle size={12} className="text-red-600" />}</span>
+      <span className="absolute top-1 right-1 bg-card rounded-sm p-0.5 shadow-sm">
+        {f.status === 'saving' ? <Loader2 size={12} className="animate-spin text-brand-fg" /> : f.status === 'saved' ? <CheckCircle2 size={12} className="text-green-600" /> : <AlertCircle size={12} className="text-red-600" />}</span>
     </button>)
 }
 
@@ -64,7 +70,7 @@ function ChatFileChip({ msgId, index, f, onOpen }: { msgId: number; index: numbe
 const statusPills = (m: Msg) => {
   const a = m.ans
   if (!a) return false
-  return Boolean(a.analysis || (a.mode && a.mode !== 'documents' && !a.agentName) || a.fileChat || (a.insufficient_info && !a.level_blocked && !(m.question && canAskExpert(a))))
+  return Boolean(a.analysis || (a.task || (a.mode && a.mode !== 'documents' && !a.agentName)) || a.fileChat || (a.insufficient_info && !a.level_blocked && !(m.question && canAskExpert(a))))
 }
 const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1).replace('.', ',')}k` : String(n))
 const toolText = (t: { tool: string; args?: Record<string, unknown> }) => {
@@ -91,51 +97,53 @@ export function Messages({ msgs, busy, onOpenItem, onPick, onAsk, compact }: { m
 
   if (msgs.length === 0) return (
     <div className="m-auto text-center flex flex-col items-center gap-2 py-2 w-full">
-      <div><div className="font-extrabold text-ink">Tôi có thể giúp gì cho bạn?</div>
-        <div className="text-xs text-muted mt-1 max-w-[340px] mx-auto">Trả lời chỉ dựa trên các mục bạn được xem; mục “Hạn chế” không gửi cho AI. Có thể <b>kéo thả hoặc dán tệp, ảnh</b> để hỏi về chúng.</div></div>
+      <div><div className="font-extrabold text-ink">Em có thể giúp gì cho anh/chị?</div>
+        <div className="text-xs text-muted mt-1 max-w-[340px] mx-auto">Trả lời chỉ dựa trên các mục anh/chị được xem; mục “Hạn chế” không gửi cho AI. Có thể <b>kéo thả hoặc dán tệp, ảnh</b> để hỏi về chúng.</div></div>
       {!companyAssistant && <div className="flex flex-col gap-2 w-full max-w-[420px]">{starters.map((x) => <button key={x} className="cat-chip" onClick={() => onPick(x)}>{x}</button>)}</div>}
     </div>)
 
   return (
     <>
-      {msgs.map((m, mi) => m.role === 'sys' ? (
-        <div key={m.id} className="rounded-lg border border-brand-200 bg-white px-3 py-2.5 text-[12.5px] flex items-start gap-2 shadow-sm">
-          <Info size={15} className="text-brand-600 shrink-0 mt-0.5" /><div className="flex-1 leading-snug">{m.note === 'newthread' ? <>{m.text.split(' · ')[0]}<button type="button" className="ct-note-link" onClick={() => window.dispatchEvent(new Event('chat:open-history'))}>Đoạn cũ ở Lịch sử</button></> : m.text}
+      {msgs.map((m0, mi) => { const m: Msg = m0.text == null ? { ...m0, text: '' } : m0; return m.role === 'sys' ? (
+        <div key={m.id} className="rounded-lg border border-brand-200 bg-card px-3 py-2.5 text-[12.5px] flex items-start gap-2 shadow-sm">
+          <Info size={15} className="text-brand-fg shrink-0 mt-0.5" /><div className="flex-1 leading-snug">{m.note === 'newthread' ? <>{m.text.split(' · ')[0]}<button type="button" className="ct-note-link" onClick={() => window.dispatchEvent(new Event('chat:open-history'))}>Đoạn cũ ở Lịch sử</button></> : m.text}
             {m.itemId && <div className="mt-1.5"><button className="btn outline sm" onClick={() => onOpenItem(m.itemId!)}><ExternalLink size={12} />Mở tài liệu #{m.itemId}</button></div>}</div>
         </div>
       ) : m.role === 'user' ? (
         <div key={m.id} className="msg user"><div className="flex flex-col items-end gap-1.5 min-w-0 max-w-[88%]">
           {m.files && m.files.length > 0 && <div className="flex gap-2 flex-wrap justify-end">{m.files.map((f, i) => <ChatFileChip key={i} msgId={m.id} index={i} f={f} onOpen={setView} />)}</div>}
           {m.text && <div className="bubble u" style={{ maxWidth: '100%' }}>{m.text}</div>}
+          {m.text && <UserMsgTools text={m.text} disabled={busy} onAgain={() => onAsk(m.text, m.mode ?? 'documents')} />}
         </div></div>
       ) : (
-        <CiteProvider key={m.id} m={m}><div className="msg ai">
+        <CiteProvider key={m.id} m={m}><BubbleBoundary><div className="msg ai">
           <div className="flex flex-col gap-2 min-w-0 w-full">
             {/* Avatar của Agent nằm riêng một dòng; "Đã xác minh" chỉ khi câu trả lời bám nguồn đã kiểm */}
-            <div className="msg-who"><span className="av"><Bot size={15} /></span><b>{m.ans?.agentName || 'Trợ lý'}</b>{isVerified(m) && <span className="msg-ok"><CheckCircle2 size={13} />Đã xác minh</span>}</div>
-            {m.err ? <div className="bubble err">{m.err}{mi === msgs.length - 1 && /tạm ngừng|tạm nghỉ/.test(m.err) && <AiDownEscape question={retryQuestion(msgs, mi)} variant="admin" />}{(() => { const q = retryQuestion(msgs, mi); return q && mi === msgs.length - 1 ? <div className="mt-2"><button type="button" className="btn outline sm" disabled={busy} onClick={() => onAsk(q, m.mode ?? 'documents')}><RotateCcw size={12} />Thử lại</button></div> : null })()}</div> : (
+            <div className="msg-who-s"><span className="av-s"><Bot size={11} /></span>{m.ans?.agentName || 'Trợ lý'}</div>
+            {m.lost ? <div className="ans-lost" role="status"><span>{m.lostText || 'Câu trả lời chưa về vì trang đã được tải lại.'}</span><button type="button" className="ans-lost-btn" disabled={busy} onClick={() => void useChat.getState().retryLost(m.id)}><RotateCcw size={15} />{m.lostText ? 'Thử lại' : 'Hỏi lại'}</button></div> : m.err ? <div className="bubble err">{m.err}{mi === msgs.length - 1 && /tạm ngừng|tạm nghỉ/.test(m.err) && <AiDownEscape question={retryQuestion(msgs, mi)} variant="admin" />}{(() => { const q = retryQuestion(msgs, mi); return q && mi === msgs.length - 1 ? <div className="mt-2"><button type="button" className="btn outline sm" disabled={busy} onClick={() => onAsk(q, m.mode ?? 'documents')}><RotateCcw size={12} />Thử lại</button></div> : null })()}</div> : (
               <div className="bubble a">
                 {statusPills(m) && <div className="mb-2 flex gap-1.5 flex-wrap">
                   {m.ans?.analysis
                     ? <Pill sm tone="soft"><Eye size={11} />{m.ans.analysis.kind === 'image' ? 'AI đọc ảnh' : 'AI đọc PDF'}: {m.ans.analysis.filename}</Pill>
-                    : m.ans?.mode && m.ans.mode !== 'documents' && !m.ans.agentName ? <Pill sm tone={m.ans.mode === 'general' ? 'warn' : 'soft'}>{MODE_LABEL[m.ans.mode]}</Pill> : null}
-                  {m.ans?.fileChat && <Pill sm tone="soft"><Paperclip size={11} /><span className="truncate max-w-[320px]" title={m.ans.fileChat.files.map((f) => f.filename).join(', ')}>AI đã xem {m.ans.fileChat.files.slice(0, 2).map((f) => f.filename).join(', ')}{m.ans.fileChat.files.length > 2 ? ` +${m.ans.fileChat.files.length - 2} tệp` : ''}</span>{m.ans.fileChat.kb ? ' · đối chiếu tài liệu' : ''}</Pill>}
+                    : m.ans?.task ? null : m.ans?.mode && m.ans.mode !== 'documents' && !m.ans.agentName ? <Pill sm tone={m.ans.mode === 'general' ? 'warn' : 'soft'}>{MODE_LABEL[m.ans.mode]}</Pill> : null}
+                  {m.ans?.fileChat && m.ans.fileChat.files.length > 0 && <Pill sm tone="soft"><Paperclip size={11} /><span className="truncate max-w-[320px]" title={m.ans.fileChat.files.map((f) => f.filename).join(', ')}>AI đã xem {m.ans.fileChat.files.slice(0, 2).map((f) => f.filename).join(', ')}{m.ans.fileChat.files.length > 2 ? ` +${m.ans.fileChat.files.length - 2} tệp` : ''}</span>{m.ans.fileChat.kb ? ' · đối chiếu tài liệu' : ''}</Pill>}
                   {m.ans?.insufficient_info && !m.ans.level_blocked && !(m.question && canAskExpert(m.ans)) && <Pill tone="warn" sm><AlertTriangle size={11} />Không đủ thông tin trong kho tri thức</Pill>}
                 </div>}
                 {m.ans?.fileChat?.skipped.slice(0, 3).map((s) => <div key={s.filename} className="mb-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 break-words"><b>{s.filename}</b>: {s.reason}</div>)}
                 {(m.ans?.fileChat?.skipped.length || 0) > 3 && <div className="mb-2 text-xs text-amber-900">… và {m.ans!.fileChat!.skipped.length - 3} tệp khác bị bỏ qua</div>}
-                {m.ans?.mode === 'hybrid' && <div className="text-[10.5px] font-bold text-muted mb-1 tracking-wide">Từ tài liệu của nhóm</div>}
+                {m.ans?.mode === 'hybrid' && !m.ans.task && <div className="text-[10.5px] font-bold text-muted mb-1 tracking-wide">Từ tài liệu của nhóm</div>}
                 {m.ans?.level_blocked ? <LevelBlockedCard blocked={m.ans.level_blocked} onRetry={m.question ? () => onAsk(m.question!, m.mode ?? 'documents') : undefined} /> : m.ans?.web ? <WebText text={m.text} w={m.ans.web} /> : <Md chips citeIds={[...(m.ans?.sources || []).map((s) => s.id), ...(m.ans?.sourceIds || [])]} citeTitles={Object.fromEntries((m.ans?.sources || []).map((s) => [s.id, s.title]))} citeSeed={citeOrder(m)}>{m.text}</Md>}
+                {m.ans?.fill && <FillCard msgId={m.id} f={m.ans.fill} />}
                 {m.ans?.clarify && <ClarifyCard c={m.ans.clarify} onAnswer={(sel, text) => useChat.getState().answerClarify(m.id, sel, text)} onDismiss={() => void useChat.getState().dismissClarify(m.id)} busy={busy} />}
                 {m.ans?.blocks && !m.ans.level_blocked && <AnswerBlocks blocks={m.ans.blocks} question={m.question} citeIds={(m.ans.sources || []).map((s) => s.id)} citeTitles={Object.fromEntries((m.ans.sources || []).map((s) => [s.id, s.title]))} citeSeed={citeOrder(m)} />}
                 {m.ans?.caveats && <div className="ans-caveat"><b className="shrink-0">Lưu ý:</b><div className="min-w-0 flex-1"><Md chips citeIds={(m.ans.sources || []).map((s) => s.id)} citeTitles={Object.fromEntries((m.ans.sources || []).map((s) => [s.id, s.title]))}>{cleanCites(m.ans.caveats, (m.ans.sources || []).map((s) => s.id))}</Md></div></div>}
                 {m.ans?.fileAsk && <FileAskBlock info={m.ans.fileAsk} onOpen={onOpenItem} />}
-                {m.ans?.conflicts && m.ans.conflicts.length > 0 && <div className="mt-3"><ConflictList conflicts={m.ans.conflicts} onOpen={onOpenItem} /></div>}
+                {m.ans?.conflicts && m.ans.conflicts.length > 0 && <div className="mt-3"><ConflictList conflicts={m.ans.conflicts} titles={m.ans.conflict_titles} onOpen={onOpenItem} /></div>}
                 <MemoryUsed m={m.ans?.memory} />
                 {m.ans?.retrieval?.excluded_by_policy ? <div className="mt-2 text-[11px] text-muted">{m.ans.retrieval.excluded_by_policy} tài liệu khớp nhưng bị loại do chính sách nguồn.</div> : null}
                 {m.ans?.tools_used && m.ans.tools_used.length > 0 && (
                   <details className="mt-3 text-xs rounded-md border border-line-soft bg-brand-50 px-2.5 py-2">
-                    <summary className="cursor-pointer font-bold text-brand-700 flex items-center gap-1.5"><Wrench size={12} />{m.ans.data_tools ? `Đã dùng ${m.ans.data_tools.calls} công cụ tra nhanh${m.ans.data_tools.saved_tokens_est >= 50 ? `, tiết kiệm ~${fmtTokens(m.ans.data_tools.saved_tokens_est)} token` : ''}` : `Trợ lý đã làm gì (${m.ans.tools_used.length} thao tác)`}</summary>
+                    <summary className="cursor-pointer font-bold text-brand-fg-strong flex items-center gap-1.5"><Wrench size={12} />{m.ans.data_tools ? `Đã dùng ${m.ans.data_tools.calls} công cụ tra nhanh${m.ans.data_tools.saved_tokens_est >= 50 ? `, tiết kiệm ~${fmtTokens(m.ans.data_tools.saved_tokens_est)} token` : ''}` : `Trợ lý đã làm gì (${m.ans.tools_used.length} thao tác)`}</summary>
                     <ol className="m-0 mt-2 pl-4 flex flex-col gap-1"><LimitedList items={m.ans.tools_used} first={5} noun="thao tác" className="contents" render={(t, i) => (
                       <li key={i}>{toolText(t)} {t.ok ? '✓' : <span className="text-red-600">✗ lỗi</span>}</li>)} /></ol>
                     {m.ans.data_tools && <div className="mt-2 text-muted">Công cụ tra nhanh không tốn phí AI: đọc về {m.ans.data_tools.chars_out.toLocaleString('vi-VN')} ký tự thay vì {m.ans.data_tools.source_chars.toLocaleString('vi-VN')} ký tự tài liệu gốc.</div>}
@@ -144,31 +152,24 @@ export function Messages({ msgs, busy, onOpenItem, onPick, onAsk, compact }: { m
                 {m.ans?.warnings?.map((w, i) => <div key={i} className="mt-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-2 flex gap-1.5"><AlertTriangle size={13} className="shrink-0 mt-0.5" /><div className="min-w-0 flex-1"><Md>{w}</Md></div></div>)}
                 {m.ans?.analysis?.note && <div className="mt-2 text-[11px] text-muted flex items-start gap-1.5"><Info size={12} className="shrink-0 mt-0.5" />{m.ans.analysis.note}</div>}
                 {m.ans?.analysis && <button className="btn outline sm mt-2" onClick={() => onOpenItem(m.ans!.analysis!.item_id)}><ExternalLink size={12} />Mở tài liệu #{m.ans.analysis.item_id}</button>}
-                {m.ans?.general_knowledge && (
-                  <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-2.5">
-                    <div className="text-[10.5px] font-bold text-amber-800 mb-1 tracking-wide">Bổ sung từ kiến thức chung (không thuộc tài liệu nhóm)</div>
-                    <Md>{m.ans.general_knowledge}</Md>
-                  </div>)}
-                {m.ans?.warning && <div className="mt-2 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-2 flex gap-1.5"><AlertTriangle size={13} className="shrink-0 mt-0.5" />{m.ans.warning}</div>}
+                {m.ans?.general_knowledge && <div className="gk-block"><div className="gk-label">Kiến thức chung · chưa có trong tài liệu công ty</div><Md>{bulletize(m.ans.general_knowledge)}</Md></div>}
+                {!m.ans?.general_knowledge && m.ans?.warning && <div className="gk-label">Kiến thức chung · chưa có trong tài liệu công ty</div>}
                 {m.ans?.suggests_documents && m.question && (
                   <button className="btn outline sm mt-2" onClick={() => onAsk(m.question!, 'documents')}>Câu hỏi này cần thông tin nội bộ — hỏi lại trong tài liệu</button>)}
-                {m.question && canAskExpert(m.ans) ? (
-                  <div className="mt-3"><AskExpertCard question={m.question} expert={m.ans!.expert!}>
-                    {(!feats || feats.includes('web_search')) && <button className="btn outline sm" onClick={() => onAsk(m.question!, 'web')}>Tìm trên Internet</button>}
-                  </AskExpertCard></div>
-                ) : m.ans?.insufficient_info && !m.ans.level_blocked && m.ans.mode !== 'web' && m.question && (!feats || feats.includes('web_search')) && (
-                  <button className="btn outline sm mt-2" onClick={() => onAsk(m.question!, 'web')}>Tìm trên Internet (ưu tiên nguồn chính thống, có xác minh)</button>)}
-                {m.ans?.web && <WebBlock w={m.ans.web} onAsk={(q) => onAsk(q, 'web')} onRate={(h) => void useChat.getState().rateWeb(m.id, h)} onOpenLearned={(id) => void useChat.getState().openLearned(id)} onRefresh={m.question ? () => onAsk(m.question!, 'web') : undefined} />}
+                {m.ans?.insufficient_info && !m.ans.level_blocked && m.ans.mode !== 'web' && m.question && <InsufficientActions variant="admin" webOffer={m.ans.web_offer} question={m.question} expert={canAskExpert(m.ans) ? m.ans.expert : undefined} onWeb={!feats || feats.includes('web_search') ? () => onAsk(m.question!, 'web') : undefined} />}
+                {m.ans?.web && <WebBlock w={m.ans.web} latest={mi === lastAi} onAsk={(q) => onAsk(q, 'web')} onRate={(h) => void useChat.getState().rateWeb(m.id, h)} onOpenLearned={(id) => void useChat.getState().openLearned(id)} onRefresh={m.question ? () => onAsk(m.question!, 'web') : undefined} />}
               </div>)}
             {m.ans?.level_blocked && <DocSuggestions items={m.ans?.suggestions} onOpen={onOpenItem} />}
             {m.ans && m.ans.sources.length === 0 && m.ans.sourceIds && m.ans.sourceIds.length > 0 && (
               <div className="flex gap-1.5 flex-wrap items-center text-xs text-muted"><ShieldCheck size={12} />Nguồn đã trích: <LimitedList items={m.ans.sourceIds} first={10} noun="tài liệu" className="contents" render={(id) => <button key={id} className="cat-chip !py-0.5 !px-2 !text-[11px]" onClick={() => onOpenItem(id)}>tài liệu #{id}</button>} /></div>)}
             {m.ans?.actions && m.ans.actions.length > 0 && <ChatActionCards actions={m.ans.actions} />}
             {!m.err && m.ans?.document && <DocCard doc={m.ans.document} msgId={m.id} />}
+            {!m.err && <FileCards files={filesOf(m.ans)} />}
+            {!m.err && <WebDocCards docs={webDocsOf(m.ans)} />}
             {!m.err && m.ans?.procedures?.slice(0, 2).map((p) => <ProcedureCard key={p.id} p={p} />)}
             {!m.err && m.ans && !m.ans.clarify && <AnswerBar m={m} feedback={Boolean(!m.ans.web && !m.ans.localFile && !m.ans.level_blocked && m.question)} />}
             {mi === lastAi && !m.err && !m.ans?.level_blocked && <FollowChips qs={m.ans?.follow_ups || []} onPick={onPick} />}
-          </div></div></CiteProvider>))}
+          </div></div></BubbleBoundary></CiteProvider>) })}
       {busy && <div className="msg ai"><Thinking /></div>}
       <div ref={end} />
       {view && <PreviewModal src={view} onClose={() => setView(null)} />}
@@ -205,15 +206,15 @@ function useModeUi() {
   const execOn = Boolean(command && exec && !agent)
   let body: React.ReactNode
   if (execOn) {
-    body = <>{execSwitch}<div className="text-[11px] text-muted mt-1.5 leading-snug">Trả lời từ số liệu điều hành và tài liệu bạn được xem.</div></>
+    body = <>{execSwitch}<div className="text-[11px] text-muted mt-1.5 leading-snug">Trả lời từ số liệu điều hành và tài liệu anh/chị được xem.</div></>
   } else if (agent) {
     const company = agent.visibility === 'company'
     body = (
       <div className="text-[11px] text-muted leading-snug">
         <AssistantPicker />
         {company
-          ? <>{agent.spaces && agent.spaces.length ? <>Chỉ đọc: {agent.spaces.map((s) => s.name).join(', ')}</> : 'Đọc mọi lĩnh vực'} — vẫn theo quyền xem tài liệu của bạn.</>
-          : <>{KNOWLEDGE_LABEL[agent.knowledge_mode]} · {agent.skills.length} kỹ năng — tự tra cứu tài liệu, đọc tệp và xem ảnh/PDF theo quyền của bạn.</>}
+          ? <>{agent.spaces && agent.spaces.length ? <>Chỉ đọc: {agent.spaces.map((s) => s.name).join(', ')}</> : 'Đọc mọi lĩnh vực'} — vẫn theo quyền xem tài liệu của anh/chị.</>
+          : <>{KNOWLEDGE_LABEL[agent.knowledge_mode]} · {agent.skills.length} kỹ năng — tự tra cứu tài liệu, đọc tệp và xem ảnh/PDF theo quyền của anh/chị.</>}
       </div>)
   } else {
     body = (
@@ -272,7 +273,7 @@ function DraftTray() {
     <div className="px-3 pt-2.5 pb-2 bg-brand-50 border-t border-line flex flex-col gap-2">
       <div className="flex gap-2 flex-wrap">
         {draft.map((f, i) => (
-          <div key={i} className="relative border border-line rounded-lg bg-white flex items-center gap-2 pr-2 overflow-hidden">
+          <div key={i} className="relative border border-line rounded-lg bg-card flex items-center gap-2 pr-2 overflow-hidden">
             <button className="border-0 bg-transparent p-0 cursor-pointer" title="Xem trước" onClick={() => f.bytes && setView({ type: 'local', name: f.name, bytes: f.bytes })}><LocalThumb file={f} className="w-11 h-11 !rounded-none !border-0" /></button>
             <div className="min-w-0 max-w-[120px]"><div className="text-xs font-bold truncate">{f.name}</div><div className="text-[10.5px] text-muted">{fmtBytes(f.size)}</div></div>
             <button className="border-0 bg-transparent cursor-pointer text-muted hover:text-red-600 p-0.5" aria-label="Bỏ tệp" onClick={() => removeDraft(i)}><X size={14} /></button>
@@ -287,7 +288,7 @@ export function Composer({ disabled, placeholder, drop }: { disabled?: boolean; 
   const { send, busy, draft, fileCtx, removeFileCtx, clearFileCtx } = useChat()
   const agentId = useChat((s) => s.agentId)
   // Đang hỏi về tệp: câu nối tiếp ngắn vẫn được (AI vẫn thấy các tệp)
-  const min = agentId || fileCtx.length ? 1 : 5; const max = agentId || fileCtx.length ? 2000 : 500
+  const min = 1; const max = agentId || fileCtx.length ? 2000 : 500
   const role = useAuth((s) => s.user?.role)
   const writer = can(role, 'write')
   const mode = useModeUi()
@@ -326,19 +327,19 @@ export function Composer({ disabled, placeholder, drop }: { disabled?: boolean; 
       {fileCtx.length > 0 && (
         <div className="px-3 pt-2 flex items-center gap-1.5 flex-wrap text-[11.5px]"><span className="font-bold text-muted">AI đang xem:</span>
           {fileCtx.map((f, i) => <span key={`${f.name}|${f.size}`} className="pill sm soft !pr-1"><Paperclip size={10} />{f.name}<button className="ml-0.5 border-0 bg-transparent cursor-pointer p-0 leading-none" onClick={() => removeFileCtx(i)} aria-label={`Bỏ ${f.name}`}>×</button></span>)}
-          <button className="border-0 bg-transparent text-brand-700 font-bold cursor-pointer underline p-0" onClick={clearFileCtx}>Xong với tệp</button></div>)}
+          <button className="border-0 bg-transparent text-brand-fg-strong font-bold cursor-pointer underline p-0" onClick={clearFileCtx}>Xong với tệp</button></div>)}
       <DraftTray />
       <div className="chat-foot">
         <button type="button" className={clsx('btn outline icon foot-btn plus-btn', mode.changed && 'chg')} disabled={disabled || busy} onClick={() => setPlus(true)} aria-haspopup="dialog" aria-label="Đính kèm tệp, chọn cách trả lời" title="Đính kèm tệp, chọn cách trả lời"><Plus size={18} /></button>
         {mic === 'on' ? <VoiceWave wave={wave} label="Đang nghe, bấm ✓ khi nói xong" /> : (
-          <textarea ref={ta} rows={1} value={q} disabled={disabled} readOnly={mic !== 'off'} maxLength={max} placeholder={mic === 'busy' ? 'AI đang chép lời…' : placeholder ?? (draft.length ? 'Thêm ghi chú hoặc câu hỏi (không bắt buộc)…' : 'Nhập câu hỏi…')}
+          <textarea ref={ta} rows={1} value={q} disabled={disabled} readOnly={mic !== 'off'} maxLength={TASK_MAX} placeholder={mic === 'busy' ? 'AI đang chép lời…' : placeholder ?? (draft.length ? 'Thêm ghi chú hoặc câu hỏi (không bắt buộc)…' : 'Nhập câu hỏi…')}
             onChange={(e) => { setQ(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(110, e.target.scrollHeight) + 'px' }} onKeyDown={onKey} onPaste={onPaste} />)}
         {mic === 'off'
           ? <button type="button" className="btn outline icon foot-btn" disabled={disabled || busy} onClick={() => void startMic()} aria-label="Nói để nhập câu hỏi" title="Nói để nhập câu hỏi (AI chép lời)"><Mic size={17} /></button>
           : <button type="button" className="btn icon foot-btn" disabled={mic === 'busy'} onClick={() => void stopMic()} aria-label="Xong">{mic === 'busy' ? <Loader2 size={16} className="animate-spin" /> : <Check size={17} />}</button>}
         <button className="btn icon foot-btn" disabled={!canSend} onClick={doSend} aria-label="Gửi">{draft.length ? <FileUp size={16} /> : <Send size={16} />}</button>
       </div>
-      {tooShort && <div className="px-3 pb-2 text-[11px] text-amber-700 font-semibold bg-white">Câu hỏi cần ít nhất {min} ký tự (tối đa {max}).</div>}
+      {tooShort && <div className="px-3 pb-2 text-[11px] text-amber-700 font-semibold bg-card">Câu hỏi cần ít nhất {min} ký tự (tối đa {max}).</div>}
       {plus && (
         <Sheet title="Thêm" onClose={() => setPlus(false)}>
           <div className="sh-acts">
@@ -350,6 +351,7 @@ export function Composer({ disabled, placeholder, drop }: { disabled?: boolean; 
 }
 
 export default function ChatWidget() {
+  useEffect(() => { void useChat.getState().recoverPending() }, [])
   const user = useAuth((s) => s.user)
   const c = useChat()
   const nav = useNavigate()

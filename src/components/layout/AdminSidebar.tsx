@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import clsx from 'clsx'
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
-import { ADMIN_HUB, navFor } from '../../lib/nav'
+import { ADMIN_HUB, hubFor, navFor } from '../../lib/nav'
 import { can } from '../../lib/permissions'
-import { useReleaseStage } from '../../lib/releaseStage'
+import { INCIDENTS_ENABLED, useReleaseStage } from '../../lib/releaseStage'
 import { get } from '../../lib/api'
 import { useAuth } from '../../store/auth'
 import { useNotices } from '../../store/notices'
@@ -42,14 +42,14 @@ function useCollapsed() {
 }
 
 // Mục có query chỉ sáng khi đúng query; Công cụ khác sáng ở mọi trang mở từ đó nếu trang không có mục riêng
-const isOn = (path: string, to: string, search = '') => {
+const isOn = (path: string, to: string, search = '', hub: typeof ADMIN_HUB = ADMIN_HUB) => {
   if (to.includes('?')) { const [p, q] = to.split('?'); return path === p && search.includes(q) }
   if (to === '/tri-thuc') return path === to && !search.includes('tab=')
   if (to === '/kho-tri-thuc') return path === to || path === '/kho-tep'
   if (to === '/') return path === '/'
   if (to === '/ai') return path === '/ai'
   if (to === '/quan-tri') {
-    return path === to || ADMIN_HUB.some((s) => s.links.some((l) => {
+    return path === to || hub.some((s) => s.links.some((l) => {
       const p = l.to.split('?')[0]
       return path === p || path.startsWith(p + '/')
     }))
@@ -78,7 +78,7 @@ function useBadges() {
     const load = () => {
       lastAt.current = Date.now()
       if (overview) get<{ backlog: Backlog | null }>('/admin/overview').then((r) => setBacklog(r.backlog)).catch(() => undefined)
-      else get<{ open: number }>('/incidents/stats').then((r) => setNewInc(r.open || 0)).catch(() => undefined)
+      else if (INCIDENTS_ENABLED) get<{ open: number }>('/incidents/stats').then((r) => setNewInc(r.open || 0)).catch(() => undefined)
     }
     if (Date.now() - lastAt.current >= BADGE_MIN_GAP_MS) load()
     const t = setInterval(load, BADGE_EVERY_MS)
@@ -149,13 +149,19 @@ export default function AdminSidebar({ mobileOpen, onClose }: { mobileOpen: bool
   const path = loc.pathname
   const allGroups = useMemo(() => navFor(role), [role, stage, adminPreview])
   // "Công cụ khác" ghim ở chân thanh bên để luôn thấy, không bị đẩy xuống dưới nếp cuộn
-  const pinned = useMemo(() => allGroups.flatMap((g) => g.items).find((i) => i.id.startsWith('more')), [allGroups])
-  const groups = useMemo(() => allGroups.map((g) => ({ ...g, items: g.items.filter((i) => !i.id.startsWith('more')) })).filter((g) => g.items.length), [allGroups])
+  // (thanh bên theo bốn chặng ghim cả nhóm `pin`: Cài đặt và Công cụ khác)
+  const pinnedList = useMemo(() => {
+    const grp = allGroups.find((g) => g.pin)
+    if (grp) return grp.items
+    const one = allGroups.flatMap((g) => g.items).find((i) => i.id.startsWith('more'))
+    return one ? [one] : []
+  }, [allGroups])
+  const groups = useMemo(() => allGroups.filter((g) => !g.pin).map((g) => ({ ...g, items: g.items.filter((i) => !i.id.startsWith('more')) })).filter((g) => g.items.length), [allGroups])
   const [shut, setShut] = useShut()
   const [collapsed, toggle] = useCollapsed()
   const badge = useBadges()
   // Một trang có thể khớp nhiều mục: chỉ sáng mục đầu tiên
-  const activeId = allGroups.flatMap((g) => g.items).find((i) => isOn(path, i.to, loc.search))?.id
+  const activeId = allGroups.flatMap((g) => g.items).find((i) => isOn(path, i.to, loc.search, hubFor(role)))?.id
   return (
     <aside className={clsx('sidebar', mobileOpen && 'mobile-open', collapsed && 'sb-collapsed')}>
       <div className="sb-mobile-head">
@@ -165,11 +171,12 @@ export default function AdminSidebar({ mobileOpen, onClose }: { mobileOpen: bool
       <nav className="sb-nav" aria-label="Điều hướng chính">
         {groups.map((g) => (
           <div key={g.id} className="sb-group" data-group={g.id}>
-            {g.label && (
+            {g.label && g.flat && <div className="sb-group-name flat">{g.label}</div>}
+            {g.label && !g.flat && (
               <button type="button" className="sb-group-name sb-group-btn" aria-expanded={!shut.has(g.id)} onClick={() => setShut(g.id)}>
                 <span>{g.label}</span><ChevronDown size={14} className={clsx('sb-chev', shut.has(g.id) && 'shut')} />
               </button>)}
-            {g.items.filter((i) => !shut.has(g.id) || activeId === i.id).map((i) => {
+            {g.items.filter((i) => g.flat || !shut.has(g.id) || activeId === i.id).map((i) => {
               const count = badge(i.to)
               // Đỏ chỉ khi là việc gấp thật: sự cố chưa ai nhận, chỉ đạo quá hạn (Giám đốc). Số còn lại dùng tông tím nhạt.
               const urgent = i.to === '/incidents' || i.id === 'directives'
@@ -183,11 +190,12 @@ export default function AdminSidebar({ mobileOpen, onClose }: { mobileOpen: bool
             })}
           </div>))}
       </nav>
-      {pinned && (
+      {pinnedList.length > 0 && (
         <div className="sb-pin">
-          <Link to={pinned.to} className={clsx('sb-item', activeId === pinned.id && 'on')} aria-current={activeId === pinned.id ? 'page' : undefined} title={collapsed ? pinned.label : undefined} onClick={onClose}>
-            <span className="sb-ico">{pinned.icon}</span><span className="sb-lbl">{pinned.label}</span>
-          </Link>
+          {pinnedList.map((p) => (
+            <Link key={p.id} to={p.to} className={clsx('sb-item', activeId === p.id && 'on')} aria-current={activeId === p.id ? 'page' : undefined} title={collapsed ? p.label : undefined} onClick={onClose}>
+              <span className="sb-ico">{p.icon}</span><span className="sb-lbl">{p.label}</span>
+            </Link>))}
         </div>)}
       <div className="sb-foot">
         <button type="button" className="sb-item sb-toggle" onClick={toggle} aria-expanded={!collapsed} title={collapsed ? 'Mở rộng thanh bên' : undefined} aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}>

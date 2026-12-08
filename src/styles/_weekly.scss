@@ -2,7 +2,7 @@
 @use "tokens" as *;
 
 .wk .ph-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
-.wk-old { padding: 1px 8px; border-radius: $r-sm; background: $brand-soft; color: $brand-dark; font-size: 12px; font-weight: 700; }
+.wk-old { padding: 1px 8px; border-radius: $r-sm; background: $brand-soft; color: $brand-fg; font-size: 12px; font-weight: 700; }
 .wk-week { width: auto; min-width: 150px; height: 36px; }
 
 // Rủi ro: danh sách có chấm mức, không khung màu
@@ -19,21 +19,21 @@
   b { display: block; font-size: 15px; line-height: 22px; font-weight: 800; color: $ink; overflow-wrap: anywhere; }
   p { margin: 2px 0 0; font-size: 13.5px; line-height: 19px; color: $muted; overflow-wrap: anywhere; }
 }
-.wk-done { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: #0b7a3b; }
+.wk-done { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: var(--fg-0b7a3b); }
 .wk-note { margin: 0; font-size: 14px; line-height: 20px; color: $ink-2; }
 
 .wk-props { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none;
-  > li { display: flex; gap: 10px; min-width: 0; svg { flex: none; margin-top: 3px; color: $brand; } }
+  > li { display: flex; gap: 10px; min-width: 0; svg { flex: none; margin-top: 3px; color: $brand-fg; } }
   b { display: block; font-size: 14px; line-height: 20px; font-weight: 700; overflow-wrap: anywhere; }
   p { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: $muted; overflow-wrap: anywhere; }
 }
 
 // Dòng "Bản tin tuần này" trên trang chủ Giám đốc
 .wk-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 44px; padding: 8px 14px; background: $brand-tint; border: 1px solid $line; border-radius: $r-lg; color: $ink; text-decoration: none; font-size: 14px; line-height: 20px;
-  svg { flex: none; color: $brand; }
+  svg { flex: none; color: $brand-fg; }
   b { font-weight: 800; }
   span { flex: 1 1 260px; min-width: 0; color: $ink-2; }
-  em { font-style: normal; font-size: 13px; font-weight: 700; color: $brand-dark; }
+  em { font-style: normal; font-size: 13px; font-weight: 700; color: $brand-fg; }
   &:hover { border-color: $brand-line; background: $brand-soft; }
 }
 

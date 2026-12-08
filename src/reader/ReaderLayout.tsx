@@ -1,10 +1,12 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import ThemeSwitch from '../components/ui/ThemeSwitch'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { GatedOutlet } from '../components/StageGate'
 import clsx from 'clsx'
 import {
-  FolderTree, Wand2, BookMarked, ChevronDown, Clock, Compass, LayoutDashboard, ListChecks, Siren, LogOut, Menu, MessageCircleQuestion, Minus, Plus, Route as RouteIcon, Search, Type, X,
+  FolderOpen, FolderTree, Wand2, BookMarked, BookOpenCheck, ChevronDown, Clock, Compass, LayoutDashboard, Siren, LogOut, Menu, MessageCircleQuestion, Minus, Plus, Route as RouteIcon, Search, Type, UploadCloud, X,
 } from 'lucide-react'
+import { LIBRARY_BROWSE } from '../lib/account'
 import { ApiError, get, post } from '../lib/api'
 import { ROLE_LABEL, WORK_TYPE, num, todayStr } from '../lib/format'
 import { can } from '../lib/permissions'
@@ -23,6 +25,7 @@ import { TYPE_ICON, TYPE_PLAIN, addRecent, useReaderUi, useUiMode } from './comm
 import { useWorkspace } from './workspace'
 import { useMyOnboarding } from '../components/onboarding/MyPathBlock'
 import { avatarLetter } from '../lib/greet'
+import { WorkLine } from '../components/WorkLine'
 
 // ---------------------------------------------------------------- Ghi giờ làm nhanh
 function TimeDialog({ onClose }: { onClose: () => void }) {
@@ -51,7 +54,7 @@ function TimeDialog({ onClose }: { onClose: () => void }) {
         <label className="flex flex-col gap-1.5"><span className="font-bold">Bạn làm việc gì?</span>
           <select className="select !h-[50px] !text-[1em]" value={type} onChange={(e) => setType(e.target.value)}>{Object.entries(WORK_TYPE).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label className="flex flex-col gap-1.5"><span className="font-bold">Ngày làm</span><input type="date" className="input !h-[50px] !text-[1em]" max={todayStr()} value={date} onChange={(e) => setDate(e.target.value)} /></label>
-        <label className="flex items-center gap-3 cursor-pointer font-semibold min-h-[48px] -my-1 py-1"><input type="checkbox" className="w-6 h-6 accent-[#7a2ee6] shrink-0" checked={ai} onChange={(e) => setAi(e.target.checked)} />Có dùng trợ lý AI hỗ trợ</label>
+        <label className="flex items-center gap-3 cursor-pointer font-semibold min-h-[48px] -my-1 py-1"><input type="checkbox" className="w-6 h-6 accent-[#2e6b3f] shrink-0" checked={ai} onChange={(e) => setAi(e.target.checked)} />Có dùng trợ lý AI hỗ trợ</label>
         <label className="flex flex-col gap-1.5"><span className="font-bold">Ghi chú (không bắt buộc)</span><input className="input !h-[50px] !text-[1em]" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={300} /></label>
       </div>
     </Modal>)
@@ -67,7 +70,7 @@ function Rail({ onClose }: { onClose: () => void }) {
   const path = useLocation().pathname
   const runs = useWorkspace((s) => Object.keys(s.runs).length)
   const favs = useWorkspace((s) => s.favs.length)
-  // "Lộ trình" chỉ hiện khi người dùng có lộ trình được giao (GET /onboarding/me); mục "Của tôi" luôn có liên kết tới đây
+  // "Lộ trình" chỉ hiện khi người dùng có lộ trình được giao (GET /onboarding/me); mục "Tài liệu của tôi" luôn có liên kết tới đây
   const [paths] = useMyOnboarding()
   const item = (to: string, icon: ReactNode, label: string, badge?: number) => <NavRailItem to={to} icon={icon} label={label} badge={badge} active={railOn(path, to)} onClick={onClose} />
   return (
@@ -75,11 +78,13 @@ function Rail({ onClose }: { onClose: () => void }) {
       <div className="rd-rail-head"><b>Menu</b><button onClick={onClose} aria-label="Đóng menu"><X size={20} /></button></div>
       <NavRail label="Điều hướng">
         {item('/', <MessageCircleQuestion size={23} />, stage >= 2 ? 'Hỏi đáp' : 'Trang chủ')}
-        {item('/browse', <Compass size={23} />, 'Tra cứu')}
-        {isPathReleased('/autofill', role, stage, adminPreview) && item('/autofill', <Wand2 size={23} />, 'Điền giấy tờ')}
+        {LIBRARY_BROWSE && item('/browse', <Compass size={23} />, 'Tra cứu')}
+        {/* 20/11/2026: ẩn mục "Điền giấy tờ" khỏi menu; route /autofill còn nguyên, chức năng đang chuyển vào khung chat */}
         {isPathReleased('/su-co', role, stage, adminPreview) && item('/su-co', <Siren size={23} />, 'Báo lỗi')}
+        {item('/so-tay', <BookOpenCheck size={23} />, 'Sổ tay lỗi')}
+        {can(role, 'upload') && item('/dang-tai-lieu', <UploadCloud size={23} />, 'Đóng góp tài liệu')}
         {isPathReleased('/lo-trinh', role, stage, adminPreview) && (paths?.length ?? 0) > 0 && item('/lo-trinh', <RouteIcon size={23} />, 'Lộ trình')}
-        {item('/me', <ListChecks size={23} />, 'Của tôi', runs + favs)}
+        {item('/me', <FolderOpen size={23} />, 'Tài liệu của tôi', runs + favs)}
         {can(role, 'admin') && item('/kho-tep', <FolderTree size={23} />, 'Kho tệp')}
       </NavRail>
     </aside>)
@@ -119,6 +124,7 @@ function SearchBox() {
       <form className="rd-search" onSubmit={go} role="search">
         <Search size={20} />
         <input id="rd-q" value={q} onChange={(e) => { setQ(e.target.value); setOpen(true) }} onFocus={() => setOpen(true)} onKeyDown={onKey} placeholder="Tìm tài liệu, quy định…" autoComplete="off" aria-label="Tìm kiếm" />
+        {q && <button type="button" className="rd-clear" aria-label="Xóa nội dung đã gõ" onClick={() => { setQ(''); setOpen(false); document.getElementById('rd-q')?.focus() }}><X size={18} /></button>}
         <button type="submit" disabled={!q.trim()}>Tìm</button>
       </form>
       {open && q.trim().length >= 2 && (
@@ -198,14 +204,14 @@ export default function ReaderLayout() {
           {!onHome && aiAllowed && <button className={clsx('rd-btn sm', !(chat.open && !onHome) && 'secondary')} onClick={toggleAssistant} aria-pressed={chat.open && !onHome} title="Mở / đóng trợ lý (Ctrl+J)" aria-label="Hỏi trợ lý"><MessageCircleQuestion size={19} /><span className="rd-hide-sm">Hỏi trợ lý</span></button>}
           <NotificationBell reader allPath="/thong-bao" />
           <div className="relative" ref={menuRef}>
-            <button className="flex items-center gap-2.5 h-[50px] pl-1.5 pr-3 rounded-lg border border-line bg-white cursor-pointer hover:bg-brand-50" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
+            <button className="flex items-center gap-2.5 h-[50px] pl-1.5 pr-3 rounded-lg border border-line bg-card cursor-pointer hover:bg-brand-50" onClick={() => setMenu(!menu)} aria-haspopup="menu" aria-expanded={menu}>
               <span className="w-9 h-9 rounded-md bg-gradient-to-br from-brand-500 to-brand-700 text-white font-extrabold grid place-items-center">{initials}</span>
               <span className="text-left hidden 2xl:block leading-tight"><span className="block font-bold text-[0.85em] max-w-[120px] truncate">{user.name}</span><span className="block text-[0.72em] text-muted">{ROLE_LABEL[user.role]}</span></span>
               <ChevronDown size={16} className="text-muted" />
             </button>
             {menu && (
-              <div className="absolute right-0 top-[58px] w-[300px] bg-white border border-line rounded-lg shadow-[0_24px_50px_-18px_rgba(60,20,120,.5)] p-3 z-50 flex flex-col gap-3" role="menu">
-                <div className="px-1"><div className="font-extrabold">{user.name}</div><div className="text-sm text-muted">{user.email}</div></div>
+              <div className="absolute right-0 top-[58px] w-[300px] bg-card border border-line rounded-lg shadow-[0_24px_50px_-18px_rgba(22, 52, 31,.5)] p-3 z-50 flex flex-col gap-3" role="menu">
+                <div className="px-1"><div className="font-extrabold">{user.name}</div><div className="text-sm text-muted">{user.email}</div><WorkLine className="text-sm text-ink-2 mt-0.5" /></div>
                 <div className="border-t border-line-soft pt-3">
                   <div className="text-[0.75em] font-bold text-muted tracking-wide mb-2 flex items-center gap-1.5"><Type size={13} />Cỡ chữ</div>
                   <div className="flex items-center gap-2">
@@ -214,7 +220,8 @@ export default function ReaderLayout() {
                   </div>
                   <div className="text-xs text-muted mt-1.5 text-center">Đang ở mức {Math.round(scale * 100)}%</div>
                 </div>
-                {user.role !== 'reader' && <button className="rd-tool" onClick={() => { if (adminPreview) useAdminOffice.getState().set(false); else { usePersona.getState().setPersona('manager'); setSimple(false) } setMenu(false) }}><LayoutDashboard size={18} />Chuyển về giao diện quản lý</button>}
+                <div className="border-t border-line-soft pt-3"><ThemeSwitch /></div>
+                {user.account_role === 'admin' && <button className="rd-tool" onClick={() => { if (adminPreview) useAdminOffice.getState().set(false); else { usePersona.getState().setPersona('manager'); setSimple(false) } setMenu(false) }}><LayoutDashboard size={18} />Chuyển về giao diện quản lý</button>}
                 <button className="rd-tool" onClick={() => { logout(); nav('/login') }}><LogOut size={18} />Đăng xuất</button>
               </div>)}
           </div>
