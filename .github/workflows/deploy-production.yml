@@ -1,0 +1,65 @@
+# Đưa giao diện Memorable lên kienthuc.traduoc.ai.
+# Chỉ chạy khi có commit vào nhánh `production` (chỉ đẩy khi chủ sản phẩm đồng ý), hoặc bấm "Run workflow".
+# Bước triển khai nằm trong môi trường `production`: GitHub CHỜ người được chỉ định bấm duyệt.
+name: Deploy web production
+
+on:
+  push:
+    branches: [production]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Kiểm kiểu (tsc)
+        run: npx tsc --noEmit
+      - name: Build
+        run: npm run build
+      - name: Đóng gói (không bao giờ kèm __qa_roles.json)
+        run: |
+          rm -f dist/__qa_roles.json
+          tar -czf memorable-web.tgz -C dist .
+          ls -la memorable-web.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: memorable-web.tgz
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+      - name: Chép lên máy chủ và triển khai
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          SSH_HOST: ${{ secrets.DEPLOY_HOST }}
+          SSH_PORT: ${{ secrets.DEPLOY_PORT }}
+          SSH_USER: ${{ secrets.DEPLOY_USER }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          S="ssh -i ~/.ssh/deploy -p ${SSH_PORT:-22} $SSH_USER@$SSH_HOST"
+          REMOTE=/www/backup/incoming/web-${GITHUB_SHA::8}
+          $S "mkdir -p $REMOTE"
+          scp -i ~/.ssh/deploy -P ${SSH_PORT:-22} memorable-web.tgz scripts/deploy/server-deploy-web.sh $SSH_USER@$SSH_HOST:$REMOTE/
+          $S "bash $REMOTE/server-deploy-web.sh $REMOTE/memorable-web.tgz ${GITHUB_SHA::8}"
+      - name: Kiểm từ bên ngoài
+        run: curl -fsS -o /dev/null https://kienthuc.traduoc.ai/
